@@ -1,0 +1,125 @@
+/** Validator scene.json: skema + aturan brief (lapisan wajib, tanpa primitif polos, timing, kamera). */
+import { existsSync, readFileSync } from "node:fs";
+import { z } from "zod";
+import { CATEGORIES, FORBIDDEN_PRIMITIVES, PROPS, VIDEO } from "../../src/scene/catalog.ts";
+import { projectSchema, type CaptionWord, type ProjectSpec } from "../../src/scene/schema.ts";
+import { resolveProject, resolveStyle } from "../../src/scene/timing.ts";
+import { countWords } from "./captions.ts";
+
+export type Report = { errors: string[]; warnings: string[]; info: string[]; project: ProjectSpec | null };
+
+export const validateProject = (opts: {
+  sceneJson: string;
+  captions: CaptionWord[] | null;
+  voiceDurationSec: number | null;
+  scriptMd: string | null;
+}): Report => {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const info: string[] = [];
+  let raw: unknown;
+  try {
+    raw = JSON.parse(opts.sceneJson);
+  } catch (e) {
+    return { errors: [`scene.json bukan JSON valid: ${(e as Error).message}`], warnings, info, project: null };
+  }
+
+  // primitif polos ditolak dengan pesan jelas (sebelum error enum zod)
+  const scan = (v: unknown, path: string) => {
+    if (Array.isArray(v)) v.forEach((x, i) => scan(x, `${path}[${i}]`));
+    else if (v && typeof v === "object") {
+      const o = v as Record<string, unknown>;
+      if (typeof o.type === "string" && FORBIDDEN_PRIMITIVES.includes(o.type.toLowerCase())) {
+        errors.push(`${path}: "${o.type}" adalah primitif polos — DILARANG. Pakai objek gabungan dari katalog (npm run ainemo -- catalog).`);
+      }
+      for (const [k, x] of Object.entries(o)) scan(x, `${path}.${k}`);
+    }
+  };
+  scan(raw, "scene");
+
+  const parsed = projectSchema.safeParse(raw);
+  if (!parsed.success) {
+    errors.push(z.prettifyError(parsed.error));
+    return { errors, warnings, info, project: null };
+  }
+  const p = parsed.data;
+
+  // lapisan & isi per adegan
+  for (const s of p.scenes) {
+    const all = [...s.background, ...s.midground, ...s.foreground];
+    const ids = all.map((o) => o.id).filter(Boolean) as string[];
+    const dup = ids.filter((x, i) => ids.indexOf(x) !== i);
+    if (dup.length) errors.push(`adegan "${s.id}": id objek ganda: ${[...new Set(dup)].join(", ")}`);
+    for (const sh of s.shots) {
+      if (sh.targetId && !ids.includes(sh.targetId)) errors.push(`adegan "${s.id}": shot ${sh.type} menunjuk targetId "${sh.targetId}" yang tidak ada`);
+      if ((sh.type === "follow" || sh.type === "close-up") && !sh.targetId && !sh.target)
+        warnings.push(`adegan "${s.id}": shot ${sh.type} sebaiknya punya targetId`);
+    }
+    if (!s.cinematic) warnings.push(`adegan "${s.id}": bukan adegan sinematik — gaya standar channel adalah sinematik (lihat references/sinematik.md)`);
+    if (s.cinematic) continue;
+    if (s.shots.length < 2) warnings.push(`adegan "${s.id}": hanya 1 shot — tambah gerak kamera (push-in/orbit/close-up/crane)`);
+    const layerOf: [string, typeof s.background][] = [
+      ["bg", s.background],
+      ["mg", s.midground],
+      ["fg", s.foreground],
+    ];
+    for (const [layer, objs] of layerOf)
+      for (const o of objs) {
+        const rec = PROPS[o.type].layer;
+        if (rec === "bg" && layer === "fg") warnings.push(`adegan "${s.id}": ${o.type} (objek latar) ada di foreground`);
+      }
+    if (!all.some((o) => o.type === "character") && p.scenes.indexOf(s) === 0)
+      info.push(`adegan pertama tanpa karakter — pertimbangkan karakter untuk hook`);
+  }
+  if (p.scenes.some((s) => !s.cinematic) && !p.scenes.some((s) => [...s.midground, ...s.foreground].some((o) => o.type === "character")))
+    warnings.push("tidak ada karakter sama sekali di video");
+
+  // timing terhadap caption
+  const totalSec = opts.voiceDurationSec ? opts.voiceDurationSec + 1.2 : p.durationSec;
+  if (opts.voiceDurationSec) {
+    const diff = (opts.voiceDurationSec - p.durationSec) / p.durationSec;
+    if (Math.abs(diff) > 0.15)
+      warnings.push(`durasi voice ${opts.voiceDurationSec.toFixed(1)} dtk menyimpang ${(diff * 100).toFixed(0)}% dari target ${p.durationSec} dtk`);
+  }
+  const caps = opts.captions ?? [];
+  if (caps.length === 0) {
+    if (p.scenes.slice(1).some((s) => s.start === undefined)) info.push("belum ada caption — cue adegan belum bisa dicek (dibagi rata sementara)");
+  }
+  const res = resolveProject(p, caps, totalSec, VIDEO.fps);
+  if (caps.length) errors.push(...res.problems);
+  // aturan layar penuh: setiap adegan memakai set lingkungan (otomatis bila tidak ditulis)
+  const setCount = new Map<string, number>();
+  for (const s of res.scenes) setCount.set(s.set, (setCount.get(s.set) ?? 0) + 1);
+  info.push(`set lingkungan: ${[...setCount].map(([k, v]) => `${k}×${v}`).join(", ")} (${res.scenes.reduce((a, s) => a + s.dressing.background.length + s.dressing.midground.length + s.dressing.foreground.length, 0)} objek latar otomatis)`);
+  for (const s of res.scenes) {
+    const d = s.durationInFrames / VIDEO.fps;
+    if (d < 2.5) warnings.push(`adegan "${s.spec.id}" hanya ${d.toFixed(1)} dtk (terlalu cepat)`);
+    if (d > 14) warnings.push(`adegan "${s.spec.id}" ${d.toFixed(1)} dtk — pecah jadi 2 adegan agar tetap dinamis`);
+  }
+
+  // naskah
+  if (opts.scriptMd) {
+    const n = countWords(opts.scriptMd);
+    const target = VIDEO.words[p.durationSec];
+    if (n === 0) errors.push('script.md tidak punya bagian "## Narasi"');
+    else if (Math.abs(n - target) / target > 0.15) warnings.push(`naskah ${n} kata; target ±${target} kata untuk ${p.durationSec} dtk`);
+    else info.push(`naskah ${n} kata (target ±${target})`);
+  }
+
+  const styles = [...new Set(p.scenes.map((s) => resolveStyle(p, s, undefined)))];
+  info.push(
+    `kategori ${p.category} → gaya default ${CATEGORIES[p.category].style}, mood ${p.mood ?? CATEGORIES[p.category].mood}; gaya terpakai: ${styles.join(", ")}`,
+  );
+  info.push(`${p.scenes.length} adegan, total ${totalSec.toFixed(1)} dtk`);
+  return { errors, warnings, info, project: p };
+};
+
+export const validateFiles = (paths: { scene: string; captions: string; script: string }, voiceDurationSec: number | null) => {
+  if (!existsSync(paths.scene)) return { errors: [`tidak ada ${paths.scene}`], warnings: [], info: [], project: null } as Report;
+  return validateProject({
+    sceneJson: readFileSync(paths.scene, "utf8"),
+    captions: existsSync(paths.captions) ? (JSON.parse(readFileSync(paths.captions, "utf8")) as CaptionWord[]) : null,
+    voiceDurationSec,
+    scriptMd: existsSync(paths.script) ? readFileSync(paths.script, "utf8") : null,
+  });
+};

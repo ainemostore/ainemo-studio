@@ -1,0 +1,111 @@
+[
+ {
+  "grup": "Gerak",
+  "nama": "Jalan",
+  "kode": "walkGait(t) · gerak/jalan.ts",
+  "pakai": "Bespoke: <code>&lt;Mannequin at frame={walkGait(t)} /&gt;</code>, badan di <code>at.x - walkDist(t)</code>"
+ },
+ {
+  "grup": "Gerak",
+  "nama": "Lari",
+  "kode": "runGait(t) · gerak/lari.ts",
+  "pakai": "Bespoke: <code>runGait(t)</code> + <code>runDist(t)</code>"
+ },
+ {
+  "grup": "Gerak",
+  "nama": "Duduk ↔ berdiri (+ Kursi)",
+  "kode": "standUp / sitDown / seated · gerak/duduk.ts",
+  "pakai": "Bespoke: <code>standUp(t)</code> / <code>sitDown(t)</code> / <code>seated()</code> + <code>&lt;Kursi&gt;</code>"
+ },
+ {
+  "grup": "Gerak",
+  "nama": "Jongkok + angkat kardus",
+  "kode": "liftBox(t) · gerak/angkat.ts",
+  "pakai": "Bespoke: <code>liftBox(t)</code> → frame + kotak; gambar <code>&lt;Kardus&gt;</code>"
+ },
+ {
+  "grup": "Gerak",
+  "nama": "Mendorong peti",
+  "kode": "pushPull(t,'dorong') · gerak/dorong.ts",
+  "pakai": "Bespoke: <code>pushPull(t,'dorong')</code> + <code>&lt;Peti&gt;</code>"
+ },
+ {
+  "grup": "Gerak",
+  "nama": "Menarik peti",
+  "kode": "pushPull(t,'tarik') · gerak/dorong.ts",
+  "pakai": "Bespoke: <code>pushPull(t,'tarik')</code> + <code>&lt;Peti handle&gt;</code>"
+ },
+ {
+  "grup": "Gerak",
+  "nama": "Menunjuk",
+  "kode": "pointAt(t, sasaran) · gerak/tunjuk.ts",
+  "pakai": "Bespoke: <code>pointAt(t, sasaran)</code>; berdiri diam: <code>standFrame()</code>"
+ },
+ {
+  "grup": "Komponen",
+  "nama": "Objek Peti, Kardus, Kursi + Bongkar",
+  "kode": "<Bongkar> · templat.tsx / perabot.tsx",
+  "pakai": "Bespoke: <code>&lt;Bongkar t at parts=[…]&gt;</code>"
+ },
+ {
+  "grup": "Komponen",
+  "nama": "Cutaway (potong benda)",
+  "kode": "<Cutaway> · templat.tsx",
+  "pakai": "Bespoke: <code>&lt;Cutaway amount normal&gt;…&lt;/Cutaway&gt;</code>"
+ },
+ {
+  "grup": "Templat baru",
+  "nama": "xray-organ",
+  "kode": "\"cinematic\": \"xray-organ\""
+ },
+ {
+  "grup": "Templat baru",
+  "nama": "benar-salah",
+  "kode": "\"cinematic\": \"benar-salah\""
+ },
+ {
+  "grup": "Templat baru",
+  "nama": "kurva-data",
+  "kode": "\"cinematic\": \"kurva-data\""
+ },
+ {
+  "grup": "Templat baru",
+  "nama": "ikon-kaca",
+  "kode": "\"cinematic\": \"ikon-kaca\""
+ },
+ {
+  "grup": "Templat baru",
+  "nama": "cutaway-model",
+  "kode": "\"cinematic\": \"cutaway-model\""
+ },
+ {
+  "grup": "Templat lama",
+  "nama": "stat-hero",
+  "kode": "\"cinematic\": \"stat-hero\""
+ },
+ {
+  "grup": "Templat lama",
+  "nama": "crowd-ratio",
+  "kode": "\"cinematic\": \"crowd-ratio\""
+ },
+ {
+  "grup": "Templat lama",
+  "nama": "compare-bars",
+  "kode": "\"cinematic\": \"compare-bars\""
+ },
+ {
+  "grup": "Templat lama",
+  "nama": "cycle",
+  "kode": "\"cinematic\": \"cycle\""
+ },
+ {
+  "grup": "Templat lama",
+  "nama": "hero-headline",
+  "kode": "\"cinematic\": \"hero-headline\""
+ },
+ {
+  "grup": "Templat lama",
+  "nama": "model-showcase",
+  "kode": "\"cinematic\": \"model-showcase\""
+ }
+]

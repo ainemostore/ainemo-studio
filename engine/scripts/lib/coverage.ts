@@ -1,0 +1,117 @@
+/**
+ * Pemeriksa "layar penuh": mendeteksi area latar kosong (langit polos, lantai polos, void) pada still.
+ * Frame diperkecil ke 108×192 abu-abu lalu dibagi grid 9×16 sel (tiap sel 120×120 px asli).
+ * Sel dianggap kosong bila hampir tanpa detail lokal (lihat DETAIL_EMPTY). Yang dinilai adalah WILAYAH kosong
+ * (sel kosong yang menyambung, ≥ MIN_BLANK_REGION sel): langit/lantai/void polos selalu membentuk wilayah besar,
+ * sedangkan bidang polos objek pada close-up (baju, sofa) hanya sel-sel terpencar → tidak dihitung.
+ */
+import { execFileSync } from "node:child_process";
+
+const W = 108;
+const H = 192;
+const COLS = 9;
+const ROWS = 16;
+const CW = W / COLS;
+const CH = H / ROWS;
+
+export type Coverage = {
+  /** sel kosong yang termasuk wilayah kosong menyambung ≥ MIN_BLANK_REGION — ini yang dinilai */
+  blankCells: number;
+  /** wilayah kosong terbesar (sel) */
+  largestBlank: number;
+  /** semua sel tanpa detail, termasuk yang terpencar */
+  emptyCells: number;
+  totalCells: number;
+  /** baris (0 = atas) → jumlah sel kosong */
+  rows: number[];
+  /** peta teks ROWS baris × COLS kolom: '#' terisi, '.' kosong */
+  map: string[];
+  /** nilai detail per sel (untuk kalibrasi) */
+  detail: number[][];
+};
+
+/**
+ * Detail = rata-rata |Laplacian| (high-pass) per sel. Gradien langit, vignette, dan lantai polos ≈ 0;
+ * objek, tekstur rumput, dan tepi bangun ≫. Dikalibrasi pada render ainemo (lihat skill).
+ */
+export const DETAIL_EMPTY = 2.0;
+/** ukuran minimum wilayah kosong menyambung (8 arah) yang dihitung */
+export const MIN_BLANK_REGION = 4;
+
+export const analyzeCoverage = (pngPath: string): Coverage => {
+  const buf = execFileSync("ffmpeg", ["-v", "error", "-i", pngPath, "-vf", `scale=${W}:${H}:flags=area`, "-f", "rawvideo", "-pix_fmt", "gray", "-"], {
+    maxBuffer: 1 << 22,
+  });
+  if (buf.length < W * H) throw new Error(`gagal membaca piksel ${pngPath}`);
+  const px = (x: number, y: number) => buf[Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))];
+  const rows = Array(ROWS).fill(0);
+  const map: string[] = [];
+  const detail: number[][] = [];
+  let empty = 0;
+  for (let r = 0; r < ROWS; r++) {
+    let line = "";
+    const drow: number[] = [];
+    for (let c = 0; c < COLS; c++) {
+      let acc = 0;
+      let n = 0;
+      for (let y = r * CH; y < (r + 1) * CH; y++)
+        for (let x = c * CW; x < (c + 1) * CW; x++) {
+          acc += Math.abs(4 * px(x, y) - px(x - 1, y) - px(x + 1, y) - px(x, y - 1) - px(x, y + 1));
+          n++;
+        }
+      const d = acc / n;
+      drow.push(Math.round(d * 10) / 10);
+      const isEmpty = d < DETAIL_EMPTY;
+      if (isEmpty) {
+        empty++;
+        rows[r]++;
+      }
+      line += isEmpty ? "." : "#";
+    }
+    map.push(line);
+    detail.push(drow);
+  }
+  // wilayah kosong: komponen 8-arah dari sel '.'
+  const seen = new Set<number>();
+  let blank = 0;
+  let largest = 0;
+  const blankRows = Array(ROWS).fill(0);
+  for (let i = 0; i < ROWS * COLS; i++) {
+    if (seen.has(i) || map[Math.floor(i / COLS)][i % COLS] !== ".") continue;
+    const comp: number[] = [];
+    const stack = [i];
+    seen.add(i);
+    while (stack.length) {
+      const k = stack.pop()!;
+      comp.push(k);
+      const r0 = Math.floor(k / COLS);
+      const c0 = k % COLS;
+      for (let dr = -1; dr <= 1; dr++)
+        for (let dc = -1; dc <= 1; dc++) {
+          const r = r0 + dr;
+          const c = c0 + dc;
+          const j = r * COLS + c;
+          if (r < 0 || r >= ROWS || c < 0 || c >= COLS || seen.has(j) || map[r][c] !== ".") continue;
+          seen.add(j);
+          stack.push(j);
+        }
+    }
+    largest = Math.max(largest, comp.length);
+    if (comp.length >= MIN_BLANK_REGION) {
+      blank += comp.length;
+      for (const k of comp) blankRows[Math.floor(k / COLS)]++;
+    }
+  }
+  return { blankCells: blank, largestBlank: largest, emptyCells: empty, totalCells: ROWS * COLS, rows: blankRows, map, detail };
+};
+
+/** ringkasan satu baris tentang wilayah kosong; null bila tidak ada */
+export const coverageProblem = (cv: Coverage): string | null => {
+  if (cv.blankCells === 0) return null;
+  const third = Math.round(cv.rows.length / 3);
+  const top = cv.rows.slice(0, third).reduce((a, b) => a + b, 0);
+  const mid = cv.rows.slice(third, cv.rows.length - third).reduce((a, b) => a + b, 0);
+  const bottom = cv.rows.slice(cv.rows.length - third).reduce((a, b) => a + b, 0);
+  const parts = [top ? `atas ${top}` : "", mid ? `tengah ${mid}` : "", bottom ? `bawah ${bottom}` : ""].filter(Boolean);
+  return `${cv.blankCells}/${cv.totalCells} sel di wilayah kosong (${parts.join(", ")}; terbesar ${cv.largestBlank})`;
+};

@@ -1,0 +1,11 @@
+Model Information:
+* title:	Empire State Building
+* source:	https://sketchfab.com/3d-models/empire-state-building-6e5fe516352f45f3bc0517f6c5594d26
+* author:	AJ Joshua (https://sketchfab.com/CanO27sprite)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Empire State Building" (https://sketchfab.com/3d-models/empire-state-building-6e5fe516352f45f3bc0517f6c5594d26) by AJ Joshua (https://sketchfab.com/CanO27sprite) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

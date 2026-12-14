@@ -1,0 +1,17 @@
+# wilayah milik pembeli — tidak pernah disentuh pembaruan
+/projects/
+/output/
+/brand/
+/config.json
+/license.key
+/engine/.secrets.json
+/engine/.mesin.json
+/engine/public/projects/
+/engine/public/brand/
+/engine/node_modules/
+/node_modules/
+/engine/.bundle/
+/pembaruan-tertunda/
+/cadangan-pembaruan/
+/.ainemo-pembaruan.json
+*.log

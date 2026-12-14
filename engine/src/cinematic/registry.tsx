@@ -1,0 +1,64 @@
+/** Daftar adegan sinematik (scene.json → `"cinematic": "<kunci>"`). */
+import type React from "react";
+import { PRIVATE_SCENES } from "./pribadi/index.tsx";
+import { UjiGait } from "./scenes/uji-gait.tsx";
+import { UjiJalan } from "./scenes/uji-jalan.tsx";
+import { UjiDuduk } from "./scenes/uji-duduk.tsx";
+import { UjiAngkat } from "./scenes/uji-angkat.tsx";
+import { UjiDorong } from "./scenes/uji-dorong.tsx";
+import { UjiTunjuk } from "./scenes/uji-tunjuk.tsx";
+import { UjiLari } from "./scenes/uji-lari.tsx";
+import { UjiQa } from "./scenes/uji-qa.tsx";
+import { ManekinUji } from "./scenes/manekin-uji.tsx";
+import { PratinjauManekin, PratinjauPov, PratinjauTermal } from "./scenes/pratinjau.tsx";
+import { CompareTemplate, CrowdRatio, CycleTemplate, HeroHeadline, ModelShowcase, StatHero, type CineProps } from "./templates.tsx";
+import { BenarSalah, CutawayModel, IkonKacaTemplate, KurvaData, XrayOrgan } from "./templat.tsx";
+import { UjiTemplat } from "./scenes/uji-templat.tsx";
+import { ManekinAksi } from "./templat-manekin.tsx";
+
+/** templat umum — dipakai ulang di semua topik (diatur lewat `params`) */
+export const TEMPLATES: Record<string, React.FC<CineProps>> = {
+  "stat-hero": StatHero,
+  "model-showcase": ModelShowcase,
+  "crowd-ratio": CrowdRatio,
+  "compare-bars": CompareTemplate,
+  cycle: CycleTemplate,
+  "hero-headline": HeroHeadline,
+  // program B & E (2026-12-14)
+  "xray-organ": XrayOrgan,
+  "benar-salah": BenarSalah,
+  "cutaway-model": CutawayModel,
+  "kurva-data": KurvaData,
+  "ikon-kaca": IkonKacaTemplate,
+  // audit langkah 3 (2026-12-15): manekin beraksi di latar siap pakai (rumah/dapur/lorong/studio)
+  "manekin-aksi": ManekinAksi,
+};
+
+/** adegan bespoke per topik + templat */
+export const CINEMATIC: Record<string, React.FC<CineProps>> = {
+  ...TEMPLATES,
+  // adegan video milik pemilik (folder pribadi/, TIDAK ikut edisi jual)
+  ...PRIVATE_SCENES,
+  // 99 AI Dunia, Cukup Satu Kunci (2026-12-14)
+  // Rahasia Token API AI Murah Tapi Asli (2026-12-14)
+  // Membedah CPU
+  // Membedah Kulkas
+  // Membedah Cara Kerja Kulkas Mengubah Panas Jadi Dingin
+  // Cara Selamat Jika Mobil Tenggelam
+  "manekin-uji": ManekinUji,
+  "uji-gait": UjiGait,
+  "uji-jalan": UjiJalan,
+  "uji-duduk": UjiDuduk,
+  "uji-angkat": UjiAngkat,
+  "uji-dorong": UjiDorong,
+  "uji-tunjuk": UjiTunjuk,
+  "uji-lari": UjiLari,
+  "uji-qa": UjiQa,
+  "uji-templat": UjiTemplat,
+  "pratinjau-manekin": PratinjauManekin,
+  "pratinjau-pov": PratinjauPov,
+  "pratinjau-termal": PratinjauTermal,
+  // Cara Kerja Jam Tangan Mekanik
+  // Posisi Tubuh Paling Aman Jika Lift Jatuh Bebas dari Lantai Tinggi (2026-12-14)
+  // Buka Pintu Kulkas Biar Kamar Dingin Malah Bikin Rumah Jadi Oven (2026-12-15)
+};

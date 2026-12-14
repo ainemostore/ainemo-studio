@@ -1,0 +1,293 @@
+{
+ "title": "Katalog visual sinematik manekin",
+ "slug": "katalog",
+ "category": "Cara Kerja & Mekanisme",
+ "durationSec": 100,
+ "scenes": [
+  {
+   "id": "k00",
+   "start": 0,
+   "cinematic": "uji-jalan",
+   "params": {
+    "t": 0.5,
+    "view": "serong"
+   },
+   "beats": {}
+  },
+  {
+   "id": "k01",
+   "start": 4.0,
+   "cinematic": "uji-lari",
+   "params": {
+    "t": 0.4,
+    "view": "serong"
+   },
+   "beats": {}
+  },
+  {
+   "id": "k02",
+   "start": 8.0,
+   "cinematic": "uji-duduk",
+   "params": {
+    "t": 0.85,
+    "mode": "berdiri",
+    "view": "serong"
+   },
+   "beats": {}
+  },
+  {
+   "id": "k03",
+   "start": 12.0,
+   "cinematic": "uji-angkat",
+   "params": {
+    "t": 2.9,
+    "view": "serong"
+   },
+   "beats": {}
+  },
+  {
+   "id": "k04",
+   "start": 16.0,
+   "cinematic": "uji-dorong",
+   "params": {
+    "t": 2.0,
+    "mode": "dorong",
+    "view": "side"
+   },
+   "beats": {}
+  },
+  {
+   "id": "k05",
+   "start": 20.0,
+   "cinematic": "uji-dorong",
+   "params": {
+    "t": 2.0,
+    "mode": "tarik",
+    "view": "side"
+   },
+   "beats": {}
+  },
+  {
+   "id": "k06",
+   "start": 24.0,
+   "cinematic": "uji-tunjuk",
+   "params": {
+    "t": 1.3,
+    "sasaran": "atas",
+    "view": "depan"
+   },
+   "beats": {}
+  },
+  {
+   "id": "k07",
+   "start": 28.0,
+   "cinematic": "uji-templat",
+   "params": {
+    "mode": "bongkar",
+    "t": 2.2
+   },
+   "beats": {}
+  },
+  {
+   "id": "k08",
+   "start": 32.0,
+   "cinematic": "uji-templat",
+   "params": {
+    "mode": "cutaway",
+    "t": 1.3
+   },
+   "beats": {}
+  },
+  {
+   "id": "k09",
+   "start": 36.0,
+   "cinematic": "xray-organ",
+   "params": {
+    "organ": "heart",
+    "headline": "Jantung memompa tanpa henti",
+    "accent": "Jantung",
+    "label": "denyut per hari",
+    "value": 100000,
+    "kicker": "sekitar",
+    "palette": "red"
+   },
+   "beats": {
+    "zoom": 0.5,
+    "stat": 1.8
+   }
+  },
+  {
+   "id": "k10",
+   "start": 40.0,
+   "cinematic": "benar-salah",
+   "params": {
+    "salah": {
+     "gerak": "lari",
+     "teks": "Berlari di asap"
+    },
+    "benar": {
+     "gerak": "jalan",
+     "teks": "Berjalan tenang"
+    },
+    "headline": "Saat ada asap",
+    "palette": "teal"
+   },
+   "beats": {
+    "salah": 0.3,
+    "benar": 0.9
+   }
+  },
+  {
+   "id": "k11",
+   "start": 44.0,
+   "cinematic": "kurva-data",
+   "params": {
+    "values": [
+     1.2,
+     1.5,
+     1.4,
+     2.1,
+     2.8,
+     3.9,
+     5.1
+    ],
+    "headline": "Suhu naik tiap dekade",
+    "accent": "Suhu",
+    "palette": "amber"
+   },
+   "beats": {
+    "draw": 0.2
+   }
+  },
+  {
+   "id": "k12",
+   "start": 48.0,
+   "cinematic": "ikon-kaca",
+   "params": {
+    "bentuk": "peringatan",
+    "headline": "Jangan pakai lift saat kebakaran",
+    "accent": "lift",
+    "palette": "red"
+   },
+   "beats": {}
+  },
+  {
+   "id": "k13",
+   "start": 52.0,
+   "cinematic": "cutaway-model",
+   "params": {
+    "src": "assets/models/circuit_board/circuit_board.gltf",
+    "size": 1.6,
+    "normal": [
+     1,
+     0,
+     0
+    ],
+    "headline": "Isi papan sirkuit",
+    "palette": "blue"
+   },
+   "beats": {
+    "cut": 0.4
+   }
+  },
+  {
+   "id": "k14",
+   "start": 56.0,
+   "cinematic": "stat-hero",
+   "params": {
+    "hero": "heart",
+    "value": 70,
+    "suffix": " juta",
+    "label": "denyut jantung seumur hidup",
+    "palette": "red"
+   },
+   "beats": {
+    "stat": 0.5
+   }
+  },
+  {
+   "id": "k15",
+   "start": 60.0,
+   "cinematic": "crowd-ratio",
+   "params": {
+    "total": 10,
+    "highlight": 9,
+    "cols": 5,
+    "value": 9,
+    "suffix": " dari 10",
+    "label": "kanker paru akibat rokok",
+    "palette": "red"
+   },
+   "beats": {
+    "stat": 0.6
+   }
+  },
+  {
+   "id": "k16",
+   "start": 64.0,
+   "cinematic": "compare-bars",
+   "params": {
+    "rows": [
+     {
+      "label": "Perokok"
+     },
+     {
+      "label": "Bukan perokok"
+     }
+    ],
+    "gap": 0.15,
+    "gapLabel": "\u221210 tahun",
+    "hero": "hourglass",
+    "palette": "amber"
+   },
+   "beats": {
+    "bars": 0.4
+   }
+  },
+  {
+   "id": "k17",
+   "start": 68.0,
+   "cinematic": "cycle",
+   "params": {
+    "nodes": [
+     "Uap",
+     "Kondensor",
+     "Katup",
+     "Evaporator"
+    ],
+    "hero": "globe",
+    "headline": "Siklus pendingin",
+    "palette": "blue"
+   },
+   "beats": {
+    "loop": 0.4
+   }
+  },
+  {
+   "id": "k18",
+   "start": 72.0,
+   "cinematic": "hero-headline",
+   "params": {
+    "hero": "brain",
+    "headline": "Otak mencari dopamin",
+    "accent": "dopamin",
+    "palette": "violet"
+   },
+   "beats": {}
+  },
+  {
+   "id": "k19",
+   "start": 76.0,
+   "cinematic": "model-showcase",
+   "params": {
+    "src": "assets/models/circuit_board/circuit_board.gltf",
+    "size": 1.8,
+    "headline": "Model 3D nyata + bongkar",
+    "palette": "blue"
+   },
+   "beats": {
+    "explode": 0.6
+   }
+  }
+ ]
+}

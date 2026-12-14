@@ -1,0 +1,235 @@
+# ainemo Studio 1.0.0 — pabrik video animasi 3D (Remotion + three.js)
+
+Ini edisi jual ainemo Studio yang dipasang oleh pembeli. "Pemilik channel" / "pengguna" di bawah berarti pembeli ini.
+Baca seluruhnya sebelum bekerja di folder ini.
+
+## Khusus edisi ini
+- **Nama channel & logo pengguna**: `config.json` (channelName, handle) dan `brand/logo.png`. Pakai nama channel
+  itu bila perlu menyebut channel (mis. paket unggah). Jangan menyebut channel atau merek lain.
+- **Akun milik pengguna sendiri**: Claude Code login dengan akun Claude pengguna; suara direkam di akun ElevenLabs
+  pengguna; token Sketchfab (opsional) milik pengguna di `engine/.secrets.json`. Jangan pernah menyalin token,
+  `license.key`, atau isi `.secrets.json` ke chat, kode, log, atau output.
+- **Lisensi produk**: bila perintah `npm run ainemo -- …` berhenti dengan pesan lisensi, minta pengguna membuka studio
+  → Pengaturan awal. Jangan mencoba melewati atau mengubah pemeriksaan lisensi.
+- **Remotion**: gratis untuk individu & tim hingga 3 orang; organisasi 4 orang atau lebih wajib lisensi Remotion
+  sendiri (lihat `LISENSI-PIHAK-KETIGA.md`).
+- **Render**: Windows dengan GPU NVIDIA bila ada (`--gl=angle`); tanpa GPU tetap jalan tetapi lebih lambat.
+- **MODE TEMPLAT HIBRIDA (edisi pembeli, 2026-12-15)**: susun adegan dari templat siap pakai di scene.json lebih dulu — `manekin-aksi` (params latar rumah|dapur|lorong|studio × aksi berdiri|tunjuk|jalan|lari|duduk|bangun|angkat|dorong|tarik|merangkak|jongkok, kamera lebar|dekat|samping|depan, mulai, arah, palet, asap, api, kulkas) dan templat infografik (stat-hero, model-showcase, crowd-ratio, compare-bars, cycle, hero-headline, xray-organ, benar-salah, cutaway-model, kurva-data, ikon-kaca). Kode adegan baru (engine/src/cinematic/pribadi/<slug>.tsx) HANYA untuk bagian cerita yang tidak bisa diwakili templat, MAKSIMAL 3 adegan per video, dan wajib lolos still (layar penuh + QA). Sebutkan di ringkasan adegan mana yang memakai kode baru beserta alasannya. Detail params: `.claude/skills/ainemo/references/sinematik.md` → "Templat manekin-aksi".
+
+
+
+## Tujuan
+Membuat video edukasi/fakta vertikal secara berulang. Pengguna cukup memberi **judul**; Claude menentukan kategori,
+menulis naskah, membangun adegan 3D, lalu merender MP4.
+
+
+## Format perintah pemilik (sejak 2026-12-12)
+Pemilik memulai video dengan format ini (di chat atau di form ainemo studio):
+```
+Judul    : <judul video>
+Durasi   : 60 / 80 / 100 / 120 detik   (kosong = 80)
+Kategori : <salah satu dari 12 kategori di bawah> atau "otomatis"   (kosong = otomatis)
+Catatan  : <opsional: sudut pandang, fakta yang wajib masuk, gaya seri mis. "Membedah">
+Bahasa   : formal / informal (lo-gue) / kasar (lo-gue + kata kasar)   (kosong = formal)
+Alur     : beneran / absurd   (kosong = beneran)
+Style    : <id style dari styles/styles.json>   (kosong = sinematik-manekin)
+```
+Hanya **Judul** yang wajib. Claude yang menentukan slug, mood musik, palet, naskah, dan seluruh adegan.
+**Kata "Karakter 3D" / "karakter" / "orang" di Catatan atau naskah = karakter resmi style proyek** (style
+`sinematik-manekin`: MANEKIN KAYU, selalu, tanpa ditanyakan). Setiap aksinya dipecah menjadi langkah nyata berurutan
+(raih → pegang → tarik/dorong → lepas, tumpuan diam) dan dibuat sebagai gerak prosedural; aksi yang belum ada di pustaka
+wajib lolos klip uji dulu. Detail per style: `styles/<id>/STYLE.md`.
+
+## Gaya bahasa naskah — ATURAN MUTLAK (ditetapkan pemilik 2026-12-13, berlaku permanen)
+Pemilik memilih satu dari tiga gaya (studio: pilihan "Gaya bahasa"; chat: baris `Bahasa`). Kosong = formal.
+Gaya dicatat di kepala script.md sebagai `- Gaya bahasa: formal|informal|kasar`.
+1. **formal** — Bahasa Indonesia baku, sapaan "kamu", tanpa slang, tanpa lo/gue, tanpa kata kasar.
+2. **informal** — lisan santai **lo-gue** (lo, gue, nggak, aja, sih, kok, deh), TANPA kata kasar.
+3. **kasar** — informal lo-gue **ditambah kata kasar** dari daftar ini saja: **bego, tolol, idiot, bodoh** (revisi pemilik 2026-12-13: "kampungan" & "dungu" DIHAPUS, dilarang dipakai).
+   - Kata kasar ini HANYA boleh di gaya nomor 3. Gaya 1 dan 2 dilarang memakainya.
+   - **DILARANG meletakkan kata kasar di akhir kalimat** (sebelum titik/tanya/seru atau akhir paragraf). Selalu taruh di
+     tengah kalimat, diikuti kata lain.
+   - **ATURAN PEMILIK (2026-12-13, kalimat asli): "Kata kasar wajib menyatu di dalam klausa argumentasi, penjelasan
+     sebab-akibat, sanggahan, atau analisis kesalahan berpikir."** Artinya kata kasar hanya muncul di kalimat yang
+     berargumen/menjelaskan mengapa sesuatu salah, dan menempel pada hal yang sedang dinilai. Contoh benar:
+     "Nyoba dorong pintu? Itu bego karena air di luar neken pintu dengan gaya ratusan kilogram." (sebab-akibat);
+     "Mukul kaca depan itu tolol banget, karena kaca berlapis susah pecah." (argumentasi);
+     "Mitos nunggu mobil penuh air itu bodoh, karena lo keburu kehabisan napas." (sanggahan + analisis kesalahan berpikir).
+     DILARANG pola tempelan "Jangan bego/tolol/idiot/bodoh <kata kerja>…", kata kasar sebagai seruan/hiasan, dan
+     menambah kata kasar ke kalimat yang tidak berargumen. Tidak ada kuota: lebih sedikit tapi pas lebih baik.
+     `naskah` menolak pola "Jangan <kata kasar>", dan memperingatkan kalimat berkata kasar tanpa penanda argumen
+     (karena, soalnya, jadi, makanya, padahal, tapi, justru, bukan, kalau, bikin, artinya) agar dicek ulang — jangan
+     menambah "karena" secara paksa; tulis ulang kalimatnya supaya memang berargumen.
+   **Kutipan asli pemilik (2026-12-13) — patokan utama bila ragu:**
+   > Yang aku mau: kata-kata kasar ini kamu gunakan di kalimat yang sesuai dan masih ada hubungannya dengan narasi naskah.
+   > Jangan memaksa atau dilarang memaksa kata-kata kasar yang terlalu dipaksakan.
+   > Kata kasar wajib menyatu di dalam klausa argumentasi, penjelasan sebab-akibat, sanggahan, atau analisis kesalahan berpikir.
+   > (Pemilik TIDAK suka pola: Jangan "bego/tolol/dungu/kampungan" … (kalimat lanjutan) — tidak nyambung & dipaksakan.)
+**Ritme kalimat & koma — SEMUA gaya, SEMUA alur (revisi pemilik 2026-12-15, menggantikan aturan "rangkaian 5–7 kata"):**
+Tujuan: voiceover ElevenLabs mengalir seperti orang bercerita, tidak patah-patah, hook tidak terasa kepotong.
+- **Hook (kalimat pertama): WAJIB 12–18 kata dalam 1 kalimat utuh** (±3,5–5 dtk audio) — masalah + pemicunya tersampaikan
+  dalam satu tarikan napas mulus.
+- **Kalimat isi: mayoritas 10–16 kata**, mengalir seperti obrolan santai.
+- **Kalimat pendek 5–8 kata HANYA sesekali** sebagai penekanan di momen kaget, twist, atau punchline akhir.
+- **Diet koma:** kalimat < 12 kata = 0 koma; kalimat 12–18 kata = maksimal 1 koma di jeda napas alami; DILARANG koma setelah
+  kata sambung pembuka (Eh, Nah, Tapi, Terus, Lalu, Soalnya, Makanya, Awalnya, Akhirnya, Gara-gara itu) — tulis langsung
+  mengalir ("Eh setengah jam kemudian kamar malah makin gerah.").
+- Tetap bersih TTS (tanpa tanda kutip, tanda seru, markdown, bintang, emoji).
+- Contoh salah: "Kamar lo gerah banget, jam dua siang. Lo buka pintu kulkas, lebar-lebar. Eh, lo malah kipasan."
+  Contoh benar: "Lagi kepanasan gara-gara AC kamar mati, lo malah nekat buka pintu kulkas lebar-lebar biar sekamar adem.
+  Awalnya lo duduk santai sambil kipasan pakai tutup panci. Eh setengah jam kemudian kamar malah makin gerah."
+Perintah `naskah` MENOLAK: hook di luar 12–18 kata, koma pada kalimat < 12 kata, > 1 koma pada kalimat 12–18 kata, koma setelah
+kata sambung pembuka. MEMPERINGATKAN: kalimat pendek (< 10 kata) lebih dari 25% naskah, kalimat > 22 kata. Aturan keras lain
+tetap (kata kasar hanya gaya 3, tidak di akhir kalimat, tanpa pola "Jangan <kata kasar>", akhir tuntas).
+
+**Alur cerita (pemilik 2026-12-15):** pilihan "Alur cerita" di studio (chat: baris `Alur : beneran / absurd`, kosong = beneran),
+dicatat di kepala script.md `- Alur cerita: beneran|absurd`. Beneran = tanpa aturan tambahan. Absurd = WAJIB ikuti
+`.claude/skills/ainemo/references/alur-absurd.md` (prompt pemilik "ABSURD NGALIR + 1 FAKTA" v2: 5 babak sebab-akibat,
+kata sambung khas per gaya bahasa, "Anda" dilarang di semua gaya; disetujui 2026-12-15: kata kasar HANYA daftar lama
+bego/tolol/idiot/bodoh maks. 4 di kalimat berargumen — umpatan lain dilarang; ending Babak 5 kembali ke masalah awal dengan
+nasib konyol tapi wajib kalimat utuh yang tuntas).
+Revisi naskah juga mengikuti alur yang tercatat di script.md.
+
+**Hook & akhir (aturan pemilik 2026-12-13):** hook wajib menahan scroll di 3–5 detik pertama (kalimat 1 = 12–18 kata, 1 kalimat utuh yang
+menempatkan penonton di situasi nyata — revisi pemilik 2026-12-15, kalimat 2 menaikkan taruhan dengan fakta bersumber). Akhir narasi WAJIB tuntas: DILARANG kata/kalimat
+menggantung yang disambung ke awal video (aturan loop naskah lama dihapus). Detail: `references/naskah.md` → Struktur.
+
+### Kategori WAJIB cocok dengan judul
+Kategori menentukan mood musik dan palet, jadi tidak boleh meleset. Selalu cocokkan judul dengan pedoman di bawah,
+**termasuk saat pemilik sudah memilih kategori**. Bila pilihan pemilik tidak cocok dengan isi judul, pakai kategori yang
+benar, lalu sebutkan perubahan beserta alasannya dalam satu kalimat (di chat, atau di ringkasan studio).
+Bila Kategori "otomatis" atau kosong, Claude WAJIB memilih sendiri dari 12 kategori di bawah sesuai judul.
+Urutan cek (pakai yang pertama cocok):
+1. **Mitos vs Fakta**: judul menguji kebenaran klaim ("Benarkah…", "Mitos…", "Apakah benar…", "…atau hoaks?", "Fakta atau mitos").
+2. **Simulasi "What If"**: skenario pengandaian/mustahil ("Bagaimana jika…", "Apa yang terjadi kalau…", "What if…").
+3. **How to & Survival**: cara melakukan/menyelamatkan diri ("Cara selamat…", "Apa yang harus dilakukan saat…",
+   pertolongan pertama, trik praktis).
+4. **Sejarah & Rekonstruksi**: peristiwa, tokoh, penemuan, tragedi/misteri di masa lalu ("Kisah…", "Asal-usul…",
+   "Tenggelamnya…", "Siapa penemu…").
+5. **Tubuh & Medis (X-Ray)**: tubuh manusia, organ, penyakit, obat, prosedur medis, efek kebiasaan pada tubuh (rokok, begadang).
+6. **Makanan & Gizi**: makanan/minuman, gizi, pencernaan, proses produksi makanan, sains kuliner.
+7. **Psikologi & Kebiasaan**: pikiran, emosi, perilaku, ilusi, dopamin, fokus, produktivitas, kebiasaan mental.
+8. **Uang & Ekonomi**: uang, kekayaan, bank, inflasi, harga, investasi, rantai pasok.
+9. **Cara Kerja & Mekanisme**: cara kerja/bagian dalam benda atau mesin yang sudah ada (seri "Membedah <benda>":
+   kulkas, AC, mesin mobil, pesawat, lift, kunci). Fokusnya mekanisme fisik yang bisa dibongkar.
+10. **Teknologi & Inovasi**: teknologi digital/canggih dan masa depan (microchip/CPU, AI, internet, satelit, energi baru,
+    megastruktur masa depan). Fokusnya sinyal/data/inovasi, bukan bongkar mesin harian.
+11. **Geografi & Fakta Dunia**: negara, kota, perbatasan, tempat ekstrem, rekor dan infrastruktur dunia.
+12. **Sains & Alam**: fenomena alam, fisika, kimia, antariksa, cuaca, laut, hewan, tumbuhan (selain yang sudah di atas).
+Pembeda yang sering tertukar: benda/mesin dibongkar → Cara Kerja & Mekanisme; chip/AI/internet/inovasi →
+Teknologi & Inovasi. Organ & penyakit → Tubuh & Medis; otak dari sisi perilaku → Psikologi & Kebiasaan.
+Contoh: "Membedah Cara Kerja Kulkas" → Cara Kerja & Mekanisme; "Membedah CPU" → Teknologi & Inovasi;
+"Bagaimana Jika Bulan Hilang?" → Simulasi "What If"; "Cara Selamat dari Arus Balik" → How to & Survival;
+"Bahaya Merokok" → Tubuh & Medis (X-Ray); "Kenapa Langit Biru?" → Sains & Alam; "Tenggelamnya Titanic" →
+Sejarah & Rekonstruksi; "Negara Terkecil di Dunia" → Geografi & Fakta Dunia; "Kenapa Kita Suka Menunda?" →
+Psikologi & Kebiasaan; "Benarkah Makan Malam Bikin Gemuk?" → Mitos vs Fakta; "Bagaimana Inflasi Terjadi?" →
+Uang & Ekonomi; "Apa yang Terjadi pada Nasi di Perutmu" → Makanan & Gizi.
+
+### Penutup setiap proyek (wajib)
+Setiap kali video selesai dirender dan dilaporkan, akhiri dengan **dua pertanyaan** ke pemilik:
+1. "Video sudah final? Kalau ya, proyek `<slug>` akan dibersihkan: yang dihapus folder `projects/<slug>/`, staging, dan
+   cache render; yang disimpan MP4, SRT, dan paket unggah. Boleh dihapus?"
+2. "Topik berikutnya apa? (format: Judul / Durasi / Kategori / Catatan)"
+Saat pemilik menyetujui final: buat paket unggah (bila belum), jalankan `clean`, lalu tanyakan lagi topik berikutnya.
+Di studio (tanpa chat), tulis kedua pertanyaan itu di akhir ringkasan. Pembersihan tetap hanya dijalankan setelah
+pemilik menyetujui (tombol Final/clean di studio, atau jawaban di chat).
+
+## Spesifikasi video
+- Rasio 9:16, 1080×1920, 30 fps, H.264, yuv420p, CRF ~18.
+- Durasi bisa dipilih: 60 / 80 / 100 / 120 detik (naskah ±140 / ±180 / ±230 / ±280 kata, bahasa Indonesia; 60 dtk = 8–11 adegan, keputusan pemilik 2026-12-14).
+- **Alur "Sudah punya MP3" (pemilik 2026-12-14):** pemilik mengunggah suara jadi di studio → Whisper mentranskripsi → AI menulis
+  script.md dengan `## Narasi` = transkrip apa adanya (kata tidak diubah), judul dari isi suara, kategori sesuai pedoman, gaya bahasa
+  dibaca dari transkrip, kepala `- Sumber naskah: suara pemilik` → folder proyek otomatis diberi nama slug judul itu → langsung
+  lanjut animasi & render. Durasi mengikuti panjang MP3. Aturan gaya bahasa hanya jadi peringatan (narasi rekaman tidak bisa diubah);
+  fakta keliru di rekaman dilaporkan ke pemilik, bukan diperbaiki diam-diam.
+- Font: Plus Jakarta Sans (judul/subtitle) + Inter.
+- Logo: `brand/logo.png`, **pojok kanan atas** di setiap video.
+- **Di layar animasi HANYA logo brand + subtitle (keputusan pemilik 2026-12-14, permanen, semua topik).** Tidak ada
+  keterangan teks apa pun: tanpa judul, angka/label data, legenda, langkah, putusan, hitung mundur, atau HUD bertulisan.
+  Angka & penjelasan disampaikan lewat narasi + subtitle dan visual 3D (proporsi, ikon kaca, warna). Engine mematikannya
+  lewat sakelar `TEKS_LAYAR = false` (`engine/src/cinematic/labels.tsx`); QA mencatat `✖ [QA] teks di layar` dan gerbang
+  render menolak bila ada teks selain subtitle.
+- Subtitle: **tanpa kotak/blok latar**, hanya teks (beri outline/bayangan agar terbaca), disinkronkan **per kata**
+  dengan voice-over (timestamp kata dari Whisper), kata yang sedang diucapkan disorot.
+
+## Style video: HANYA `sinematik-manekin` (keputusan pemilik 2026-12-14)
+Channel memakai **satu style saja: `sinematik-manekin`** (3D Cinematic Explainer + manekin kayu, disetujui pemilik).
+Aturan visualnya: `styles/sinematik-manekin/STYLE.md` — **baca dan ikuti seluruhnya sebelum menulis storyboard/adegan.**
+Aturan di CLAUDE.md ini (format perintah, gaya bahasa, hook & akhir, kategori, spesifikasi, teknis, audio, pembersihan,
+lisensi) tetap berlaku. Semua pengembangan diarahkan ke style ini. Style lain tidak dibuat kecuali
+pemilik memintanya secara eksplisit. Kepala script.md tetap mencatat
+`- Style video: sinematik-manekin`.
+
+## Mode hemat token (permintaan pemilik 2026-12-12)
+Ikuti `.claude/skills/ainemo/references/hemat.md` di setiap video.
+
+## 12 kategori channel (revisi pemilik 2026-12-12)
+Kategori **tidak mengubah style video**. Kategori menentukan mood musik dan teknik visual yang ditonjolkan; kolom
+"Kekuatan visual 3D" di bawah adalah padanan untuk style `sinematik-manekin` (style lain menulis padanannya di STYLE.md-nya).
+
+| No | Kategori | Fokus pembahasan | Kekuatan visual 3D (tetap gaya sinematik) | Mood musik |
+|---|---|---|---|---|
+| 1 | Cara Kerja & Mekanisme | Bedah bagian dalam mesin, benda harian, otomotif, aviasi | Exploded view & cutaway komponen | elektronik-modern |
+| 2 | How to & Survival | Cara selamat dari bahaya, pertolongan pertama, trik fisik praktis | Simulasi langkah + perbandingan benar vs salah | percaya-diri |
+| 3 | Simulasi "What If" | Skenario ekstrem fisika, antariksa, bencana, eksperimen mustahil | Simulasi VFX, kehancuran, skala ekstrem | megah-petualangan |
+| 4 | Tubuh & Medis (X-Ray) | Anatomi, reaksi organ, prosedur medis, penyakit | X-ray cutaway tubuh & mikroskopik | tenang-positif |
+| 5 | Mitos vs Fakta | Meluruskan kepercayaan populer yang salah kaprah | Perbandingan split-screen / pembuktian 3D | twist-misterius |
+| 6 | Sains & Alam | Fisika, antariksa, cuaca ekstrem, laut dalam, fauna | VFX prosedural alam, luar angkasa, hewan 3D | kagum-ambient |
+| 7 | Teknologi & Inovasi | Microchip, AI, internet, energi, megastruktur masa depan | Visual futuristik, alur sinyal/data, arsitektur raksasa | elektronik-modern |
+| 8 | Sejarah & Rekonstruksi | Peristiwa sejarah, penemuan, rekonstruksi tragedi/misteri nyata | Rekonstruksi 3D kronologis (kapal, bangunan, rute) | sinematik |
+| 9 | Geografi & Fakta Dunia | Negara, perbatasan aneh, tempat ekstrem, infrastruktur dunia | Peta 3D, bola bumi, perbandingan skala bangunan | megah-petualangan |
+| 10 | Psikologi & Kebiasaan | Cara kerja otak, ilusi, perilaku manusia, fokus & dopamin | Simulasi aktivitas otak & skenario interaksi | lembut-reflektif |
+| 11 | Makanan & Gizi | Efek makanan di pencernaan, proses pabrik, sains kuliner | Visual makro makanan, lini produksi, efek ke organ | hangat-ceria |
+| 12 | Uang & Ekonomi | Skala kekayaan, alur rantai pasok, cara kerja bank/inflasi | Tumpukan uang, grafik 3D, simulasi rantai pasok | percaya-diri |
+
+Gaya lama (hanya bila pemilik memintanya eksplisit): Gaya: `lowpoly` (flatShading, faset), `isometric` (OrthographicCamera 45°), `flat3d` (clay, rounded, pastel),
+`combo` (panggung isometrik + karakter/ikon flat3d + props lowpoly). Referensi visual yang sudah disetujui:
+`docs/gaya-visual-referensi.html` (berisi kode karakter prosedural, tangan bersendi, rig kamera).
+
+## Aturan teknis wajib
+- Semua animasi diturunkan dari `useCurrentFrame()` (interpolate/spring). DILARANG `useFrame`, `requestAnimationFrame`,
+  `clock`, `Math.random()` — pakai `random(seed)` Remotion.
+- Gunakan `@remotion/three` (`ThreeCanvas`). Aset dimuat dengan `delayRender`/`continueRender`; gagal muat = error, bukan fallback.
+- DILARANG objek primitif tunggal polos (kubus/silinder/donat) sebagai objek akhir; primitif hanya bagian dari objek gabungan.
+- Setiap adegan wajib punya lapisan foreground, midground, background (+ atmosfer). Validator menolak adegan tanpa latar.
+- **Animasi penuh satu layar — DILARANG ada latar kosong** (keputusan pemilik channel, berlaku untuk semua video).
+  Tidak boleh ada langit, lantai, laut, atau dinding polos yang kosong di atas maupun bawah layar; harus ada objek
+  latar yang menghidupkan adegan. Engine mengisinya lewat set lingkungan otomatis (`set`: meadow/town/city/forest/
+  sea/studio/room, `engine/src/scene/sets.ts`). `still` melaporkan wilayah kosong per adegan, dan `render` menolak
+  video yang melanggar. Transisi `fade` berupa kilatan terang, bukan layar putih.
+- **Pemeriksa QA otomatis (sejak 2026-12-14)**: `still` & `render` mencatat `✖ [QA]` untuk manekin tembus, kepala/leher lepas,
+  dan teks bertabrakan (`qa.json`); gerbang render menolak bila still cek punya temuan. Wajib diperbaiki, bukan di-`--force`.
+- **Aturan adegan, karakter, dan gerak ditentukan STYLE.md style proyek** (lihat "Style video"). Untuk `sinematik-manekin`:
+  `styles/sinematik-manekin/STYLE.md`.
+
+## Audio
+- Voice-over direkam pengguna di ElevenLabs → `projects/<slug>/audio/voice.mp3` (wajib ada sebelum render).
+- Musik latar & SFX **dibuat otomatis dengan kode** (generator per mood kategori, bebas royalti), musik di-duck saat narasi.
+  Jika pengguna menaruh file musik sendiri di folder proyek, file itu dipakai.
+
+## Struktur folder
+```
+<folder instalasi>\
+  engine\     proyek Remotion bersama (gaya, karakter, kamera, subtitle, generator musik/SFX)
+              adegan video per judul HANYA di engine\src\cinematic\pribadi\ (+ pribadi\index.tsx), tidak ikut edisi jual
+              + UI localhost `npm run ui` → http://127.0.0.1:4800 (engine\ui, engine\scripts\ui.ts)
+              Studio menjalankan Claude Code headless (`claude -p`, akun pemilik) untuk naskah, animasi+render, dan
+              revisi — pemilik bisa bekerja sepenuhnya dari browser. Peluncur: `Buka Studio.vbs` di root (tersembunyi, tanpa jendela; matikan lewat ⚙ Pengaturan → Matikan studio). `Buka Studio (mode jendela).cmd` untuk melihat pesan galat.
+  brand\      logo.png
+  styles\     styles.json + <id>\STYLE.md (aturan visual per style video)
+  projects\   <slug>\ script.md, scene.json, audio\voice.mp3
+  output\     <YYYY-MM-DD>\<slug>\  ← satu folder per video (keputusan pemilik 2026-12-14), disimpan permanen:
+              <slug>.mp4 + <slug>.srt + cover.jpg + unggah.md + youtube/tiktok/instagram/facebook.txt
+              (tanggal = hari render pertama; render ulang tetap di folder yang sama)
+  docs\       referensi
+```
+
+
+## Pembersihan (wajib)
+Setelah pengguna menyatakan video final: simpan hanya folder video `output/<YYYY-MM-DD>/<slug>/` (MP4, SRT, dan paket unggah:
+sampul + teks untuk YouTube Shorts, TikTok, Reels Instagram & Facebook — semuanya dalam satu folder, keputusan pemilik 2026-12-14).
+Hapus `projects/<slug>/`, frame/cache render sementara, dan file perantara lain. Konfirmasi ke pengguna sebelum menghapus.
+
+## Lisensi
+Model 3D dari luar hanya CC0 (Poly Haven, Sketchfab CC0) atau CC BY (Sketchfab, kredit wajib → otomatis di paket
+unggah). Token Sketchfab pemilik ada di `engine/.secrets.json`: jangan pernah disalin ke chat, kode, log, atau output.

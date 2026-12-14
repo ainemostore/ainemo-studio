@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ainemo studio</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#/" id="nav-home">
+        <span class="brand-logo"><img src="/logo.png" alt="" onerror="this.remove()" /></span>
+        <span class="brand-txt"><b>studio</b><small id="style-list"></small></span>
+      </a>
+      <div class="tb-title"><h2 id="page-title">Beranda</h2><small id="page-sub">ainemo studio</small></div>
+      <div class="top-right">
+        <div id="top-status" class="top-status"></div>
+        <div id="job-mini"></div>
+        <button class="btn ghost" id="btn-setup" hidden onclick="location.hash='#/setup'">🧭 Pengaturan awal</button>
+        <button class="btn ghost" id="btn-upd" hidden title="Ada versi baru">⬆ Versi baru</button>
+        <button class="btn ghost" id="btn-settings" title="Pengaturan">⚙ Pengaturan</button>
+        <button class="btn primary" id="btn-new">＋ Buat proyek baru</button>
+      </div>
+    </header>
+    <main id="view" class="view"></main>
+
+    <!-- popup pertama saat "Buat proyek baru" ditekan -->
+    <dialog id="dlg-choice" class="dlg wide">
+      <div class="dlg-head">
+        <div><span class="kicker">Proyek baru</span><h2>Kamu sudah punya naskah &amp; file suara MP3?</h2></div>
+        <button type="button" class="x" id="choice-close" aria-label="Tutup">✕</button>
+      </div>
+      <div class="choice-grid">
+        <button type="button" class="choice" data-choice="suara">
+          <span class="choice-ic">🎙</span>
+          <b>Sudah punya MP3 suara</b>
+          <p>Unggah suara yang sudah jadi. Naskah, judul, kategori, dan nama folder proyek dibuat otomatis dari isi suaramu, lalu langsung dianimasikan.</p>
+          <span class="choice-go">Unggah MP3 →</span>
+        </button>
+        <button type="button" class="choice" data-choice="naskah">
+          <span class="choice-ic">✍</span>
+          <b>Belum punya naskah &amp; suara</b>
+          <p>Cukup tulis judul. AI meriset dan menulis naskah, kamu merekam suaranya di ElevenLabs, sisanya dikerjakan otomatis.</p>
+          <span class="choice-go">Mulai dari judul →</span>
+        </button>
+      </div>
+    </dialog>
+
+    <dialog id="dlg-settings" class="dlg wide">
+      <form method="dialog" id="form-settings">
+        <div class="dlg-head">
+          <div><span class="kicker">Pengaturan</span><h2>⚙ Pengaturan studio</h2></div>
+          <button type="button" class="x" id="settings-x" aria-label="Tutup">✕</button>
+        </div>
+        <section class="set-sec">
+          <h3>🧠 Mesin AI</h3>
+          <p class="muted">Pilih mesin yang mengerjakan naskah, animasi, dan revisi: Claude (akun Claude) atau Antigravity (akun Google). Berlaku untuk tugas berikutnya.</p>
+          <div id="settings-ai"></div>
+        </section>
+        <section class="set-sec" id="sec-update" hidden>
+          <h3>⬆ Pembaruan aplikasi <span id="upd-chip" class="chip"></span></h3>
+          <p class="muted">Pembaruan tidak pernah dipasang otomatis. File aplikasi yang sudah <b>kamu ubah sendiri tidak akan disentuh</b>: versi baru dari penjual untuk file itu ditaruh di folder <code>pembaruan-tertunda</code> agar bisa kamu bandingkan. Proyek, video, brand, adegan pribadi, dan pengaturanmu tidak pernah ikut diubah.</p>
+          <div id="settings-update"></div>
+        </section>
+        <section class="set-sec">
+          <h3>🖥 Komputer ini</h3>
+          <p class="muted">Memeriksa alat yang dibutuhkan, memilih mode GPU yang jalan, menguji render 3 detik untuk memperkirakan lama render, dan mengunduh model transkripsi suara. Hasilnya dipakai otomatis setiap render. Jalankan ulang setelah mengganti kartu grafis atau memperbarui driver.</p>
+          <div id="settings-mesin"></div>
+        </section>
+        <section class="set-sec">
+          <h3>🧊 Model 3D Sketchfab <span id="skf-state" class="chip"></span></h3>
+          <p class="muted"><b>Opsional.</b> Token hanya dipakai bila AI perlu mengunduh <b>model benda</b> berlisensi CC BY dari Sketchfab. Model CC0 dari Poly Haven tetap bisa diunduh tanpa token. Disimpan hanya di komputer ini (<code>engine/.secrets.json</code>).</p>
+          <label>Token API Sketchfab<input name="sketchfab" type="password" autocomplete="off" placeholder="tempel token di sini" /></label>
+          <p class="hint">Ambil di sketchfab.com → Settings → Password &amp; API → API Token.</p>
+          <div class="inline" style="margin-top:10px"><button type="submit" class="btn">Simpan &amp; cek token</button><button type="button" class="btn ghost" id="skf-clear">Hapus token</button></div>
+          <p class="err" id="settings-err"></p>
+        </section>
+        <div class="dlg-actions">
+          <button type="button" class="btn danger-ghost" id="btn-shutdown" style="margin-right:auto">⏻ Matikan studio</button>
+          <button type="button" class="btn primary" id="settings-close">Selesai</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="dlg-clean" class="dlg">
+      <form method="dialog" id="form-clean">
+        <div class="dlg-head"><div><span class="kicker">Bersihkan</span><h2>🧹 Bersihkan proyek</h2></div></div>
+        <p class="muted" id="clean-title"></p>
+        <div class="clean-grid">
+          <div class="del"><b>Dihapus</b><ul><li>Folder <code id="clean-slug"></code> (naskah, suara, storyboard, still)</li><li>Salinan staging di engine</li><li>Bundle &amp; cache render</li></ul></div>
+          <div class="keep"><b>Disimpan</b><ul><li>Folder video <code>output\tanggal\slug</code>: MP4 + SRT + paket unggah (bila sudah dirender)</li><li>Kode adegan 3D di engine</li></ul></div>
+        </div>
+        <div class="callout"><b>Tidak bisa dibatalkan.</b> Proyek yang belum punya video akan hilang seluruhnya. Kalau videonya sudah final, buat paket unggah dulu di Langkah 5.</div>
+        <p class="err" id="clean-err"></p>
+        <div class="dlg-actions">
+          <button type="button" class="btn ghost" id="clean-cancel">Batal</button>
+          <button type="submit" class="btn danger">🧹 Ya, bersihkan</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="dlg-img" class="dlg img"><img id="dlg-img-src" alt="" /><p id="dlg-img-cap"></p></dialog>
+    <div id="toast" class="toast" hidden></div>
+
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>

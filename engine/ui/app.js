@@ -1,0 +1,1527 @@
+// studio — antarmuka localhost (edisi pribadi & edisi jual). Tanpa framework: render ulang per bagian dari data /api.
+// Tampilan "Meja Studio" (rombak pemilik 2026-12-14): header atas, popup proyek baru (punya MP3 / belum), Mesin AI di Pengaturan.
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const api = async (path, opts = {}) => {
+  const r = await fetch(path, { headers: opts.body && typeof opts.body === "string" ? { "Content-Type": "application/json" } : {}, ...opts });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 402 && location.hash !== "#/setup") location.hash = "#/setup";
+  if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  return j;
+};
+const toast = (msg, bad = false) => {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.className = `toast${bad ? " bad" : ""}`;
+  t.hidden = false;
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => (t.hidden = true), 3800);
+};
+const fmtSec = (s) => (s == null ? "—" : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`);
+const fmtSize = (b) => (b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.round(b / 1e3)} KB`);
+const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }) : "—");
+const STEP_INFO = {
+  script: { n: 1, who: "Claude", title: "Naskah", desc: "Kamu tulis judul; Claude riset fakta & menulis naskah" },
+  voice: { n: 2, who: "Kamu", title: "Suara", desc: "Salin narasi ke ElevenLabs, rekam, unggah hasilnya" },
+  video: { n: 3, who: "Claude", title: "Animasi & render", desc: "Transkripsi, adegan 3D realistis, musik & SFX, MP4" },
+  review: { n: 4, who: "Kamu + Claude", title: "Tinjau & revisi", desc: "Tonton hasilnya; tulis revisi, Claude mengerjakan" },
+  final: { n: 5, who: "Kamu", title: "Final", desc: "Setujui; MP4 + SRT disimpan, folder kerja dibersihkan" },
+};
+const STATE_LABEL = { done: "selesai", active: "giliran ini", wait: "sedang dikerjakan", locked: "belum" };
+const STEP_ICON = { script: "✍", voice: "🎙", video: "🎬", review: "👀", final: "🚀" };
+const gayaOf = (md) => /^-\s*Gaya bahasa:\s*(\w+)/im.exec(md ?? "")?.[1]?.toLowerCase();
+const GAYA_TXT = { formal: "formal", informal: "lo-gue", kasar: "lo-gue kasar" };
+const alurOf = (md) => (/^-\s*Alur cerita:\s*absurd/im.test(md ?? "") ? "absurd" : "beneran");
+const ALUR_TXT = { absurd: "🎭 Cerita absurd", beneran: "📖 Cerita beneran" };
+const ABSURD_KATA = { 60: "130–140", 80: "175–185", 100: "220–230", 120: "265–275" };
+const cleanBtn = (slug, title, cls = "sm") => `<button class="btn ${cls} danger-ghost" data-clean="${esc(slug)}" data-title="${esc(title)}" ${running() ? "disabled" : ""}>🧹 Bersihkan</button>`;
+const TASK_LABEL = { "claude:audio": "Claude menyiapkan naskah dari suaramu", "claude:paket": "Claude menyiapkan paket unggah", "claude:naskah": "Claude menulis naskah", "claude:video": "Claude membuat animasi & render", "claude:ask": "Claude mengerjakan pesanmu" };
+const jobLabel = (j) => (TASK_LABEL[j.cmd] ?? j.cmd).replace(/^Claude\b/, j.engine ?? "Claude");
+// mesin AI: Claude Code (akun Claude) atau Antigravity CLI (akun Google)
+const AI_MODES = [
+  ["auto", "Otomatis: Claude, pindah ke Antigravity bila kuota habis"],
+  ["claude", "Claude saja"],
+  ["agy", "Antigravity saja"],
+];
+// pilihan model per mesin ("" = bawaan CLI). ID Antigravity dicocokkan dengan `agy --help` (lihat /api/ai/help).
+const MODELS = {
+  claude: [["", "Bawaan akun Claude"], ["claude-opus-5-5", "Opus 5.5"], ["claude-sonnet-5-5", "Sonnet 5.5"], ["claude-haiku-5-5", "Haiku 5.5"]],
+  agy: [["", "Bawaan (pilihan /model di Antigravity)"], ["gemini-4-neon", "Gemini 4 Neon"], ["gemini-4-carbon", "Gemini 4 Carbon"], ["gemini-4-hydrogen", "Gemini 4 Hydrogen"], ["claude-opus-5-5", "Claude Opus 5.5 (lewat Antigravity)"], ["claude-sonnet-5-5", "Claude Sonnet 5.5 (lewat Antigravity)"]],
+};
+const EFFORTS = { claude: [["", "Bawaan"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]], agy: [["", "Bawaan"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["xhigh", "Extra High"], ["max", "Max"]] };
+// daftar model Antigravity diambil langsung dari `agy models` (ID sudah termasuk tingkat berpikir, mis. gemini-4-neon-xhigh)
+const loadAgyModels = async () => {
+  if (S.agyModelsLoading || S.agyModels) return;
+  S.agyModelsLoading = true;
+  try {
+    const r = await api("/api/ai/models");
+    const list = String(r.agy ?? "")
+      .split(/\r?\n/)
+      .map((l) => l.split("\t"))
+      .filter((x) => x.length >= 2 && /^[\w.\-]+$/.test(x[0].trim()))
+      .map(([id, label]) => [id.trim(), label.trim()]);
+    if (list.length) {
+      S.agyModels = list;
+      MODELS.agy = [["", "Bawaan (pilihan /model di Antigravity)"], ...list];
+      paintSettingsAI();
+      renderSide();
+    }
+  } catch {
+    /* tetap pakai daftar cadangan */
+  } finally {
+    S.agyModelsLoading = false;
+  }
+};
+const modelLabel = (eng) => {
+  const v = S.meta?.ai?.models?.[eng] ?? "";
+  return v ? (MODELS[eng].find(([id]) => id === v)?.[1] ?? v) : "";
+};
+const modelPicker = (a) => {
+  if (a.agy && !S.agyModels) loadAgyModels();
+  const engs = a.mode === "auto" ? ["claude", "agy"].filter((e) => a[e]) : [a.mode];
+  return engs
+    .map((eng) => {
+      const cap = a.caps?.[eng];
+      const name = eng === "claude" ? "Claude" : "Antigravity";
+      const opts = (list, cur) => list.map(([v, l]) => `<option value="${esc(v)}"${(cur ?? "") === v ? " selected" : ""}>${esc(l)}</option>`).join("");
+      return `<div class="row2" style="margin-top:10px">
+        <label class="muted" style="font-size:12px">Model ${name}<select data-model-eng="${eng}" ${cap?.model ? "" : "disabled"}>${opts(MODELS[eng], a.models?.[eng])}</select></label>
+        ${eng === "agy" ? `<p class="hint" style="margin:22px 0 0">Tingkat berpikir sudah termasuk di nama model (Low / Medium / High / XHigh).</p>` : `<label class="muted" style="font-size:12px">Tingkat berpikir<select data-effort-eng="${eng}" ${cap?.effort ? "" : "disabled"}>${opts(EFFORTS[eng], a.efforts?.[eng])}</select></label>`}
+      </div>${cap && (!cap.model || !cap.effort) ? `<p class="hint" style="margin:4px 0 0">${!cap.model ? "CLI ini tidak menyediakan opsi model untuk studio; model memakai pilihan bawaan CLI." : ""}${!cap.effort ? " Tingkat berpikir memakai bawaan CLI." : ""}</p>` : ""}`;
+    })
+    .join("");
+};
+const aiName = () => ({ claude: "Claude", agy: "Antigravity" })[S.meta?.ai?.next] ?? "Claude";
+const aiStatus = () => {
+  const a = S.meta?.ai;
+  if (!a) return S.meta?.claude ? "✔ Claude tersambung" : "✖ Claude tidak ditemukan";
+  if (!a.next) return "✖ Mesin AI tidak ditemukan";
+  return `✔ Mesin AI: ${aiName()}${a.claudeQuotaUntil ? " (kuota Claude habis)" : ""}`;
+};
+const aiPicker = () => {
+  const a = S.meta?.ai;
+  if (!a) return "";
+  const quota = a.claudeQuotaUntil
+    ? `<p class="hint" style="margin:8px 0 0">⚠ Kuota Claude habis sampai <b>${esc(fmtDate(a.claudeQuotaUntil))}</b>. ${a.agy ? "Mode Otomatis memakai Antigravity sampai saat itu." : "Pasang Antigravity CLI sebagai cadangan."} <a href="#" data-ai-clear>Coba Claude lagi</a></p>`
+    : "";
+  return `<div class="keep-ai" style="margin-top:10px"><label class="muted" style="font-size:12px">Mesin AI (berlaku untuk tugas berikutnya)</label>
+    <select id="ai-mode" style="width:100%;margin-top:4px">${AI_MODES.map(([v, l]) => `<option value="${v}"${a.mode === v ? " selected" : ""}${(v === "claude" && !a.claude) || (v === "agy" && !a.agy) ? " disabled" : ""}>${esc(l)}${(v === "claude" && !a.claude) || (v === "agy" && !a.agy) ? " (tidak terpasang)" : ""}</option>`).join("")}</select>
+    ${modelPicker(a)}
+    ${a.agy ? `<div class="acct"><div class="inline" style="justify-content:space-between"><b>Akun Antigravity</b><span class="inline"><button type="button" class="btn sm" data-agy-usage>↻ Cek akun & kuota</button><button type="button" class="btn sm" data-agy-login>🔁 Ganti akun</button></span></div>
+      <pre class="usage" id="agy-usage">${esc(S.agyUsage ?? "Tekan “Cek akun & kuota” untuk melihat akun yang login dan sisa kuotanya.")}</pre></div>` : ""}
+    <p class="hint" style="margin:6px 0 0">Claude: ${a.claude ? "✔ terpasang" : "✖ tidak ada"} · Antigravity: ${a.agy ? "✔ terpasang" : "✖ tidak ada"} · Tugas berikutnya: <b>${esc(aiName())}${modelLabel(a.next) ? ` · ${esc(modelLabel(a.next))}` : ""}</b></p>${quota}</div>`;
+};
+
+/** Bila mesin yang dipakai Antigravity, semua teks antarmuka yang menyebut "Claude" ikut berganti (bisa kembali bila mesin diganti).
+ *  Dikecualikan: pemilih mesin (.keep-ai), opsi select, kode, dan log Aktivitas (isi log asli). */
+const AI_ORIG = new WeakMap();
+const brandAI = (root = document.body) => {
+  const name = aiName();
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: (t) => (t.parentElement?.closest(".keep-ai, option, code, pre, .log, script, style") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+  });
+  const nodes = [];
+  while (w.nextNode()) nodes.push(w.currentNode);
+  for (const t of nodes) {
+    const orig = AI_ORIG.get(t) ?? t.nodeValue;
+    if (!/\bClaude\b/.test(orig)) continue;
+    AI_ORIG.set(t, orig);
+    const next = name === "Claude" ? orig : orig.replace(/\bClaude Code\b/g, `${name} CLI`).replace(/\bClaude\b/g, name);
+    if (t.nodeValue !== next) t.nodeValue = next;
+  }
+};
+
+// style video aktif untuk proyek BARU (disimpan per browser); proyek lama memakai style yang tercatat di script.md
+const curStyle = () => {
+  const ids = (S.styles?.styles ?? []).filter((x) => x.status !== "draft").map((x) => x.id);
+  let v = null;
+  try {
+    v = localStorage.getItem("ainemo-style");
+  } catch {
+    /* abaikan */
+  }
+  return ids.includes(v) ? v : (S.styles?.default ?? "sinematik-manekin");
+};
+const styleOf = (id) => (S.styles?.styles ?? []).find((x) => x.id === id) ?? { id, name: id, icon: "🎞" };
+const S = { lastLogAt: 0, meta: null, list: null, slug: null, step: null, detail: null, job: null, es: null, logText: "", dirty: false, progress: null };
+
+// ================================================================ header (status, style aktif, proses berjalan)
+const renderSide = () => {
+  const L = S.list;
+  if (!L) return;
+  $("#style-list").textContent = `${styleOf(curStyle()).name} · 9:16`;
+  const j = S.job;
+  $("#job-mini").innerHTML = j?.running
+    ? `<a class="runchip" href="#/p/${esc(j.slug)}"><span class="live on"><i></i></span><span><b>${esc(jobLabel(j))}</b><small>${esc(j.slug)}</small></span></a>`
+    : "";
+  const myTurn = L.projects.filter((p) => p.steps.some((x) => x.state === "active")).length;
+  $("#top-status").innerHTML = `<span class="pill" title="Mesin AI · ubah di Pengaturan">🧠 ${esc(aiName())}${modelLabel(S.meta?.ai?.next) ? ` · ${esc(modelLabel(S.meta.ai.next))}` : ""}</span>${myTurn ? `<a class="pill warn" href="#/">⏳ ${myTurn} menunggu kamu</a>` : ""}${j?.running ? "" : `<span class="pill ok">● siaga</span>`}`;
+  queueMicrotask(() => brandAI());
+};
+const loadList = async () => {
+  S.list = await api("/api/projects");
+  // keputusan pemilik 2026-12-12: video final tidak ditampilkan di studio (file tetap aman di folder output\)
+  S.list.archived = [];
+  renderSide();
+};
+
+// ================================================================ beranda
+const durOptions = () => S.meta.durations.map((d) => `<option value="${d}">${d} detik · ±${S.meta.words[d]} kata</option>`).join("");
+const alurOptions = () => `<option value="beneran">1 · Cerita beneran</option><option value="absurd">2 · Cerita absurd</option>`;
+const bahasaOptions = () => `<option value="formal">1 · Bahasa formal</option><option value="informal">2 · Bahasa informal lo-gue</option><option value="kasar">3 · Bahasa informal lo-gue kata kasar</option>`;
+const catOptions = () => `<option value="auto">Otomatis (${esc(aiName())} memilih)</option>${S.meta.categories.map((c) => `<option>${esc(c.name)}</option>`).join("")}`;
+
+const renderHome = () => {
+  const L = S.list ?? { projects: [], archived: [] };
+  const pipeline = Object.entries(STEP_INFO)
+    .map(([k, v]) => `<li><span class="fl-n">${v.n}</span><span class="fl-ic">${STEP_ICON[k]}</span><b>${v.title}</b><small>${v.desc}</small><em>${v.who}</em></li>`)
+    .join("");
+  const cards = L.projects
+    .map((p) => {
+      const done = p.steps.filter((s) => s.state === "done").length;
+      const next = p.steps.find((s) => s.state !== "done");
+      const st = next ? next.state : "done";
+      const badge = next ? `${STEP_ICON[next.key]} Langkah ${STEP_INFO[next.key].n} · ${STATE_LABEL[next.state]}` : "✔ Semua selesai";
+      return `<article class="pc ${st}">
+        <a class="pc-link" href="#/p/${p.slug}">
+          <div class="pc-top"><span class="chip">${esc(p.category ?? "—")}</span><span class="badge ${st}">${badge}</span></div>
+          <div class="chips" style="margin-top:8px">${p.bahasa ? `<span class="chip lang">🗣 ${GAYA_TXT[p.bahasa] ?? esc(p.bahasa)}</span>` : ""}<span class="chip ${p.alur === "absurd" ? "warn" : ""}">${ALUR_TXT[p.alur ?? "beneran"]}</span></div>
+          <h3>${esc(p.title)}</h3>
+          <div class="segs">${p.steps.map((s) => `<i class="${s.state}" title="${esc(s.label)}"></i>`).join("")}</div>
+          <div class="pc-meta"><span>${done}/${p.steps.length} langkah</span><span>${p.duration ?? "?"} dtk</span></div>
+        </a>
+        <div class="pc-actions"><a class="btn sm" href="#/p/${p.slug}">Buka →</a>${cleanBtn(p.slug, p.title)}</div>
+      </article>`;
+    })
+    .join("");
+  $("#page-title").textContent = "Beranda";
+  $("#page-sub").textContent = "Buat video baru & kelola proyek";
+  const nDone = L.projects.filter((p) => p.steps.every((x) => x.state === "done")).length;
+  const nTurn = L.projects.filter((p) => p.steps.some((x) => x.state === "active")).length;
+  const nWork = L.projects.filter((p) => p.steps.some((x) => x.state === "wait")).length;
+  $("#view").innerHTML = `
+  <section class="home-hero">
+    <div class="hh-main">
+      <span class="kicker">${esc(styleOf(curStyle()).icon ?? "●")} ${esc(styleOf(curStyle()).name)} · vertikal 9:16</span>
+      <h1>Satu ide masuk,<br /><span class="mark">video 3D siap unggah</span> keluar.</h1>
+      <p class="lead">Mulai dari judul (AI menulis naskahnya) atau langsung dari file suara MP3 yang sudah kamu punya. Adegan manekin 3D, musik, subtitle, dan render dikerjakan otomatis.</p>
+      <div class="inline"><button class="btn primary xl" data-act="new" ${S.meta.claude ? "" : "disabled"}>＋ Buat proyek baru</button>
+        ${S.meta.claude ? "" : `<span class="err">Mesin AI tidak ditemukan · cek ⚙ Pengaturan</span>`}</div>
+    </div>
+    <div class="hh-stats">
+      <div class="stat"><b>${L.projects.length}</b><small>Proyek berjalan</small></div>
+      <div class="stat amber"><b>${nTurn}</b><small>Menunggu kamu</small></div>
+      <div class="stat blue"><b>${nWork}</b><small>Dikerjakan AI</small></div>
+      <div class="stat green"><b>${nDone}</b><small>Siap final</small></div>
+    </div>
+  </section>
+  <section class="flow"><div class="sec-head"><h2>Alur kerja</h2><span class="muted">5 langkah dari ide sampai unggah</span></div><ol>${pipeline}</ol></section>
+  <section>
+    <div class="sec-head"><h2>Proyek</h2><span class="muted">${L.projects.length} proyek · yang selesai atau tidak berlanjut bisa dibersihkan</span></div>
+    ${L.projects.length ? `<div class="pc-grid">${cards}</div>` : `<div class="empty card"><p>Belum ada proyek.</p><button class="btn primary" data-act="new">＋ Buat proyek baru</button></div>`}
+  </section>`;
+  brandAI();
+};
+
+// ================================================================ proyek baru: pilih jalur → halaman naskah / suara
+const backHome = `<div class="crumb"><a href="#/">← Beranda</a><span>/</span><span>Proyek baru</span></div>`;
+const renderNewNaskah = () => {
+  $("#page-title").textContent = "Proyek baru";
+  $("#page-sub").textContent = "Belum punya naskah & suara · mulai dari judul";
+  $("#view").innerHTML = `${backHome}
+  <section class="new-wrap">
+    <div class="new-card">
+      <span class="kicker">✍ Mulai dari judul</span>
+      <h1>Dari satu judul jadi video <span class="mark">siap unggah</span></h1>
+      <p class="lead">Tulis judul, ${esc(aiName())} meriset dan menulis naskah. Kamu cukup merekam suara, sisanya (adegan 3D manekin, musik, subtitle, render) dikerjakan otomatis.</p>
+      <form id="quick-new" class="composer">
+        <div class="composer-main">
+          <input name="title" required minlength="3" placeholder="Judul video, mis. Cara Selamat dari Mobil Tenggelam" autocomplete="off" />
+          <button class="btn primary lg" ${S.meta.claude ? "" : "disabled"}>✨ Buat naskah</button>
+        </div>
+        <div class="composer-opts">
+          <label class="opt"><span>⏱ Durasi</span><select name="duration">${durOptions()}</select></label>
+          <label class="opt"><span>🗂 Kategori</span><select name="category">${catOptions()}</select></label>
+          <label class="opt"><span>🗣 Gaya bahasa</span><select name="bahasa">${bahasaOptions()}</select></label>
+          <label class="opt"><span>🎭 Alur cerita</span><select name="alur">${alurOptions()}</select></label>
+        </div>
+        <textarea name="notes" rows="3" maxlength="600" placeholder="Catatan (opsional): sudut pandang, fakta wajib, Karakter 3D, seri mis. Membedah"></textarea>
+        <p class="err" id="quick-err"></p>
+      </form>
+    </div>
+    <aside class="new-side"><h3>Yang terjadi setelah ini</h3><ol class="mini-steps">
+      <li><b>Naskah</b><span>${esc(aiName())} riset fakta & menulis naskah (±2–5 menit)</span></li>
+      <li><b>Suara</b><span>Kamu salin narasi ke ElevenLabs lalu unggah MP3-nya</span></li>
+      <li><b>Animasi & render</b><span>Adegan 3D, musik, subtitle, MP4 (±20–60 menit)</span></li>
+      <li><b>Tinjau & final</b><span>Tonton, revisi, lalu paket unggah</span></li></ol></aside>
+  </section>`;
+  $("#quick-new").onsubmit = (e) => (e.preventDefault(), createVideo(e.currentTarget, $("#quick-err")));
+  $("#quick-new").title.focus();
+  brandAI();
+};
+
+const renderNewSuara = () => {
+  $("#page-title").textContent = "Proyek baru";
+  $("#page-sub").textContent = "Sudah punya MP3 suara · unggah & mulai";
+  $("#view").innerHTML = `${backHome}
+  <section class="new-wrap">
+    <div class="new-card">
+      <span class="kicker">🎙 Mulai dari suara</span>
+      <h1>Unggah suaramu, <span class="mark">sisanya otomatis</span></h1>
+      <p class="lead">Suara tersimpan sebagai <code>audio/voice.mp3</code> di folder proyek. Isi suaranya ditranskripsi, lalu judul dan nama folder proyek dibuat otomatis dari apa yang kamu ucapkan.</p>
+      <div class="drop big" id="drop-new"><span class="drop-ic">⬆</span><b>Seret file suara ke sini</b><div class="muted">atau klik untuk memilih · mp3, wav, m4a</div>
+        <input type="file" id="new-voice" accept="audio/*" hidden /></div>
+      <div class="picked" id="picked" hidden></div>
+      <textarea id="new-notes" rows="3" maxlength="600" placeholder="Catatan (opsional): ide visual, fakta yang wajib ditonjolkan, Karakter 3D"></textarea>
+      <div class="upbar" id="upbar" hidden><div class="meter"><i id="up-i" style="width:0%"></i></div><small id="up-t">Mengunggah…</small></div>
+      <p class="err" id="new-err"></p>
+      <div class="inline" style="justify-content:flex-end"><button class="btn primary lg" id="new-go" disabled>🚀 Unggah & mulai</button></div>
+    </div>
+    <aside class="new-side"><h3>Yang terjadi setelah ini</h3><ol class="mini-steps">
+      <li><b>Simpan suara</b><span>File masuk ke folder audio proyek</span></li>
+      <li><b>Transkripsi</b><span>Whisper mengubah suaramu jadi naskah per kata</span></li>
+      <li><b>Judul & kategori</b><span>${esc(aiName())} memberi judul dari isi suara; folder proyek otomatis memakai nama itu</span></li>
+      <li><b>Animasi & render</b><span>Langsung dilanjutkan tanpa perlu menekan apa pun</span></li></ol>
+      <p class="hint">Durasi video mengikuti panjang suaramu (pilihan terdekat 60/80/100/120 detik). Kata di rekaman tidak diubah.</p></aside>
+  </section>`;
+  let file = null;
+  const drop = $("#drop-new");
+  const input = $("#new-voice");
+  const pick = (f) => {
+    if (!f) return;
+    if (!/\.(mp3|wav|m4a|aac|ogg|flac|webm)$/i.test(f.name)) return toast("Format audio tidak didukung", true);
+    file = f;
+    const pk = $("#picked");
+    pk.hidden = false;
+    pk.innerHTML = `<span class="chip ok">🎵 ${esc(f.name)}</span><span class="chip">${fmtSize(f.size)}</span><span class="chip" id="pk-dur">⏱ …</span>`;
+    const a = new Audio(URL.createObjectURL(f));
+    a.onloadedmetadata = () => {
+      const sec = a.duration;
+      const near = S.meta.durations.reduce((x, d) => (Math.abs(d - sec) < Math.abs(x - sec) ? d : x), 80);
+      $("#pk-dur").textContent = `⏱ ${fmtSec(sec)} → video ${near} dtk`;
+    };
+    $("#new-go").disabled = !S.meta.claude;
+  };
+  drop.onclick = () => input.click();
+  input.onchange = () => pick(input.files[0]);
+  drop.ondragover = (e) => (e.preventDefault(), drop.classList.add("over"));
+  drop.ondragleave = () => drop.classList.remove("over");
+  drop.ondrop = (e) => (e.preventDefault(), drop.classList.remove("over"), pick(e.dataTransfer.files[0]));
+  $("#new-go").onclick = () => {
+    if (!file) return;
+    $("#new-go").disabled = true;
+    $("#new-err").textContent = "";
+    $("#upbar").hidden = false;
+    const q = new URLSearchParams({ name: file.name, style: curStyle(), notes: $("#new-notes").value.trim() });
+    const x = new XMLHttpRequest();
+    x.open("POST", `/api/create-audio?${q}`);
+    x.upload.onprogress = (e) => {
+      if (!e.lengthComputable) return;
+      const pct = Math.round((e.loaded / e.total) * 100);
+      $("#up-i").style.width = `${pct}%`;
+      $("#up-t").textContent = pct < 100 ? `Mengunggah… ${pct}%` : "Menyimpan & memulai transkripsi…";
+    };
+    x.onload = async () => {
+      let j = {};
+      try {
+        j = JSON.parse(x.responseText);
+      } catch {
+        /* abaikan */
+      }
+      if (x.status >= 400) {
+        $("#new-err").textContent = j.error || `HTTP ${x.status}`;
+        $("#new-go").disabled = false;
+        $("#upbar").hidden = true;
+        return;
+      }
+      toast(`Suara tersimpan · ${aiName()} mentranskripsi & menyiapkan naskah`);
+      await loadList();
+      location.hash = `#/p/${j.slug}/video`;
+    };
+    x.onerror = () => (($("#new-err").textContent = "Unggah gagal, coba lagi"), ($("#new-go").disabled = false));
+    x.send(file);
+  };
+  brandAI();
+};
+
+const createVideo = async (f, errEl) => {
+  const body = { title: f.title.value.trim(), duration: Number(f.duration.value), category: f.category.value, bahasa: f.bahasa ? f.bahasa.value : "formal", alur: f.alur ? f.alur.value : "beneran", style: curStyle(), notes: f.notes ? f.notes.value.trim() : "" };
+  const btn = f.querySelector("button.primary");
+  btn.disabled = true;
+  try {
+    const r = await api("/api/create", { method: "POST", body: JSON.stringify(body) });
+    toast(`Proyek dibuat · ${aiName()} mulai menulis naskah`);
+    await loadList();
+    location.hash = `#/p/${r.slug}/script`;
+  } catch (err) {
+    errEl.textContent = err.message;
+    btn.disabled = false;
+  }
+};
+
+// ================================================================ halaman proyek
+const pickDefaultStep = (d) => (d.steps.find((s) => s.state === "active" || s.state === "wait") ?? d.steps[d.steps.length - 1]).key;
+
+const renderProject = () => {
+  const d = S.detail;
+  if (!d) return;
+  const step = S.step && PANELS[S.step] ? S.step : pickDefaultStep(d);
+  S.step = step;
+  const g = gayaOf(d.script?.md);
+  $("#page-title").textContent = "Proyek";
+  $("#page-sub").textContent = d.title;
+  $("#view").innerHTML = `
+  <div class="crumb"><a href="#/">← Beranda</a><span>/</span><span class="mono">${esc(d.slug)}</span></div>
+  <div class="p-head">
+    <div>
+      <h1>${esc(d.title)}</h1>
+      <div class="chips">
+        <span class="chip">${esc(d.category ?? "kategori?")}</span>
+        ${(() => { const st = styleOf(/^-\s*Style video:\s*([\w-]+)/im.exec(d.script?.md ?? "")?.[1] ?? S.styles?.default ?? "sinematik-manekin"); return `<span class="chip accent">${esc(st.icon ?? "🎞")} ${esc(st.name)}</span>`; })()}
+        ${g ? `<span class="chip lang">🗣 ${GAYA_TXT[g] ?? g}</span>` : ""}
+        <span class="chip ${alurOf(d.script?.md) === "absurd" ? "warn" : ""}">${ALUR_TXT[alurOf(d.script?.md)]}</span>
+        ${d.meta.mood ? `<span class="chip">🎵 ${esc(d.meta.mood)}</span>` : ""}
+        <span class="chip">⏱ ${d.duration ?? "?"} dtk · ${alurOf(d.script?.md) === "absurd" ? `${ABSURD_KATA[d.duration] ?? "±" + d.meta.target}` : `±${d.meta.target}`} kata</span>
+      </div>
+    </div>
+    <div class="p-actions">${cleanBtn(d.slug, d.title, "")}</div>
+  </div>
+  <div class="pipe">${d.steps
+    .map(
+      (s) => `<button class="pstep ${s.state}${s.key === step ? " sel" : ""}" data-step="${s.key}">
+      <span class="dot">${s.state === "done" ? "✔" : STEP_ICON[s.key]}</span>
+      <span class="txt"><small>Langkah ${STEP_INFO[s.key].n} · ${esc(STEP_INFO[s.key].who)}</small><b>${esc(s.label)}</b><em>${STATE_LABEL[s.state]}</em></span></button>`,
+    )
+    .join("")}</div>
+  <div class="layout">
+    <section id="panel">${PANELS[step](d)}</section>
+    ${consoleHtml()}
+  </div>`;
+  paintLog();
+  paintJob();
+  afterPanel(step, d);
+  brandAI();
+};
+
+const running = () => S.job?.running;
+const claudeRunning = (d, task) => S.job?.running && S.job.slug === d.slug && (task ? S.job.cmd === `claude:${task}` : S.job.cmd.startsWith("claude"));
+const runBtn = (cmd, label, cls = "primary", extra = "") => `<button class="btn ${cls}" data-run="${cmd}" ${running() ? "disabled" : ""} ${extra}>${label}</button>`;
+const claudeBtn = (task, label, cls = "primary", extra = "") =>
+  `<button class="btn ${cls}" data-claude="${task}" ${running() || !S.meta.claude ? "disabled" : ""} ${extra}>${label}</button>`;
+/** tombol khusus pemilik: render tanpa cek layar penuh (untuk adegan yang sengaja gelap: asap, POV) */
+const forceBtn = (d) => `<button class="btn danger-ghost" data-force-render ${running() || !(d.voice.exists && d.storyboard) ? "disabled" : ""} title="Lewati cek layar penuh (khusus pemilik)">⚠ Render paksa</button>`;
+const nextBtn = (d, key, label) => `<a class="btn primary" href="#/p/${d.slug}/${key}">${label} →</a>`;
+
+/** kotak panduan di atas tiap langkah: apa yang terjadi + apa yang perlu dilakukan */
+const guide = (what, todo) => `<div class="guide"><div><b>Apa yang terjadi di sini</b><p>${what}</p></div><div><b>Yang perlu kamu lakukan</b><ol>${todo.map((t) => `<li>${t}</li>`).join("")}</ol></div></div>`;
+
+/** kartu "Claude sedang bekerja" */
+const working = (d, text) =>
+  claudeRunning(d)
+    ? `<div class="card working"><div class="spinner"></div><div><b>${esc(jobLabel(S.job))}…</b><p class="hint" style="margin:4px 0 0">${text} Pantau langkah-langkahnya di panel <b>Aktivitas</b>. Halaman ini diperbarui otomatis; boleh ditinggal.</p></div></div>`
+    : "";
+
+/** balasan terakhir Claude + kotak pesan (pengganti chat) */
+const claudeBox = (d, placeholder, examples = []) => {
+  const runs = d.claude?.runs ?? [];
+  const last = [...runs].reverse().find((r) => r.result || r.ok === false);
+  return `
+  <div class="card">
+    <div class="card-head"><h2>💬 Pesan ke Claude</h2><span class="muted">${runs.length ? `${runs.length} kali dikerjakan` : ""}</span></div>
+    ${
+      last && !claudeRunning(d)
+        ? `<div class="reply${last.ok === false ? " bad" : ""}"><div class="muted" style="font-size:12px;margin-bottom:6px">Balasan terakhir · ${fmtDate(last.at)}${last.sec ? ` · ${Math.round(last.sec / 60)} mnt` : ""}${last.ask ? ` · untuk: “${esc(last.ask.slice(0, 80))}${last.ask.length > 80 ? "…" : ""}”` : ""}</div>${esc(last.result ?? "Claude berhenti dengan galat. Lihat panel Aktivitas, lalu coba lagi.")}</div>`
+        : ""
+    }
+    <textarea id="claude-msg" rows="3" placeholder="${esc(placeholder)}"></textarea>
+    ${examples.length ? `<div class="chips" style="margin-top:8px">${examples.map((x) => `<button class="chip ex" data-example="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : ""}
+    <div class="inline" style="justify-content:space-between;margin-top:10px"><span class="hint" style="margin:0">Claude mengingat percakapan proyek ini, jadi cukup tulis permintaannya.</span>${claudeBtn("ask", "Kirim ke Claude")}</div>
+  </div>`;
+};
+
+const PANELS = {
+  // ---------------- 1. naskah
+  script: (d) => {
+    const pct = Math.min(130, Math.round((d.script.words / d.script.target) * 100));
+    const over = d.script.words > d.script.target * 1.12;
+    const writing = claudeRunning(d, "naskah");
+    return `
+    ${guide("Claude meriset fakta dari sumber tepercaya, memilih kategori & mood musik, lalu menulis naskah sesuai durasi beserta catatan adegan.", [
+      "Tunggu sampai Claude selesai (±2–5 menit).",
+      "Baca naskahnya. Mau diubah? Tulis di kotak <b>Pesan ke Claude</b> atau edit langsung lalu <b>Simpan</b>.",
+      "Kalau sudah pas, lanjut ke <b>Langkah 2</b>.",
+    ])}
+    ${working(d, "Claude sedang meriset dan menulis naskah.")}
+    ${
+      !d.script.words && !writing
+        ? `<div class="card"><div class="empty"><p>Naskah belum ditulis.</p>${claudeBtn("naskah", "✍ Minta Claude menulis naskah")}</div></div>`
+        : d.script.words
+          ? `<div class="card">
+      <div class="card-head"><h2>Naskah</h2>
+        <div class="inline"><button class="btn" id="save-script">Simpan perubahan</button>${d.script.narasi ? nextBtn(d, "voice", "Lanjut ke Suara") : runBtn("naskah", "Siapkan teks ElevenLabs")}</div></div>
+      <div class="inline" style="justify-content:space-between"><span><b>${d.script.words}</b> / ±${d.script.target} kata</span>
+        <span class="muted">perkiraan suara ±${Math.round(d.script.words / 2.3)} dtk</span></div>
+      <div class="meter${over ? " over" : ""}" style="margin:6px 0 14px"><i style="width:${Math.min(100, pct)}%"></i></div>
+      <textarea id="script-md" rows="18" spellcheck="false">${esc(d.script.md)}</textarea>
+      <p class="hint">Hanya bagian <code>## Narasi</code> yang dibacakan dan dijadikan subtitle. <code>## Catatan visual</code> dan <code>## Sumber</code> tidak dibacakan.</p>
+    </div>`
+          : ""
+    }
+    ${d.script.words ? claudeBox(d, "mis. Buat hook di kalimat pertama lebih mengejutkan, dan ganti angka yang kurang jelas.", ["Buat hook lebih kuat", "Perpendek jadi pas 80 detik", "Bahasanya lebih santai"]) : ""}`;
+  },
+
+  // ---------------- 2. suara
+  voice: (d) => {
+    const target = d.duration ?? 80;
+    const sec = d.voice.seconds;
+    const off = sec ? Math.abs(sec - target) / target : 0;
+    return `
+    ${guide("Narasi dibacakan dengan suaramu di ElevenLabs. Ini satu-satunya langkah yang dikerjakan di luar studio.", [
+      "Tekan <b>Salin teks narasi</b> di bawah.",
+      "Buka ElevenLabs → tempel teksnya → pilih voice → <b>Generate</b> → unduh MP3.",
+      "Tekan <b>📤 Unggah MP3</b> (atau seret filenya ke kotak). Nama file bebas; disimpan otomatis sebagai <code>audio/voice.mp3</code> di folder proyek.",
+      "Lanjut ke <b>Langkah 3</b> dan tekan satu tombol.",
+    ])}
+    <div class="card">
+      <div class="card-head"><h2>① Teks untuk ElevenLabs</h2>
+        <div class="inline">${d.script.narasi ? `<button class="btn primary" id="copy-narasi">⧉ Salin teks narasi</button><a class="btn" href="/media/${d.slug}/narasi.txt?dl">⬇ narasi.txt</a>` : ""}</div></div>
+      ${d.script.narasi ? `<div class="narasi">${esc(d.script.narasi)}</div>` : `<div class="empty">Naskah belum siap. Selesaikan langkah 1 dulu.</div>`}
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>② Unggah suara</h2><div class="inline">${d.voice.exists ? `<span class="chip ok">✔ voice.mp3 · ${fmtSec(sec)}</span>` : `<span class="chip warn">belum ada</span>`}
+        <button class="btn primary" id="pick-voice">📤 ${d.voice.exists ? "Ganti MP3" : "Unggah MP3"}</button></div></div>
+      ${
+        d.voice.exists
+          ? `<audio controls src="${d.voice.url}"></audio>
+             <p class="hint">${off > 0.15 ? `⚠ Durasi ${sec.toFixed(1)} dtk, berbeda ${Math.round(off * 100)}% dari target ${target} dtk (masih bisa dipakai).` : `Durasi ${sec?.toFixed(1)} dtk (target ${target} dtk). ✔`}</p>`
+          : ""
+      }
+      ${
+        d.voice.stray.length
+          ? `<div class="callout blue" style="margin:12px 0"><b>Ada file audio lain di folder audio/</b>${d.voice.stray
+              .map((f) => `<div class="inline" style="margin-top:8px"><code>${esc(f)}</code><button class="btn sm" data-usevoice="${esc(f)}">Pakai sebagai voice</button></div>`)
+              .join("")}</div>`
+          : ""
+      }
+      <div class="drop" id="drop" style="margin-top:14px"><b>${d.voice.exists ? "Ganti suara" : "Seret file suara ke sini"}</b><div class="muted">atau klik untuk memilih · mp3, wav, m4a</div>
+        <input type="file" id="voice-file" accept="audio/*" hidden /></div>
+      <p class="hint">Musik sendiri boleh ditaruh sebagai <code>audio/music.mp3</code>; tanpa itu musik dibuat otomatis sesuai isi video.</p>
+      ${d.voice.exists ? `<div class="inline" style="margin-top:14px;justify-content:flex-end">${nextBtn(d, "video", "Lanjut ke Animasi & render")}</div>` : ""}
+    </div>`;
+  },
+
+  // ---------------- 3. animasi & render
+  video: (d) => {
+    const gateBox = d.gate?.bad?.length
+      ? `<div class="callout" style="margin-bottom:16px"><b>Render ditahan cek layar penuh (${d.gate.bad.length} adegan)</b><p class="hint" style="margin:6px 0 10px">${d.gate.bad.map((b) => esc(b.id)).join(", ")}. Kalau adegan itu memang sengaja gelap (asap tebal, POV), kamu boleh melewati cek ini.</p>${forceBtn(d)}</div>`
+      : "";
+    const sub = [
+      ["Transkripsi per kata", !!d.captions, "Whisper mencocokkan tiap kata dengan suaramu (untuk subtitle & timing adegan)"],
+      ["Storyboard & adegan 3D", !!(d.storyboard && d.storyboard.scenes?.length), "Claude merancang dan membangun adegan realistis per kalimat"],
+      ["Cek preview", d.stills.items.length > 0, "Still tiap adegan diperiksa: layar penuh, tampak nyata, label terbaca"],
+      ["Render MP4 + SRT", !!d.output.mp4, "Video 1080×1920 dengan musik, SFX, dan subtitle per kata"],
+    ];
+    const busy = claudeRunning(d);
+    return `
+    ${gateBox}
+    ${guide("Claude mengerjakan semuanya berurutan: transkripsi, storyboard sinematik, membangun adegan 3D yang tampak nyata, memilih musik & SFX, memeriksa hasil, lalu merender.", [
+      d.voice.exists ? "Tekan <b>Buat animasi & render</b>." : "Unggah suara dulu di <b>Langkah 2</b>.",
+      "Tunggu (biasanya 20–60 menit). Halaman boleh ditinggal; progres terlihat di panel Aktivitas.",
+      "Setelah MP4 jadi, buka <b>Langkah 4</b> untuk menonton dan merevisi.",
+    ])}
+    ${working(d, "Ini bagian terlama.")}
+    <div class="card">
+      <div class="card-head"><h2>Animasi & render</h2>
+        <div class="inline">${d.output.mp4 ? nextBtn(d, "review", "Tonton hasilnya") : claudeBtn("video", "🎬 Buat animasi & render", "primary", d.voice.exists ? "" : "disabled")}</div></div>
+      <ol class="substeps">${sub
+        .map(([t, ok, desc]) => `<li class="${ok ? "ok" : busy ? "run" : ""}"><span class="ic">${ok ? "✔" : busy ? "⏳" : "·"}</span><div><b>${t}</b><small>${desc}</small></div></li>`)
+        .join("")}</ol>
+      ${d.output.mp4 ? `<p class="hint">Ingin membangun ulang dari awal? ${claudeBtn("video", "Bangun ulang", "sm ghost")} · Untuk perubahan kecil, pakai kotak pesan di Langkah 4.</p>` : ""}
+    </div>
+    <details class="card tech"><summary>Detail teknis (transkripsi, storyboard, preview, tombol manual)</summary>
+      ${TECH.captions(d)}${TECH.scene(d)}${TECH.stills(d)}${TECH.render(d)}
+    </details>`;
+  },
+
+  // ---------------- 4. tinjau & revisi
+  review: (d) => `
+    ${guide("Tonton videonya. Bila ada yang kurang pas, tulis revisinya; Claude mengubah adegan, label, musik, atau subtitle lalu merender ulang.", [
+      "Putar video di bawah sampai habis.",
+      "Ada revisi? Tulis di <b>Pesan ke Claude</b> (sebut detik atau kalimatnya), lalu <b>Kirim</b>.",
+      "Sudah suka? Lanjut ke <b>Langkah 5 · Final</b>.",
+    ])}
+    ${working(d, "Claude sedang merevisi.")}
+    ${TECH.output(d)}
+    ${claudeBox(d, "mis. Di detik 0:20 CPU-nya kurang mirip aslinya; tambahkan kapasitor kecil dan perlambat kamera.", ["Kamera di awal lebih dinamis", "Label angka kurang jelas", "Musik lebih pelan", "Adegan ke-3 kurang mirip aslinya"])}`,
+
+  // ---------------- 5. final
+  final: (d) => `
+    ${guide("Claude menyiapkan paket unggah untuk 4 platform (sampul + judul/caption/hashtag), lalu video disimpan permanen dan file kerja dihapus.", [
+      "Tekan <b>📦 Buat paket unggah</b> dan tunggu ±2–4 menit.",
+      "Unggah ke YouTube Shorts, TikTok, Reels Instagram & Facebook: salin teks per platform dan pakai <b>cover.jpg</b> sebagai sampul.",
+      "Setelah itu ketik nama proyek dan tekan <b>Bersihkan & simpan final</b>.",
+    ])}
+    ${working(d, "Claude sedang menulis caption & membuat sampul.")}
+    ${paketCard(d)}
+    <div class="card">
+      <h2>Final & pembersihan</h2>
+      ${
+        d.output.mp4
+          ? `<p>Yang <b>disimpan</b> (satu folder <code>${esc(d.paths.out ?? "")}</code>): <code>${esc(d.slug)}.mp4</code>, <code>${esc(d.slug)}.srt</code>, dan paket unggah (sampul + teks).
+             Yang <b>dihapus</b>: <code>projects/${esc(d.slug)}/</code> (naskah, suara, storyboard, still), salinan di <code>engine/public</code>, bundle & cache render.
+             Kode adegan 3D yang dibuat Claude tetap ada di engine dan bisa dipakai ulang.</p>
+             <div class="callout" style="margin:12px 0"><b>Tidak bisa dibatalkan.</b> Ketik <code>${esc(d.slug)}</code> untuk konfirmasi.</div>
+             <div class="inline"><input id="clean-confirm" placeholder="${esc(d.slug)}" autocomplete="off" />${runBtn("clean", "Bersihkan & simpan final", "danger")}</div>`
+          : `<div class="empty">Render video dulu (langkah 3).</div>`
+      }
+    </div>`,
+};
+
+// paket unggah: sampul + teks siap salin per platform
+const PLATFORMS = [
+  ["youtube", "YouTube Shorts"],
+  ["tiktok", "TikTok"],
+  ["instagram", "Reels Instagram"],
+  ["facebook", "Reels Facebook"],
+];
+const paketCard = (d) => {
+  const pk = d.paket;
+  return `
+    <div class="card">
+      <div class="card-head"><h2>📦 Paket unggah</h2>${claudeBtn("paket", pk ? "Buat ulang paket" : "📦 Buat paket unggah", pk ? "" : "primary", d.output.mp4 ? "" : "disabled")}</div>
+      ${
+        pk
+          ? `<div class="paket"><div><img src="${pk.cover}" alt="sampul" class="cover" /><a class="btn sm" href="${pk.cover}&dl" style="margin-top:8px">⬇ cover.jpg</a></div>
+             <div class="ptexts">${PLATFORMS.map(([k, label]) => `<div class="ptext"><div class="inline" style="justify-content:space-between"><b>${label}</b><button class="btn sm" data-copy="${k}">⧉ Salin</button></div><pre>${esc(pk.texts[k])}</pre></div>`).join("")}</div></div>
+             <p class="hint">Tersimpan permanen di <code>${esc(pk.dir)}</code> (tidak ikut dihapus saat pembersihan).</p>`
+          : `<p class="hint" style="margin:0">Belum ada. Sampul dibuat dari frame terbaik video; judul utama diletakkan di tengah agar tetap rapi saat dipotong persegi di grid profil.</p>`
+      }
+    </div>`;
+};
+
+// panel teknis (dipakai di langkah 3 & 4)
+const TECH = {
+  captions: (d) => `
+    <div class="card">
+      <div class="card-head"><h2>Transkripsi per kata</h2>
+        <div class="inline"><label class="check"><input type="checkbox" id="realign" ${d.captions ? "" : "disabled"} /> hanya selaraskan ulang</label>
+        ${runBtn("transcribe", d.captions ? "Transkripsi ulang" : "Mulai transkripsi", "", d.voice.exists ? "" : "disabled")}</div></div>
+      ${
+        d.captions
+          ? `<div class="chips" style="margin-bottom:10px"><span class="chip ok">${d.captions.words} kata</span><span class="chip">${fmtSec(d.captions.seconds)}</span></div>
+             <audio controls id="cap-audio" src="${d.voice.url}"></audio>
+             <p class="hint">Putar audio: kata yang sedang diucapkan disorot. Klik kata untuk melompat.</p>
+             <div class="words" id="words">${d.captions.list.map(([w, ms], i) => `<span data-i="${i}" data-ms="${ms}">${esc(w)}</span>`).join(" ")}</div>`
+          : `<p class="hint">Belum ada. Claude menjalankannya otomatis di langkah ini.</p>`
+      }
+    </div>`,
+  scene: (d) => {
+    const sb = d.storyboard;
+    if (!sb) return `<div class="card"><h2>Storyboard</h2><p class="hint">Belum ada. Disusun Claude dari timing suara.</p></div>`;
+    const total = sb.totalSec || sb.scenes.reduce((a, s) => Math.max(a, s.end), 0) || 1;
+    return `
+    <div class="card">
+      <div class="card-head"><h2>Storyboard · ${sb.scenes.length} adegan</h2>${runBtn("validate", "Validasi", "")}</div>
+      ${sb.error?.length ? `<div class="callout" style="margin-bottom:10px"><b>Perlu dicek</b><ul style="margin:6px 0 0;padding-left:18px">${sb.error.map((e) => `<li>${esc(e)}</li>`).join("")}</ul></div>` : ""}
+      <div class="timeline">${sb.scenes.map((s, i) => `<div class="tl-motion" style="width:${((s.end - s.start) / total) * 100}%" title="${esc(s.id)}" data-jump="${i}">${i + 1}</div>`).join("")}</div>
+      <div class="scenes">${sb.scenes
+        .map(
+          (s, i) => `<div class="scene" id="sc-${i}"><div class="no">${i + 1}</div><div>
+          <div class="inline" style="justify-content:space-between"><b>${esc(s.id)}</b><span class="time">${fmtSec(s.start)}–${fmtSec(s.end)} · ${(s.end - s.start).toFixed(1)} dtk</span></div>
+          <div class="say">${esc(s.say ?? s.cue ?? "")}</div></div></div>`,
+        )
+        .join("")}</div>
+    </div>`;
+  },
+  stills: (d) => {
+    const items = d.stills.items;
+    const bad = items.filter((x) => x.ok === false).length;
+    return `
+    <div class="card">
+      <div class="card-head"><h2>Preview still</h2>${runBtn("still", "Buat still per adegan", "", d.storyboard ? "" : "disabled")}</div>
+      ${
+        items.length
+          ? `<div class="chips" style="margin-bottom:12px">${bad ? `<span class="chip bad">✖ ${bad} latar kosong</span>` : `<span class="chip ok">✔ semua layar penuh</span>`}<span class="chip">${items.length} still · ${fmtDate(d.stills.at)}</span></div>
+             <div class="gallery">${items
+               .map(
+                 (x) => `<div class="shot${x.ok === false ? " bad" : ""}" data-img="${x.url}" data-cap="${esc(`${x.id ?? x.file} · frame ${x.frame}${x.problem ? ` · ${x.problem}` : ""}`)}">
+                 <img src="${x.url}" loading="lazy" alt="" /><div class="cap"><b>${esc(x.id ?? x.file)}</b>${fmtSec((x.frame ?? 0) / 30)} · ${x.ok === false ? `<span style="color:var(--red)">latar kosong</span>` : x.ok ? `<span style="color:var(--green)">layar penuh</span>` : "—"}</div></div>`,
+               )
+               .join("")}</div>`
+          : `<p class="hint">Belum ada still.</p>`
+      }
+    </div>`;
+  },
+  render: (d) => `
+    <div class="card">
+      <div class="card-head"><h2>Render manual</h2>
+        <div class="inline"><label>Paralel<input id="render-conc" type="number" min="1" max="12" value="${S.meta?.mesin?.concurrency ?? 6}" style="width:70px" /></label>
+        ${runBtn("render", d.output.mp4 ? "Render ulang" : "Render video", "", d.voice.exists && d.storyboard ? "" : "disabled")}
+        ${forceBtn(d)}</div></div>
+      ${d.gate?.bad?.length ? `<div class="callout"><b>Render terakhir ditolak: latar kosong</b><ul style="margin:6px 0 0;padding-left:18px">${d.gate.bad.map((b) => `<li>${esc(b.id)} (frame ${b.frame}): ${esc(b.problem)}</li>`).join("")}</ul></div>` : `<p class="hint" style="margin:0">Biasanya tidak perlu: Claude merender sendiri. Pakai ini bila hanya ingin render ulang tanpa perubahan.</p>`}
+    </div>`,
+  output: (d) => {
+    const o = d.output;
+    return `
+    <div class="card">
+      <div class="card-head"><h2>Hasil video</h2>${o.mp4 ? `<button class="btn primary" data-review-ok>Sudah final →</button>` : ""}</div>
+      ${
+        o.mp4
+          ? `<div class="player"><video controls preload="metadata" src="${o.mp4.url}"></video>
+             <div><dl class="kv"><dt>File</dt><dd class="mono">${esc(d.paths.mp4)}</dd><dt>Durasi</dt><dd>${fmtSec(o.mp4.seconds)}</dd><dt>Ukuran</dt><dd>${fmtSize(o.mp4.size)}</dd><dt>Dirender</dt><dd>${fmtDate(o.mp4.mtime)}</dd><dt>Format</dt><dd>1080×1920 · 30 fps · H.264 CRF 18</dd></dl>
+             <div class="inline" style="margin-top:14px"><a class="btn" href="${o.mp4.url}&dl">⬇ MP4</a>${o.srt ? `<a class="btn" href="${o.srt.url}">⬇ SRT</a>` : ""}</div></div></div>`
+          : `<div class="empty">Belum ada video. Kerjakan langkah 3 dulu.</div>`
+      }
+    </div>`;
+  },
+};
+
+// interaksi setelah panel digambar
+const afterPanel = (step, d) => {
+  const ta = $("#script-md");
+  if (ta) {
+    ta.addEventListener("input", () => (S.dirty = true));
+    $("#save-script").onclick = async () => {
+      try {
+        const r = await api(`/api/projects/${d.slug}/script`, { method: "PUT", body: JSON.stringify({ md: ta.value }) });
+        S.dirty = false;
+        toast(`Naskah disimpan · ${r.words} kata`);
+        // teks ElevenLabs ikut diperbarui
+        if (d.script.narasi && !running()) await api(`/api/projects/${d.slug}/run/naskah`, { method: "POST", body: "{}" });
+        await refresh();
+      } catch (e) {
+        toast(e.message, true);
+      }
+    };
+  }
+  const cp = $("#copy-narasi");
+  if (cp) cp.onclick = async () => (await navigator.clipboard.writeText(d.script.narasi), toast("Teks narasi disalin · tempel di ElevenLabs"));
+  const drop = $("#drop");
+  if (drop) {
+    const input = $("#voice-file");
+    drop.onclick = () => input.click();
+    $("#pick-voice").onclick = (e) => (e.stopPropagation(), input.click());
+    input.onchange = () => input.files[0] && upload(input.files[0]);
+    drop.ondragover = (e) => (e.preventDefault(), drop.classList.add("over"));
+    drop.ondragleave = () => drop.classList.remove("over");
+    drop.ondrop = (e) => {
+      e.preventDefault();
+      drop.classList.remove("over");
+      const f = e.dataTransfer.files[0];
+      if (f) upload(f);
+    };
+  }
+  const audio = $("#cap-audio");
+  if (audio && d.captions) {
+    const spans = [...document.querySelectorAll("#words span")];
+    const ms = spans.map((s) => Number(s.dataset.ms));
+    let last = -1;
+    audio.ontimeupdate = () => {
+      const t = audio.currentTime * 1000;
+      let i = ms.findIndex((m, k) => t >= m && (k === ms.length - 1 || t < ms[k + 1]));
+      if (i === last) return;
+      spans.forEach((s, k) => (s.className = k < i ? "past" : k === i ? "now" : ""));
+      last = i;
+      if (i >= 0) spans[i].scrollIntoView({ block: "nearest" });
+    };
+    $("#words").onclick = (e) => {
+      const s = e.target.closest("span");
+      if (!s) return;
+      audio.currentTime = Number(s.dataset.ms) / 1000;
+      audio.play();
+    };
+  }
+  document.querySelectorAll("[data-jump]").forEach((el) => {
+    el.onclick = () => {
+      const sc = $(`#sc-${el.dataset.jump}`);
+      document.querySelectorAll(".scene.hl").forEach((x) => x.classList.remove("hl"));
+      sc.classList.add("hl");
+      sc.scrollIntoView({ behavior: "smooth", block: "center" });
+    };
+  });
+  document.querySelectorAll("[data-copy]").forEach((el) => {
+    el.onclick = async () => (await navigator.clipboard.writeText(d.paket.texts[el.dataset.copy]), toast("Teks disalin"));
+  });
+  document.querySelectorAll("[data-example]").forEach((el) => {
+    el.onclick = () => {
+      const m = $("#claude-msg");
+      m.value = m.value ? `${m.value}\n${el.dataset.example}` : el.dataset.example;
+      m.focus();
+    };
+  });
+};
+
+const upload = async (file) => {
+  const d = S.detail;
+  if (d.voice.exists && !confirm("voice.mp3 sudah ada. Ganti dengan file ini?")) return;
+  toast(`Mengunggah ${file.name}…`);
+  try {
+    const r = await api(`/api/projects/${d.slug}/voice?name=${encodeURIComponent(file.name)}`, { method: "POST", body: file });
+    toast(`Suara tersimpan · ${r.seconds ? r.seconds.toFixed(1) : "?"} dtk`);
+    await refresh();
+  } catch (e) {
+    toast(e.message, true);
+  }
+};
+
+// ================================================================ konsol aktivitas
+const consoleHtml = () => `
+  <aside class="console">
+    <div class="console-head"><h3>Aktivitas</h3><span class="live" id="live"><i></i><span>menunggu</span></span></div>
+    <div class="jobbar" id="jobbar" hidden></div>
+    <pre class="log" id="log"></pre>
+  </aside>`;
+
+const classify = (line) => {
+  const t = line.trimStart();
+  if (t.startsWith("▶")) return "head";
+  if (t.startsWith("🤖")) return "ai";
+  if (t.startsWith("↳")) return "dim";
+  if (t.startsWith("■")) return t.includes("gagal") ? "bad" : "dim";
+  if (t.startsWith("✔")) return "ok";
+  if (t.startsWith("✖")) return "bad";
+  if (t.startsWith("⚠") || t.startsWith("!")) return "warn";
+  if (/^(render|bundle|still frame) /.test(t)) return "dim";
+  return "";
+};
+const paintLog = () => {
+  const el = $("#log");
+  if (!el) return;
+  const stick = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+  // baris progres beruntun (render 5%…10%…) diringkas menjadi yang terakhir
+  const lines = S.logText.split("\n");
+  const out = [];
+  for (const l of lines) {
+    const prog = /^\s*(render|bundle) \d+%/.test(l);
+    if (prog && out.length && /^\s*(render|bundle) \d+%/.test(out[out.length - 1])) out[out.length - 1] = l;
+    else out.push(l);
+  }
+  el.innerHTML = out
+    .slice(-500)
+    .map((l) => {
+      const c = classify(l);
+      return c ? `<span class="${c}">${esc(l)}</span>` : esc(l);
+    })
+    .join("\n");
+  if (stick) el.scrollTop = el.scrollHeight;
+};
+
+const progressFrom = (text) => {
+  const tail = text.split("\n").slice(-60).reverse();
+  for (const l of tail) {
+    if (/^▶/.test(l)) break;
+    let m = /render (\d+)% \(frame (\d+)\/(\d+)/.exec(l);
+    if (m) return { label: `Render frame ${m[2]}/${m[3]}`, pct: Number(m[1]) };
+    m = /bundle (\d+)%/.exec(l);
+    if (m) return { label: "Menyiapkan bundle", pct: Number(m[1]) };
+    if (/cek layar penuh/.test(l)) return { label: "Cek layar penuh per adegan", pct: null };
+    if (/still frame/.test(l)) return { label: "Merender still", pct: null };
+    if (/whisper|model|transkrip/i.test(l)) return { label: "Transkripsi Whisper", pct: null };
+    m = /^\s*↳ (.+)$/.exec(l);
+    if (m) return { label: `${S.job?.engine ?? "Claude"} ${m[1]}`, pct: null };
+    if (/^🤖/.test(l)) return { label: `${S.job?.engine ?? "Claude"} sedang berpikir…`, pct: null };
+  }
+  return null;
+};
+
+const paintJob = () => {
+  const j = S.job;
+  const live = $("#live");
+  const bar = $("#jobbar");
+  if (!live) return;
+  const mine = j && S.detail && j.slug === S.detail.slug;
+  // proses dari terminal: ada "▶ perintah" tanpa penutup "■", dan log masih bergerak dalam 5 menit terakhir
+  const lines = S.logText.trimEnd().split("\n");
+  const open = lines.findLastIndex((l) => l.startsWith("▶")) > lines.findLastIndex((l) => l.startsWith("■"));
+  const cliBusy = open && Date.now() - S.lastLogAt < 5 * 60 * 1000;
+  const busy = (mine && j.running) || cliBusy;
+  live.className = `live${busy ? " on" : ""}`;
+  live.querySelector("span").textContent = mine && j.running ? `${jobLabel(j)} · ${fmtSec((Date.now() - j.startedAt) / 1000)}` : busy ? "proses dari terminal" : "siaga";
+  const pr = busy ? progressFrom(S.logText) : null;
+  if (busy) {
+    bar.hidden = false;
+    bar.innerHTML = `<div class="inline" style="justify-content:space-between"><span>${esc(pr?.label ?? "Berjalan…")}${pr?.pct != null ? ` · ${pr.pct}%` : ""}</span>
+      ${mine && j.running ? `<button class="btn sm ghost" style="color:#ff8b97;border-color:#47304a" id="stop">■ Hentikan</button>` : ""}</div>
+      <div class="meter"><i style="width:${pr?.pct ?? 100}%;${pr?.pct == null ? "opacity:.35" : ""}"></i></div>`;
+    const st = $("#stop");
+    if (st) st.onclick = async () => confirm("Hentikan proses ini?") && (await api("/api/job/stop", { method: "POST" }), toast("Proses dihentikan"));
+  } else if (mine && j.endedAt) {
+    bar.hidden = false;
+    bar.innerHTML = j.code === 0 ? `<span style="color:#7fd8a6">✔ ${esc(jobLabel(j))} · selesai</span>` : `<span style="color:#ff8b97">✖ ${esc(jobLabel(j))} · gagal (kode ${j.code}). Lihat log di bawah.</span>`;
+  } else bar.hidden = true;
+};
+
+// ================================================================ jalankan perintah
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-run]");
+  if (b) {
+    const cmd = b.dataset.run;
+    const d = S.detail;
+    const body = {};
+    if (cmd === "transcribe") body.realign = $("#realign")?.checked ?? false;
+    if (cmd === "render") Object.assign(body, { concurrency: Number($("#render-conc")?.value) || 6 });
+    if (cmd === "clean") {
+      body.confirm = $("#clean-confirm")?.value.trim();
+      if (body.confirm !== d.slug) return toast("Ketik slug proyek dengan tepat untuk konfirmasi", true);
+    }
+    try {
+      await api(`/api/projects/${d.slug}/run/${cmd}`, { method: "POST", body: JSON.stringify(body) });
+      toast(`Menjalankan ${cmd}…`);
+    } catch (err) {
+      toast(err.message, true);
+    }
+    return;
+  }
+  const cb = e.target.closest("[data-claude]");
+  if (cb) {
+    const task = cb.dataset.claude;
+    const d = S.detail;
+    const body = { task };
+    if (task === "ask") {
+      body.message = $("#claude-msg")?.value.trim() ?? "";
+      if (body.message.length < 3) return toast("Tulis pesannya dulu", true);
+    }
+    if (task === "video" && d.output.mp4 && !confirm("Bangun ulang animasi dari awal? Untuk perubahan kecil lebih cepat lewat pesan revisi.")) return;
+    try {
+      await api(`/api/projects/${d.slug}/claude`, { method: "POST", body: JSON.stringify(body) });
+      const m = $("#claude-msg");
+      if (m) m.value = "";
+      toast(`${aiName()} mulai bekerja · lihat panel Aktivitas`);
+      await refresh(true);
+    } catch (err) {
+      toast(err.message, true);
+    }
+    return;
+  }
+  const st = e.target.closest("[data-step]");
+  if (st) {
+    if (S.dirty && !confirm("Perubahan naskah belum disimpan. Tinggalkan?")) return;
+    S.dirty = false;
+    location.hash = `#/p/${S.detail.slug}/${st.dataset.step}`;
+    return;
+  }
+  const uv = e.target.closest("[data-usevoice]");
+  if (uv) {
+    try {
+      await api(`/api/projects/${S.detail.slug}/use-voice`, { method: "POST", body: JSON.stringify({ file: uv.dataset.usevoice }) });
+      toast("Dipakai sebagai voice.mp3");
+      await refresh();
+    } catch (err) {
+      toast(err.message, true);
+    }
+    return;
+  }
+  const im = e.target.closest("[data-img]");
+  if (im) {
+    $("#dlg-img-src").src = im.dataset.img;
+    $("#dlg-img-cap").textContent = im.dataset.cap;
+    $("#dlg-img").showModal();
+    return;
+  }
+  if (e.target.closest("[data-act=new]")) openNew();
+});
+$("#dlg-img").onclick = () => $("#dlg-img").close();
+// langkah 4 → "Sudah final": tandai tinjauan selesai lalu buka langkah 5
+document.addEventListener("click", async (e) => {
+  if (!e.target.closest("[data-review-ok]")) return;
+  const d = S.detail;
+  try {
+    await api(`/api/projects/${d.slug}/review-ok`, { method: "POST", body: "{}" });
+    toast("✔ Langkah 4 selesai · lanjut ke Final");
+    location.hash = `#/p/${d.slug}/final`;
+    await refresh(true);
+  } catch (err) {
+    toast(err.message, true);
+  }
+});
+document.addEventListener("click", (e) => {
+  const st = e.target.closest("[data-style]");
+  if (!st) return;
+  try {
+    localStorage.setItem("ainemo-style", st.dataset.style);
+  } catch {
+    /* abaikan */
+  }
+  toast(`Style untuk video baru: ${styleOf(st.dataset.style).name}`);
+  renderSide();
+});
+
+// ================================================================ bersihkan proyek (tombol di setiap proyek)
+document.addEventListener("click", (e) => {
+  const c = e.target.closest("[data-clean]");
+  if (!c) return;
+  e.preventDefault();
+  const dlg = $("#dlg-clean");
+  dlg.dataset.slug = c.dataset.clean;
+  $("#clean-title").textContent = c.dataset.title;
+  $("#clean-slug").textContent = `projects/${c.dataset.clean}/`;
+  $("#clean-err").textContent = "";
+  dlg.showModal();
+});
+$("#clean-cancel").onclick = () => $("#dlg-clean").close();
+$("#form-clean").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const slug = $("#dlg-clean").dataset.slug;
+  try {
+    await api(`/api/projects/${slug}/run/clean`, { method: "POST", body: JSON.stringify({ confirm: slug, discard: true }) });
+    $("#dlg-clean").close();
+    toast("🧹 Membersihkan proyek…");
+    if (S.slug === slug) location.hash = "#/";
+    // tunggu hasilnya lalu beri tahu dengan jelas (berhasil / alasan gagal)
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 1500));
+      const st = await api("/api/job").catch(() => null);
+      if (!st?.job || st.job.cmd !== "clean" || st.job.slug !== slug || st.job.running) continue;
+      if (st.job.code === 0) toast("✔ Proyek dibersihkan");
+      else toast(`✖ Gagal dibersihkan: ${(st.tail ?? []).filter((l) => l.trim()).slice(-1)[0] ?? "lihat panel Aktivitas"}`, true);
+      break;
+    }
+    await loadList().catch(() => {});
+    if (!S.slug && !location.hash.startsWith("#/baru")) renderHome();
+  } catch (err) {
+    $("#clean-err").textContent = err.message;
+  }
+});
+
+// ================================================================ proyek baru: popup pilihan
+const openNew = () => $("#dlg-choice").showModal();
+$("#btn-new").onclick = openNew;
+$("#choice-close").onclick = () => $("#dlg-choice").close();
+$("#dlg-choice").addEventListener("click", (e) => {
+  if (e.target === $("#dlg-choice")) return $("#dlg-choice").close();
+  const c = e.target.closest("[data-choice]");
+  if (!c) return;
+  $("#dlg-choice").close();
+  location.hash = `#/baru/${c.dataset.choice}`;
+});
+const paintSettingsAI = () => {
+  const el = $("#settings-ai");
+  if (el) el.innerHTML = `${aiPicker()}<p class="hint">${esc(aiStatus())} · Satu video penuh ±20–60 menit kerja AI (memakai kuota paket akun AI-mu).</p>`;
+};
+document.addEventListener("change", async (e) => {
+  const me = e.target.dataset?.modelEng;
+  const ee = e.target.dataset?.effortEng;
+  if (me || ee) {
+    try {
+      S.meta.ai = await api("/api/ai", { method: "POST", body: JSON.stringify(me ? { model: { engine: me, value: e.target.value } } : { effort: { engine: ee, value: e.target.value } }) });
+      if (me === "agy" && S.meta.ai.efforts?.agy) S.meta.ai = await api("/api/ai", { method: "POST", body: JSON.stringify({ effort: { engine: "agy", value: "" } }) });
+      toast(`${me ? "Model" : "Tingkat berpikir"} ${me === "agy" || ee === "agy" ? "Antigravity" : "Claude"}: ${e.target.selectedOptions[0].textContent}`);
+    } catch (err) {
+      toast(err.message, true);
+    }
+    paintSettingsAI();
+    return renderSide();
+  }
+  if (e.target.id !== "ai-mode") return;
+  try {
+    S.meta.ai = await api("/api/ai", { method: "POST", body: JSON.stringify({ mode: e.target.value }) });
+    toast(`Mesin AI: ${e.target.selectedOptions[0].textContent}`);
+  } catch (err) {
+    toast(err.message, true);
+  }
+  paintSettingsAI();
+  renderSide();
+});
+document.addEventListener("click", async (e) => {
+  if (!e.target.closest("[data-ai-clear]")) return;
+  e.preventDefault();
+  S.meta.ai = await api("/api/ai", { method: "POST", body: JSON.stringify({ clearQuota: true }) }).catch((err) => (toast(err.message, true), S.meta.ai));
+  paintSettingsAI();
+  renderSide();
+});
+
+// ================================================================ komputer ini (cek-mesin)
+const GL_TXT = { angle: "GPU (DirectX/ANGLE)", vulkan: "GPU (Vulkan)", swangle: "CPU saja (tanpa GPU, lambat)" };
+const mesinReport = (m) =>
+  m
+    ? [
+        `Cek terakhir: ${new Date(m.testedAt).toLocaleString("id-ID")}`,
+        `Mode render: ${GL_TXT[m.gl] ?? m.gl} · ${m.concurrency} render paralel`,
+        ...(m.secPerFrame ? [`Perkiraan lama render: ${Object.entries(m.estimasiMenit).map(([d, v]) => `${d} dtk ≈ ${v} mnt`).join(" · ")}`] : []),
+        ...m.items.map((i) => `${i.ok ? "✔" : "✖"} ${i.nama}: ${i.info}`),
+      ].join("\n")
+    : "";
+let mesinPoll = null;
+const paintMesin = async (tail) => {
+  const el = $("#settings-mesin");
+  if (!el) return;
+  const m = S.meta?.mesin;
+  const running = !!tail;
+  el.innerHTML = `
+    <pre class="mesin-log">${esc(running ? tail.join("\n") : m ? mesinReport(m) : "Komputer ini belum pernah dicek.")}</pre>
+    <div class="inline" style="margin-top:10px">
+      <button type="button" class="btn" data-mesin-cek ${running ? "disabled" : ""}>${running ? "Sedang mengecek… (±3–10 menit)" : m ? "Cek ulang komputer" : "Cek komputer sekarang"}</button>
+      ${m && !running ? `<button type="button" class="btn ghost" data-mesin-copy>Salin laporan</button>` : ""}
+    </div>`;
+};
+const pollMesin = () => {
+  clearInterval(mesinPoll);
+  mesinPoll = setInterval(async () => {
+    const st = await api("/api/job").catch(() => null);
+    const j = st?.job;
+    if (j && j.cmd === "cek-mesin" && !j.endedAt) return paintMesin(st.tail.slice(-14));
+    clearInterval(mesinPoll);
+    S.meta.mesin = (await api("/api/mesin").catch(() => ({ mesin: S.meta.mesin }))).mesin;
+    paintMesin();
+    if (j?.cmd === "cek-mesin") toast(j.code === 0 ? "Cek komputer selesai" : "Cek komputer selesai dengan masalah · lihat laporan", j.code !== 0);
+  }, 2000);
+};
+document.addEventListener("click", async (e) => {
+  if (e.target.closest("[data-mesin-cek]")) {
+    try {
+      await api("/api/mesin/cek", { method: "POST" });
+      paintMesin(["Memulai cek komputer…"]);
+      pollMesin();
+    } catch (err) {
+      toast(err.message, true);
+    }
+    return;
+  }
+  if (e.target.closest("[data-mesin-copy]")) {
+    await navigator.clipboard.writeText(`ainemo Studio · laporan komputer\n${mesinReport(S.meta?.mesin)}`).catch(() => {});
+    toast("Laporan disalin · tempel saat menghubungi dukungan");
+  }
+});
+
+// ================================================================ pembaruan aplikasi (edisi jual)
+let updPoll = null;
+const paintUpdate = async (tail) => {
+  const sec = $("#sec-update");
+  if (!sec || S.meta?.edition !== "kit") return;
+  sec.hidden = false;
+  const el = $("#settings-update");
+  const u = (S.upd = await api("/api/pembaruan").catch((e) => ({ galat: e.message })));
+  const chip = $("#upd-chip");
+  const c = u.cek;
+  chip.className = `chip ${c?.ada ? "warn" : "ok"}`;
+  chip.textContent = u.versi ? `versi ${u.versi}` : "";
+  $("#btn-upd").hidden = !(c?.ada && !u.off);
+  const ubah = u.ubahan ?? [];
+  el.innerHTML = tail
+    ? `<pre class="mesin-log">${esc(tail.join("\n"))}</pre>`
+    : `
+    ${u.galat ? `<p class="err">${esc(u.galat)}</p>` : ""}
+    ${!u.git ? `<p class="hint">Folder ini bukan folder git rilis, jadi pembaruan otomatis tidak tersedia. Minta ZIP versi terbaru ke penjual.</p>` : ""}
+    ${c?.galat ? `<p class="err">${esc(c.galat)}</p>` : ""}
+    ${c?.ada ? `<div class="callout"><b>Versi baru ${esc(c.versi)} tersedia</b>${c.catatan?.length ? `<ul style="margin:6px 0 0;padding-left:18px">${c.catatan.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</div>` : c && !c.galat ? `<p class="hint">✔ Sudah versi terbaru · dicek ${new Date(c.at).toLocaleString("id-ID")}</p>` : ""}
+    <div class="inline" style="margin-top:10px">
+      <button type="button" class="btn" data-upd-cek ${u.git ? "" : "disabled"}>Cek pembaruan</button>
+      ${c?.ada ? `<button type="button" class="btn primary" data-upd-pasang>Pasang versi ${esc(c.versi)}</button>` : ""}
+      <label class="inline" style="gap:6px;margin-left:auto"><input type="checkbox" data-upd-off ${u.off ? "checked" : ""}/> Jangan tawari pembaruan</label>
+    </div>
+    <details style="margin-top:12px" ${ubah.length ? "" : "hidden"}>
+      <summary><b>File aplikasi yang kamu ubah (${ubah.length})</b> — tidak akan disentuh pembaruan</summary>
+      <ul class="upd-list">${ubah.map((x) => `<li><code>${esc(x.path)}</code> <span class="muted">${x.jenis}</span> <button type="button" class="btn ghost sm" data-upd-asli="${esc(x.path)}">Kembalikan ke asli</button></li>`).join("")}</ul>
+      <button type="button" class="btn ghost" data-upd-asli-semua>Kembalikan SEMUA ke versi asli</button>
+      <p class="hint">Sebelum dikembalikan, salinan file versimu disimpan di folder <code>cadangan-pembaruan</code>.</p>
+    </details>
+    ${u.tertunda?.length ? `<p class="hint">Versi baru dari penjual yang belum dipasang (karena file sudah kamu ubah): <code>pembaruan-tertunda/${u.tertunda.map(esc).join(", ")}</code></p>` : ""}`;
+};
+document.addEventListener("click", async (e) => {
+  const t = e.target;
+  if (t.closest("[data-upd-cek]")) {
+    t.disabled = true;
+    t.textContent = "Memeriksa…";
+    await api("/api/pembaruan/cek", { method: "POST" }).catch((err) => toast(err.message, true));
+    return paintUpdate();
+  }
+  if (t.closest("[data-upd-pasang]")) {
+    if (!confirm("Pasang versi baru? File yang sudah kamu ubah sendiri tidak akan disentuh. Setelah selesai, studio perlu dibuka ulang.")) return;
+    try {
+      await api("/api/pembaruan/pasang", { method: "POST" });
+      paintUpdate(["Memasang pembaruan…"]);
+      clearInterval(updPoll);
+      updPoll = setInterval(async () => {
+        const st = await api("/api/job").catch(() => null);
+        const j = st?.job;
+        if (j && j.cmd === "pembaruan" && !j.endedAt) return paintUpdate(st.tail.slice(-16));
+        clearInterval(updPoll);
+        await paintUpdate();
+        if (j?.cmd === "pembaruan") {
+          $("#settings-update").insertAdjacentHTML("afterbegin", `<pre class="mesin-log">${esc((st?.tail ?? []).slice(-16).join("\n"))}</pre>`);
+          toast(j.code === 0 ? "Pembaruan terpasang · matikan lalu buka lagi studio" : "Pembaruan gagal · aplikasi tetap di versi sebelumnya", j.code !== 0);
+        }
+      }, 2000);
+    } catch (err) {
+      toast(err.message, true);
+    }
+    return;
+  }
+  const one = t.closest("[data-upd-asli]");
+  if (one || t.closest("[data-upd-asli-semua]")) {
+    const what = one ? one.dataset.updAsli : "SEMUA file yang kamu ubah";
+    if (!confirm(`Kembalikan ${what} ke versi asli dari penjual?\nSalinan versimu disimpan dulu di folder cadangan-pembaruan.`)) return;
+    const r = await api("/api/pembaruan/kembalikan", { method: "POST", body: JSON.stringify(one ? { paths: [one.dataset.updAsli] } : { semua: true }) }).catch((err) => ({ galat: err.message }));
+    toast(r.galat ? r.galat : `${r.dipulihkan?.length ?? 0} file dikembalikan ke versi asli`, !!r.galat);
+    return paintUpdate();
+  }
+});
+document.addEventListener("change", async (e) => {
+  if (!e.target.matches?.("[data-upd-off]")) return;
+  await api("/api/pembaruan/tawaran", { method: "POST", body: JSON.stringify({ off: e.target.checked }) }).catch(() => {});
+  toast(e.target.checked ? "Tawaran pembaruan dimatikan" : "Tawaran pembaruan dihidupkan");
+  paintUpdate();
+});
+$("#btn-upd").onclick = () => openSettings();
+/** edisi jual: sekali sehari periksa diam-diam apakah ada versi baru (hanya memberi tahu, tidak memasang) */
+const autoCekUpdate = async () => {
+  const u = await api("/api/pembaruan").catch(() => null);
+  if (!u?.kit || !u.git || u.off) return;
+  let c = u.cek;
+  if (!c || Date.now() - new Date(c.at).getTime() > 864e5) c = await api("/api/pembaruan/cek", { method: "POST" }).catch(() => null);
+  if (c?.ada) {
+    $("#btn-upd").hidden = false;
+    $("#btn-upd").textContent = `⬆ Versi ${c.versi}`;
+  }
+};
+
+// ================================================================ pengaturan
+const openSettings = async () => {
+  const f = $("#form-settings");
+  f.reset();
+  $("#settings-err").textContent = "";
+  const st = await api("/api/settings");
+  const chip = $("#skf-state");
+  chip.className = `chip ${st.sketchfab ? "ok" : "warn"}`;
+  chip.textContent = st.sketchfab ? "✔ tersimpan" : "belum diisi";
+  paintSettingsAI();
+  paintMesin();
+  paintUpdate();
+  if (!$("#dlg-settings").open) $("#dlg-settings").showModal();
+};
+$("#btn-settings").onclick = openSettings;
+document.addEventListener("click", async (e) => {
+  const fb = e.target.closest("[data-force-render]");
+  if (!fb) return;
+  const d = S.detail;
+  const t = prompt("RENDER PAKSA melewati cek layar penuh (dipakai untuk adegan yang sengaja gelap, mis. asap/POV).\nKetik RENDER PAKSA untuk melanjutkan:");
+  if ((t ?? "").trim().toUpperCase() !== "RENDER PAKSA") return toast("Render paksa dibatalkan");
+  try {
+    await api(`/api/projects/${d.slug}/run/render`, { method: "POST", body: JSON.stringify({ force: true, ownerConfirm: "RENDER PAKSA", concurrency: Number($("#render-conc")?.value) || 6 }) });
+    toast("⚠ Render paksa berjalan · lihat panel Aktivitas");
+  } catch (err) {
+    toast(err.message, true);
+  }
+});
+document.addEventListener("click", async (e) => {
+  if (e.target.closest("[data-agy-usage]")) {
+    const pre = $("#agy-usage");
+    if (pre) pre.textContent = "Memeriksa akun Antigravity… (±10–30 detik)";
+    try {
+      const r = await api("/api/ai/agy-usage");
+      S.agyUsage = r.text;
+    } catch (err) {
+      S.agyUsage = `Gagal: ${err.message}`;
+    }
+    const p2 = $("#agy-usage");
+    if (p2) p2.textContent = S.agyUsage;
+    return;
+  }
+  if (e.target.closest("[data-agy-login]")) {
+    if (!confirm("Ganti akun Antigravity? Akan terbuka jendela login resmi Antigravity: akun lama keluar, lalu masuk dengan akun baru lewat browser.")) return;
+    try {
+      await api("/api/ai/agy-login", { method: "POST" });
+      S.agyUsage = null;
+      toast("Jendela login Antigravity dibuka · ikuti langkahnya, lalu tekan “Cek akun & kuota”");
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+});
+$("#btn-shutdown").onclick = async () => {
+  if (!confirm("Matikan studio? Buka lagi lewat 'Buka Studio' di folder REMOTION.")) return;
+  try {
+    await api("/api/shutdown", { method: "POST" });
+    document.body.innerHTML = `<div style="grid-column:1/-1;display:grid;place-items:center;height:100vh;text-align:center"><div><h1>Studio dimatikan</h1><p class="muted">Buka lagi lewat <b>Buka Studio</b> di folder D:\\REMOTION.</p></div></div>`;
+  } catch (err) {
+    toast(err.message, true);
+  }
+};
+$("#settings-close").onclick = () => $("#dlg-settings").close();
+$("#settings-x").onclick = () => $("#dlg-settings").close();
+$("#skf-clear").onclick = async () => {
+  if (!confirm("Hapus token Sketchfab dari komputer ini?")) return;
+  await api("/api/settings", { method: "POST", body: JSON.stringify({ sketchfab: null }) });
+  toast("Token dihapus");
+  openSettings();
+};
+$("#form-settings").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const v = e.currentTarget.sketchfab.value.trim();
+  if (!v) return ($("#settings-err").textContent = "Tempel tokennya dulu");
+  try {
+    const r = await api("/api/settings", { method: "POST", body: JSON.stringify({ sketchfab: v }) });
+    toast(`Token Sketchfab tersimpan${r.user ? ` · akun ${r.user}` : ""}`);
+    openSettings();
+  } catch (err) {
+    $("#settings-err").textContent = err.message;
+  }
+});
+
+// ================================================================ data & routing
+const refresh = async (force = false) => {
+  if (!S.slug) return;
+  try {
+    S.detail = await api(`/api/projects/${S.slug}`);
+    if (S.detail.movedTo) {
+      toast(`Folder proyek diberi nama dari isi suara: ${S.detail.movedTo}`);
+      location.hash = `#/p/${S.detail.movedTo}/video`;
+      return;
+    }
+  } catch (e) {
+    $("#view").innerHTML = `<div class="card empty">${esc(e.message)}</div>`;
+    return;
+  }
+  // jangan ganggu saat pengguna sedang mengetik pesan/naskah
+  const typing = !force && ($("#claude-msg")?.value || document.activeElement?.tagName === "TEXTAREA" || document.activeElement?.tagName === "INPUT");
+  if ((S.dirty && S.step === "script") || typing) {
+    // jangan timpa naskah yang sedang diedit; perbarui bagian lain saja
+    paintJob();
+    return;
+  }
+  const y = window.scrollY;
+  const audio = document.querySelector("audio, video");
+  if (audio && !audio.paused) return; // jangan ganggu pemutaran
+  renderProject();
+  window.scrollTo(0, y);
+};
+let refreshTimer = null;
+const refreshSoon = () => {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(async () => {
+    await refresh();
+    await loadList();
+  }, 400);
+};
+
+// ?snap = mode screenshot (tanpa koneksi live, agar Chrome headless bisa selesai memuat)
+const SNAP = new URLSearchParams(location.search).has("snap");
+const connect = (slug) => {
+  if (SNAP) return;
+  S.es?.close();
+  S.logText = "";
+  const es = new EventSource(`/api/events${slug ? `?slug=${slug}` : ""}`);
+  S.es = es;
+  es.addEventListener("log", (ev) => {
+    const d = JSON.parse(ev.data);
+    S.logText = d.history ? d.text : (S.logText + d.text).slice(-200000);
+    S.lastLogAt = d.history ? d.mtime : Date.now();
+    paintLog();
+    paintJob();
+  });
+  es.addEventListener("job", (ev) => {
+    const prev = S.job;
+    S.job = JSON.parse(ev.data);
+    renderSide();
+    paintJob();
+    // tombol aktif/nonaktif mengikuti status job; muat ulang saat job selesai
+    if (prev?.running && !S.job?.running) refreshSoon();
+    else if (S.job?.running) document.querySelectorAll("[data-run]").forEach((b) => (b.disabled = true));
+  });
+  es.addEventListener("changed", refreshSoon);
+};
+
+// ================================================================ pengaturan awal (onboarding edisi jual)
+const okMark = (ok, warn = false) => (ok ? `<span class="chip" style="background:#dff7ea;color:#16794a">✔</span>` : `<span class="chip" style="background:${warn ? "#fff3d6;color:#8a5a00" : "#ffe1e1;color:#a11d1d"}">${warn ? "!" : "✖"}</span>`);
+const loadSetup = async (fresh = false) => (S.setup = await api(`/api/setup${fresh ? "?fresh=1" : ""}`));
+
+const renderSetup = () => {
+  const st = S.setup;
+  if (!st) return;
+  const lic = st.license;
+  const sys = st.system;
+  const locked = !lic.ok;
+  const sysRows = [
+    ["Node.js ≥ 22.18", sys.node.ok, false, sys.node.version],
+    ["Dependensi engine (npm)", sys.deps, false, sys.deps ? "terpasang" : "jalankan Install.cmd"],
+    ["FFmpeg", !!sys.ffmpeg, false, sys.ffmpeg ?? "belum ada"],
+    ["FFprobe", !!sys.ffprobe, false, sys.ffprobe ?? "belum ada"],
+    ...(sys.os === "win32" ? [["Git for Windows (Bash untuk Claude)", !!sys.git, false, sys.git ?? "belum ada"]] : []),
+    ["Claude Code", !!sys.claude, false, sys.claude ?? "belum ada"],
+    ["GPU NVIDIA (disarankan)", !!sys.gpu, true, sys.gpu ?? "tidak terdeteksi — render tetap jalan, tapi lebih lambat"],
+  ];
+  const ready = lic.ok && st.brand.channelName && st.brand.logo;
+  $("#view").innerHTML = `
+  <div class="card">
+    <div class="card-head"><h2>🧭 Pengaturan awal · ${esc(st.product)} <span class="chip">v${esc(st.version)}</span></h2></div>
+    <p class="muted">Empat langkah, cukup sekali. Setelah selesai kamu bisa langsung membuat video dari satu judul.</p>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>1 · Lisensi ${okMark(lic.ok)}</h2></div>
+    ${
+      lic.ok
+        ? `<p>Lisensi aktif atas nama <b>${esc(lic.name)}</b> (${esc(lic.email)}) · paket <b>${esc(lic.tier)}</b>${lic.exp ? ` · berlaku sampai ${esc(lic.exp.slice(0, 10))}` : " · selamanya"}.</p>`
+        : `<p class="muted">Tempel kunci lisensi dari email pembelianmu.${lic.error && lic.error !== "lisensi belum diaktifkan" ? ` <span class="err">${esc(lic.error)}</span>` : ""}</p>
+           <form id="f-lic"><textarea name="key" rows="3" required placeholder="${esc(st.product.split(" ")[0].toUpperCase())}-…" style="width:100%;font:13px/1.4 ui-monospace,monospace;padding:10px;border-radius:10px;border:1px solid #d9dbe6"></textarea>
+           <div class="inline" style="margin-top:8px"><button class="btn primary">Aktifkan lisensi</button><span class="err" id="lic-err"></span></div></form>`
+    }
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>2 · Cek sistem & akun Claude ${okMark(sysRows.filter((r) => !r[2]).every((r) => r[1]))}</h2></div>
+    <table class="tbl" style="width:100%;border-collapse:collapse">${sysRows
+      .map(([k, ok, warn, v]) => `<tr><td style="padding:6px 0">${okMark(ok, warn && !ok)}</td><td>${esc(k)}</td><td class="muted">${esc(v)}</td></tr>`)
+      .join("")}</table>
+    <p class="hint">Yang belum ada: tutup studio, jalankan <code>Install.cmd</code> lagi, lalu buka studio kembali.</p>
+    <div class="callout blue" style="margin-top:10px">
+      <b>Login dengan akun Claude milikmu sendiri</b>
+      <p style="margin:6px 0 0">Studio memakai Claude Code di komputer ini. Butuh langganan Claude yang mencakup Claude Code (Pro, Max, atau lebih tinggi) atau API key Anthropic milikmu. Pemakaian dihitung dari akunmu sendiri, bukan dari penjual. Login cukup sekali: tekan tombol di bawah, lalu ikuti petunjuk di jendela yang terbuka.</p>
+      <div class="inline" style="margin-top:8px"><button class="btn" id="btn-claude-login" ${sys.claude ? "" : "disabled"}>🔑 Buka jendela login Claude</button><button class="btn ghost" id="btn-recheck">↻ Cek ulang</button></div>
+    </div>
+  </div>
+
+  <div class="card" ${locked ? 'style="opacity:.55;pointer-events:none"' : ""}>
+    <div class="card-head"><h2>3 · Brand channel ${okMark(st.brand.channelName && st.brand.logo)}</h2></div>
+    <form id="f-brand">
+      <div class="row2">
+        <label>Nama channel<input name="channelName" required minlength="2" maxlength="60" value="${esc(st.brand.channelName)}" placeholder="mis. Sains Kilat" /></label>
+        <label>Handle / situs (opsional)<input name="handle" maxlength="40" value="${esc(st.brand.handle)}" placeholder="mis. @sainskilat" /></label>
+      </div>
+      <div class="inline" style="margin-top:8px"><button class="btn">Simpan nama</button><span class="err" id="brand-err"></span></div>
+    </form>
+    <div class="inline" style="margin-top:14px;align-items:center;gap:14px">
+      <div style="width:120px;height:120px;border-radius:14px;background:#1b1d2e;display:grid;place-items:center;overflow:hidden">${st.brand.logo ? `<img src="/logo.png?v=${Date.now()}" style="max-width:100%;max-height:100%" alt="logo" />` : `<span class="muted" style="color:#9a9cb5">belum ada logo</span>`}</div>
+      <div><label class="btn">⬆ Unggah logo (PNG)<input type="file" id="logo-file" accept="image/png" hidden /></label>
+      <p class="hint">Tampil di pojok kanan atas setiap video. PNG berlatar transparan, sisi panjang ±600 px.</p><span class="err" id="logo-err"></span></div>
+    </div>
+  </div>
+
+  <div class="card" ${locked ? 'style="opacity:.55;pointer-events:none"' : ""}>
+    <div class="card-head"><h2>4 · Opsional</h2></div>
+    <p><b>Suara (ElevenLabs):</b> narasi direkam di akun ElevenLabs milikmu (<a href="https://elevenlabs.io" target="_blank" rel="noreferrer">elevenlabs.io</a>). Studio menyiapkan teksnya; kamu cukup menyalin, merekam, lalu mengunggah MP3-nya di Langkah 2 setiap proyek.</p>
+    <p><b>Model 3D Sketchfab:</b> ${st.sketchfab ? "token tersimpan ✔" : "belum diisi"}. Token API Sketchfab milikmu membuat Claude bisa memakai model 3D berlisensi CC0/CC BY. <button class="btn sm" id="btn-skf">⚙ Isi token</button></p>
+  </div>
+
+  <div class="card">
+    <div class="inline"><button class="btn primary" id="btn-setup-done" ${ready ? "" : "disabled"}>✔ Selesai, mulai buat video</button><span class="err" id="done-err"></span></div>
+    ${st.support ? `<p class="hint" style="margin-top:8px">Butuh bantuan? ${esc(st.support)}</p>` : ""}
+  </div>`;
+
+  const f = $("#f-lic");
+  if (f)
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        S.setup = { ...(await api("/api/setup/license", { method: "POST", body: JSON.stringify({ key: f.key.value }) })), system: S.setup.system };
+        toast("Lisensi aktif");
+        renderSetup();
+        renderSide();
+      } catch (err) {
+        $("#lic-err").textContent = err.message;
+      }
+    };
+  $("#f-brand").onsubmit = async (e) => {
+    e.preventDefault();
+    const b = e.currentTarget;
+    try {
+      S.setup = { ...(await api("/api/setup/brand", { method: "POST", body: JSON.stringify({ channelName: b.channelName.value, handle: b.handle.value }) })), system: S.setup.system };
+      toast("Nama channel disimpan");
+      renderSetup();
+    } catch (err) {
+      $("#brand-err").textContent = err.message;
+    }
+  };
+  $("#logo-file").onchange = async (e) => {
+    const file = e.currentTarget.files[0];
+    if (!file) return;
+    try {
+      const r = await fetch("/api/setup/logo", { method: "POST", headers: { "Content-Type": "image/png" }, body: file });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+      S.setup = { ...j, system: S.setup.system };
+      toast("Logo disimpan");
+      renderSetup();
+      document.querySelectorAll(".brand img").forEach((i) => (i.src = `/logo.png?v=${Date.now()}`));
+    } catch (err) {
+      $("#logo-err").textContent = err.message;
+    }
+  };
+  $("#btn-claude-login").onclick = async () => {
+    try {
+      await api("/api/setup/claude-login", { method: "POST", body: "{}" });
+      toast("Jendela login Claude dibuka — ikuti petunjuknya, lalu tutup jendela itu");
+    } catch (err) {
+      toast(err.message, true);
+    }
+  };
+  $("#btn-recheck").onclick = async () => {
+    await loadSetup(true);
+    renderSetup();
+  };
+  $("#btn-skf").onclick = () => openSettings();
+  $("#btn-setup-done").onclick = async () => {
+    try {
+      S.setup = { ...(await api("/api/setup/done", { method: "POST", body: "{}" })), system: S.setup.system };
+      toast("Siap! Tulis judul video pertamamu");
+      location.hash = "#/";
+    } catch (err) {
+      $("#done-err").textContent = err.message;
+    }
+  };
+};
+
+const route = async () => {
+  const pm = $("#pmenu");
+  if (pm) pm.open = false;
+  const [, kind, slug, step] = location.hash.split("/");
+  if (kind === "setup") {
+    S.slug = null;
+    S.detail = null;
+    await loadSetup();
+    renderSetup();
+    renderSide();
+    return;
+  }
+  if (S.meta?.edition === "kit" && (!S.setup?.license?.ok || !S.setup?.done)) {
+    location.hash = "#/setup";
+    return;
+  }
+  if (kind === "baru") {
+    S.slug = null;
+    S.detail = null;
+    if (!S.es || S.es.url.includes("slug=")) connect(null);
+    if (slug === "suara") renderNewSuara();
+    else renderNewNaskah();
+    renderSide();
+    return;
+  }
+  if (kind === "p" && slug) {
+    if (slug !== S.slug) {
+      S.slug = slug;
+      S.detail = null;
+      S.dirty = false;
+      connect(slug);
+    }
+    S.step = step || null;
+    await refresh();
+  } else {
+    S.slug = null;
+    S.detail = null;
+    if (!S.es || S.es.url.includes("slug=")) connect(null);
+    await loadList();
+    renderHome();
+  }
+  renderSide();
+};
+
+const init = async () => {
+  S.meta = await api("/api/meta");
+  S.styles = await api("/api/styles").catch(() => ({ default: "sinematik-manekin", styles: [{ id: "sinematik-manekin", name: "Sinematik · Manekin", icon: "🎬" }] }));
+  if (S.meta.edition === "kit") {
+    document.title = S.meta.product;
+    $("#btn-setup").hidden = false;
+    await loadSetup();
+    autoCekUpdate().catch(() => {});
+  }
+  await loadList();
+  window.addEventListener("hashchange", route);
+  await route();
+  // daftar proyek & timer job tetap segar
+  setInterval(() => {
+    loadList().catch(() => {});
+    api("/api/ai").then((a) => (S.meta.ai = a)).catch(() => {});
+    if (S.job?.running) paintJob();
+  }, 5000);
+};
+init().catch((e) => ($("#view").innerHTML = `<div class="card empty">Gagal memuat: ${esc(e.message)}</div>`));

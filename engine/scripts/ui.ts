@@ -1,0 +1,1513 @@
+/**
+ * ainemo studio — UI localhost untuk memantau & menjalankan pipeline video.
+ *   npm run ui            → http://127.0.0.1:4800
+ *   npm run ui -- --open  → sekaligus membuka browser
+ *
+ * Server ini tidak punya logika pipeline sendiri: setiap tombol menjalankan perintah `ainemo` yang sama
+ * dengan terminal. Proses yang dijalankan dari terminal (mis. oleh Claude) ikut terlihat karena
+ * `ainemo.ts` menulis setiap baris log ke projects/<slug>/build/activity.log, yang di-stream ke browser.
+ * Langkah yang butuh kecerdasan (naskah, adegan 3D, revisi) dijalankan lewat Claude Code di komputer ini
+ * (`claude -p`, akun Claude milik pengguna yang sudah login), jadi semua bisa dikerjakan dari browser tanpa chat.
+ * Hanya mendengar di 127.0.0.1.
+ */
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { appendFileSync, copyFileSync, createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, createWriteStream } from "node:fs";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { basename, extname, join, resolve, sep } from "node:path";
+import { CATEGORIES, CATEGORY_NAMES, SET_NAMES, STYLES, VIDEO } from "../src/scene/catalog.ts";
+import { projectSchema, tailSec, type CaptionWord } from "../src/scene/schema.ts";
+import { resolveProject } from "../src/scene/timing.ts";
+import { narrationText, readNarration } from "./lib/captions.ts";
+import { saveSecret, sketchfabToken } from "./lib/assets.ts";
+import { readMesin } from "./lib/mesin.ts";
+import { paketDir } from "./lib/paket.ts";
+import { BRAND, ENGINE, OUTPUT, PROJECTS, ROOT, findStrayVoice, findUserMusic, listOutput, proj } from "./lib/paths.ts";
+import { edition, isKit, readConfig, writeConfig } from "./lib/edition.ts";
+import { activateLicense, licenseStatus } from "./lib/license.ts";
+
+const args = process.argv.slice(2);
+const PORT = Number(args[args.indexOf("--port") + 1]) || 4800;
+const UI_DIR = join(ENGINE, "ui");
+
+// ---------------------------------------------------------------- util
+const send = (res: ServerResponse, code: number, body: unknown, type = "application/json; charset=utf-8") => {
+  res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store" });
+  res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+};
+const fail = (res: ServerResponse, code: number, msg: string) => send(res, code, { error: msg });
+
+const readBody = (req: IncomingMessage, limit = 2 * 1024 * 1024) =>
+  new Promise<string>((ok, no) => {
+    let n = 0;
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => {
+      n += c.length;
+      if (n > limit) {
+        no(new Error("body terlalu besar"));
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on("end", () => ok(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", no);
+  });
+
+const MIME: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".mp4": "video/mp4",
+  ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+  ".m4a": "audio/mp4",
+  ".srt": "text/plain; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+};
+
+/** kirim file dengan dukungan Range (scrub video/audio) */
+const sendFile = (req: IncomingMessage, res: ServerResponse, file: string, download?: string) => {
+  if (!existsSync(file)) return fail(res, 404, "file tidak ada");
+  const size = statSync(file).size;
+  const type = MIME[extname(file).toLowerCase()] ?? "application/octet-stream";
+  const head: Record<string, string | number> = { "Content-Type": type, "Accept-Ranges": "bytes", "Cache-Control": "no-cache" };
+  if (download) head["Content-Disposition"] = `attachment; filename="${download}"`;
+  const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range ?? "");
+  if (m) {
+    const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+    const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+    if (start >= size || start > end) {
+      res.writeHead(416, { "Content-Range": `bytes */${size}` });
+      return res.end();
+    }
+    res.writeHead(206, { ...head, "Content-Range": `bytes ${start}-${end}/${size}`, "Content-Length": end - start + 1 });
+    pipeWithIdleClose(createReadStream(file, { start, end }), res);
+    return;
+  }
+  res.writeHead(200, { ...head, "Content-Length": size });
+  pipeWithIdleClose(createReadStream(file), res);
+};
+
+/**
+ * Video yang dijeda membuat browser menahan koneksi; aliran baca ikut menggantung dan file tetap terbuka.
+ * Di Windows file terbuka tidak bisa ditimpa, jadi render berikutnya gagal (EPERM) saat mengganti MP4.
+ * Tutup aliran yang diam > 15 dtk; browser otomatis meminta ulang (Range) saat video diputar lagi.
+ */
+const pipeWithIdleClose = (rs: ReturnType<typeof createReadStream>, res: ServerResponse) => {
+  let last = Date.now();
+  rs.on("data", () => (last = Date.now()));
+  const iv = setInterval(() => {
+    if (Date.now() - last > 15000) {
+      rs.destroy();
+      res.destroy();
+    }
+  }, 3000);
+  const done = () => clearInterval(iv);
+  rs.on("close", done);
+  res.on("close", () => {
+    done();
+    rs.destroy();
+  });
+  rs.pipe(res);
+};
+
+const durCache = new Map<string, { mtime: number; sec: number | null }>();
+const mediaDuration = (file: string): number | null => {
+  if (!existsSync(file)) return null;
+  const mtime = statSync(file).mtimeMs;
+  const hit = durCache.get(file);
+  if (hit && hit.mtime === mtime) return hit.sec;
+  const r = spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file], { encoding: "utf8" });
+  const sec = r.status === 0 ? parseFloat(r.stdout.trim()) : NaN;
+  const v = Number.isFinite(sec) ? sec : null;
+  durCache.set(file, { mtime, sec: v });
+  return v;
+};
+
+const fileInfo = (f: string) => (existsSync(f) ? { size: statSync(f).size, mtime: statSync(f).mtime.toISOString() } : null);
+const safeJson = <T>(f: string): T | null => {
+  try {
+    return JSON.parse(readFileSync(f, "utf8")) as T;
+  } catch {
+    return null;
+  }
+};
+
+// ---------------------------------------------------------------- data proyek
+/** meta dari kepala script.md (dibuat oleh `ainemo new`) */
+const scriptMeta = (md: string) => {
+  const pick = (k: string) => new RegExp(`^- ${k}:\\s*(.+)$`, "m").exec(md)?.[1]?.trim() ?? null;
+  return {
+    title: /^#\s+(.+)$/m.exec(md)?.[1]?.trim() ?? null,
+    category: pick("Kategori"),
+    style: pick("Gaya"),
+    mood: pick("Mood musik"),
+    duration: Number(/(\d+)/.exec(pick("Durasi") ?? "")?.[1] ?? NaN) || null,
+    bahasa: pick("Gaya bahasa"),
+    alur: /absurd/i.test(pick("Alur cerita") ?? "") ? "absurd" : "beneran",
+  };
+};
+
+type StepState = "done" | "active" | "locked" | "wait";
+
+const projectSummary = (slug: string) => {
+  const p = proj(slug);
+  const md = existsSync(p.script) ? readFileSync(p.script, "utf8") : "";
+  const meta = scriptMeta(md);
+  const scene = existsSync(p.scene) ? safeJson<{ title?: string; category?: string; durationSec?: number }>(p.scene) : null;
+  const words = md ? readNarration(md).length : 0;
+  const has = {
+    script: words > 0,
+    narasi: existsSync(p.narasiTxt),
+    voice: existsSync(p.voice),
+    captions: existsSync(p.captions),
+    scene: existsSync(p.scene),
+    stills: existsSync(join(p.stills, "report.json")),
+    output: existsSync(p.outMp4),
+  };
+  // alur 5 langkah yang dilihat pemilik channel (detail teknis tetap ada di dalam langkah 3)
+  const busy = job && job.endedAt === null && job.slug === slug ? job.cmd : null;
+  // langkah 4 selesai saat pemilik menekan "Sudah final" (penanda lebih baru dari MP4; render ulang = tinjau lagi)
+  const okFile = join(p.build, "tinjau-ok.json");
+  const reviewed = has.output && existsSync(okFile) && statSync(okFile).mtimeMs >= statSync(p.outMp4).mtimeMs;
+  const done = { script: has.script && has.narasi, voice: has.voice, video: has.output, review: reviewed, final: false };
+  const order: [keyof typeof done, string][] = [
+    ["script", "Naskah"],
+    ["voice", "Suara"],
+    ["video", "Animasi & render"],
+    ["review", "Tinjau & revisi"],
+    ["final", "Final"],
+  ];
+  let firstOpen = order.findIndex(([k]) => !done[k]);
+  if (firstOpen < 0) firstOpen = order.length;
+  const steps = order.map(([k, label], i) => ({ key: k, label, state: (done[k] ? "done" : i === firstOpen ? "active" : k === "final" && has.output ? "active" : "locked") as StepState }));
+  // langkah Claude yang sedang berjalan ditandai "menunggu"
+  for (const st of steps) if (st.state === "active" && busy && ((st.key === "script" && busy.startsWith("claude")) || (st.key === "video" && busy !== "clean"))) st.state = "wait";
+  return {
+    slug,
+    title: scene?.title ?? meta.title ?? slug,
+    category: scene?.category ?? meta.category,
+    duration: scene?.durationSec ?? meta.duration,
+    bahasa: meta.bahasa,
+    alur: meta.alur,
+    words,
+    steps,
+    updated: Math.max(...[p.script, p.voice, p.captions, p.scene, p.outMp4, join(p.build, "activity.log")].filter(existsSync).map((f) => statSync(f).mtimeMs), 0),
+  };
+};
+
+/** cap waktu berkas hasil kerja (bukan log) — perubahannya memicu muat ulang halaman proyek */
+const stateStamp = (slug: string) => {
+  const p = proj(slug);
+  return [p.script, p.narasiTxt, p.voice, p.captions, p.scene, join(p.stills, "report.json"), join(p.build, "coverage", "report.json"), p.outMp4, p.outSrt]
+    .map((f) => (existsSync(f) ? statSync(f).mtimeMs : 0))
+    .join(",");
+};
+
+/** paket unggah (satu folder dengan MP4 + SRT: output/<tanggal>/<slug>/): sampul + teks per platform */
+const paketInfo = (slug: string) => {
+  const dir = paketDir(slug);
+  if (!existsSync(join(dir, "cover.jpg"))) return null;
+  const v = statSync(join(dir, "cover.jpg")).mtimeMs | 0;
+  const txt = (k: string) => (existsSync(join(dir, `${k}.txt`)) ? readFileSync(join(dir, `${k}.txt`), "utf8") : "");
+  return { cover: `/media/${slug}/paket/cover.jpg?v=${v}`, dir, texts: { youtube: txt("youtube"), tiktok: txt("tiktok"), instagram: txt("instagram"), facebook: txt("facebook") } };
+};
+
+const listProjects = () => {
+  const live = existsSync(PROJECTS)
+    ? readdirSync(PROJECTS).filter((d) => /^[a-z0-9-]+$/.test(d) && statSync(join(PROJECTS, d)).isDirectory())
+    : [];
+  const projects = live.map(projectSummary).sort((a, b) => b.updated - a.updated);
+  // video final yang folder proyeknya sudah dibersihkan
+  const archived = listOutput()
+    .filter((o) => !live.includes(o.slug) && existsSync(join(o.dir, `${o.slug}.mp4`)))
+    .map((o) => ({ slug: o.slug, date: o.date, ...fileInfo(join(o.dir, `${o.slug}.mp4`)), srt: existsSync(join(o.dir, `${o.slug}.srt`)), paket: paketInfo(o.slug) }));
+  return { projects, archived };
+};
+
+const projectDetail = (slug: string) => {
+  const p = proj(slug);
+  if (!existsSync(p.dir)) return null;
+  const summary = projectSummary(slug);
+  const md = existsSync(p.script) ? readFileSync(p.script, "utf8") : "";
+  const meta = scriptMeta(md);
+  const target = VIDEO.words[summary.duration ?? 80] ?? 180;
+  const voiceSec = mediaDuration(p.voice);
+  const caps = existsSync(p.captions) ? safeJson<CaptionWord[]>(p.captions) : null;
+
+  // storyboard: adegan + waktu nyata dari caption (logika timing yang sama dengan render)
+  let storyboard: unknown = null;
+  if (existsSync(p.scene)) {
+    const raw = safeJson<unknown>(p.scene);
+    const parsed = raw ? projectSchema.safeParse(raw) : null;
+    if (!parsed || !parsed.success) {
+      storyboard = {
+        error: parsed ? parsed.error.issues.slice(0, 6).map((i) => `${i.path.join(".")}: ${i.message}`) : ["scene.json bukan JSON yang valid"],
+        scenes: [],
+      };
+    } else {
+      const spec = parsed.data;
+      try {
+        const total = voiceSec ? voiceSec + tailSec(spec) : spec.durationSec;
+        const r = resolveProject(spec, caps ?? [], total, VIDEO.fps);
+        storyboard = {
+          error: r.problems,
+          totalSec: r.totalSec,
+          scenes: r.scenes.map((s) => ({
+            id: s.spec.id,
+            cue: s.spec.cue ?? null,
+            say: (s.spec as { say?: string }).say ?? null,
+            style: s.style,
+            set: s.set,
+            start: s.startSec,
+            end: s.endSec,
+            // eslint-disable-next-line @remotion/non-pure-animation -- jenis transisi adegan (data), bukan CSS transition
+            transition: s.spec.transition,
+            shots: s.spec.shots.map((x) => x.type),
+            objects: [...s.spec.foreground, ...s.spec.midground].map((o) => o.type),
+          })),
+        };
+      } catch (e) {
+        storyboard = { error: [(e as Error).message], scenes: [] };
+      }
+    }
+  }
+
+  const stillReport = safeJson<{ at: string; max: number; entries: { file: string; frame: number | null; id: string | null; ok: boolean; problem: string | null; style: string | null; set: string | null }[] }>(join(p.stills, "report.json"));
+  const stillFiles = existsSync(p.stills) ? readdirSync(p.stills).filter((f) => f.endsWith(".png")) : [];
+  const stills = stillFiles
+    .map((f) => {
+      const e = stillReport?.entries.find((x) => x.file === f);
+      const st = statSync(join(p.stills, f));
+      return { file: f, url: `/media/${slug}/stills/${encodeURIComponent(f)}?v=${st.mtimeMs | 0}`, frame: e?.frame ?? Number(/f(\d+)/.exec(f)?.[1] ?? 0), id: e?.id ?? null, ok: e ? e.ok : null, problem: e?.problem ?? null, style: e?.style ?? null, set: e?.set ?? null };
+    })
+    .sort((a, b) => (a.frame ?? 0) - (b.frame ?? 0));
+  const gate = safeJson<{ at: string; entries: { ok: boolean; id: string | null; frame: number | null; problem: string | null }[] }>(join(p.build, "coverage", "report.json"));
+
+  const userMusic = findUserMusic(p.audioDir);
+  return {
+    ...summary,
+    meta: { ...meta, target, defaultStyle: summary.category ? CATEGORIES[summary.category as keyof typeof CATEGORIES]?.style ?? null : null },
+    script: { md, words: summary.words, target, narasi: existsSync(p.narasiTxt) ? readFileSync(p.narasiTxt, "utf8") : null, narasiText: md ? narrationText(md) : "" },
+    voice: {
+      exists: existsSync(p.voice),
+      seconds: voiceSec,
+      url: existsSync(p.voice) ? `/media/${slug}/voice?v=${statSync(p.voice).mtimeMs | 0}` : null,
+      stray: existsSync(p.voice) ? [] : findStrayVoice(p.audioDir).map((f) => basename(f)),
+      path: p.voice,
+    },
+    music: userMusic ? { kind: "user", file: basename(userMusic) } : existsSync(p.music) ? { kind: "generator", ...(safeJson<object>(join(p.build, "music.json")) ?? {}) } : null,
+    captions: caps
+      ? {
+          words: caps.length,
+          seconds: caps.length ? caps[caps.length - 1].endMs / 1000 : 0,
+          list: caps.map((c) => [c.text.trim(), Math.round(c.startMs)] as const),
+        }
+      : null,
+    storyboard,
+    stills: { at: stillReport?.at ?? null, items: stills },
+    gate: gate ? { at: gate.at, bad: gate.entries.filter((e) => !e.ok) } : null,
+    output: {
+      mp4: fileInfo(p.outMp4) ? { ...fileInfo(p.outMp4), url: `/media/${slug}/output.mp4?v=${statSync(p.outMp4).mtimeMs | 0}`, seconds: mediaDuration(p.outMp4) } : null,
+      srt: fileInfo(p.outSrt) ? { ...fileInfo(p.outSrt), url: `/media/${slug}/output.srt` } : null,
+    },
+    paths: { dir: p.dir, voice: p.voice, narasi: p.narasiTxt, mp4: p.outMp4, out: p.outDir },
+    job: job && job.slug === slug ? publicJob() : null,
+    claude: { available: aiAvailable(), ...claudeState(slug) },
+    paket: paketInfo(slug),
+  };
+};
+
+// ---------------------------------------------------------------- job (satu per waktu)
+type Job = { id: number; cmd: string; slug: string; args: string[]; startedAt: number; endedAt: number | null; code: number | null; proc: ChildProcess | null; tail: string[]; engine?: Engine };
+let job: Job | null = null;
+let jobSeq = 0;
+const publicJob = () => (job ? { id: job.id, cmd: job.cmd, slug: job.slug, args: job.args, startedAt: job.startedAt, endedAt: job.endedAt, code: job.code, running: job.endedAt === null, engine: job.engine ? AI_NAME[job.engine] : null } : null);
+
+const JOBS: Record<string, (body: Record<string, unknown>) => string[]> = {
+  naskah: () => [],
+  transcribe: (b) => (b.realign ? ["--realign"] : []),
+  validate: () => [],
+  music: () => ["--force"],
+  still: (b) => (typeof b.style === "string" && b.style !== "auto" ? ["--style", b.style] : []),
+  render: (b) => [
+    // tombol "Render paksa" (khusus pemilik, dengan konfirmasi di studio): lewati cek layar penuh
+    ...(b.force === true && b.ownerConfirm === "RENDER PAKSA" ? ["--force"] : []),
+    ...(typeof b.style === "string" && b.style !== "auto" ? ["--style", b.style] : []),
+    ...(Number(b.concurrency) > 0 ? ["--concurrency", String(Math.min(12, Math.round(Number(b.concurrency))))] : []),
+  ],
+  clean: (b) => ["--yes", ...(b.discard ? ["--discard"] : [])],
+  paket: () => [],
+};
+
+const startJob = (cmd: string, slug: string, extra: string[], script = "scripts/ainemo.ts") => {
+  const a = script === "scripts/ainemo.ts" ? [script, cmd, slug, ...extra] : [script, ...extra];
+  const j: Job = { id: ++jobSeq, cmd, slug, args: extra, startedAt: Date.now(), endedAt: null, code: null, proc: null, tail: [] };
+  const child = spawn(process.execPath, a, { cwd: ENGINE, env: { ...process.env, FORCE_COLOR: "0" } });
+  j.proc = child;
+  const keep = (buf: Buffer) => {
+    for (const line of buf.toString("utf8").split(/\r?\n/)) if (line.trim()) j.tail.push(line);
+    if (j.tail.length > 400) j.tail.splice(0, j.tail.length - 400);
+  };
+  child.stdout.on("data", keep);
+  child.stderr.on("data", keep);
+  child.on("close", (code) => {
+    j.code = code ?? 1;
+    j.endedAt = Date.now();
+    j.proc = null;
+  });
+  job = j;
+  return j;
+};
+
+const stopJob = () => {
+  if (!job?.proc?.pid) return false;
+  // render membuka banyak proses Chrome: matikan seluruh pohon proses
+  if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(job.proc.pid), "/T", "/F"]);
+  else job.proc.kill("SIGTERM");
+  try {
+    appendFileSync(activityPath(job.slug), `■ [${new Date().toLocaleTimeString("id-ID", { hour12: false })}] dihentikan dari UI\n`, "utf8");
+  } catch {
+    /* abaikan */
+  }
+  return true;
+};
+
+// ---------------------------------------------------------------- mesin AI: Claude Code (akun Claude) atau Antigravity CLI (akun Google)
+const findBin = (name: string, fallbacks: string[]): string | null => {
+  const r = spawnSync(process.platform === "win32" ? "where" : "which", [name], { encoding: "utf8" });
+  const hits = r.status === 0 ? r.stdout.split(/\r?\n/).map((x) => x.trim()).filter(Boolean) : [];
+  const hit = hits.find((x) => process.platform !== "win32" || /\.exe$/i.test(x)) ?? hits[0];
+  if (hit) return hit;
+  return fallbacks.find((f) => existsSync(f)) ?? null;
+};
+const HOME_DIR = process.env.USERPROFILE ?? process.env.HOME ?? "";
+const EXE = process.platform === "win32" ? ".exe" : "";
+const CLAUDE_BIN = findBin("claude", [join(HOME_DIR, ".local", "bin", `claude${EXE}`)]);
+const AGY_BIN = findBin("agy", [
+  join(process.env.LOCALAPPDATA ?? join(HOME_DIR, "AppData", "Local"), "agy", "bin", `agy${EXE}`),
+  join(HOME_DIR, ".local", "bin", `agy${EXE}`),
+]);
+
+type Engine = "claude" | "agy";
+type AiMode = "auto" | Engine;
+const AI_NAME: Record<Engine, string> = { claude: "Claude", agy: "Antigravity" };
+/** pilihan mesin (berlaku untuk semua proyek, bisa diganti kapan saja dari studio) + catatan kuota Claude */
+type AiConf = { mode: AiMode; claudeQuotaUntil: string | null; claudeQuotaMsg: string | null; models: Record<Engine, string>; efforts: Record<Engine, string> };
+const aiFile = join(ROOT, ".studio", "mesin-ai.json");
+const aiConf = (): AiConf => {
+  const c = safeJson<Partial<AiConf>>(aiFile) ?? {};
+  return {
+    mode: c.mode === "claude" || c.mode === "agy" ? c.mode : "auto",
+    claudeQuotaUntil: c.claudeQuotaUntil ?? null,
+    claudeQuotaMsg: c.claudeQuotaMsg ?? null,
+    models: { claude: c.models?.claude ?? "", agy: c.models?.agy ?? "" },
+    efforts: { claude: c.efforts?.claude ?? "", agy: c.efforts?.agy ?? "" },
+  };
+};
+const saveAiConf = (patch: Partial<AiConf>) => {
+  mkdirSync(join(ROOT, ".studio"), { recursive: true });
+  writeFileSync(aiFile, JSON.stringify({ ...aiConf(), ...patch }, null, 2), "utf8");
+};
+const claudeQuotaActive = () => {
+  const u = aiConf().claudeQuotaUntil;
+  return !!u && Date.parse(u) > Date.now();
+};
+const aiAvailable = () => !!(CLAUDE_BIN || AGY_BIN);
+/** style video (multi-style): styles/styles.json + styles/<id>/STYLE.md */
+type StyleDef = { id: string; name: string; icon?: string; desc?: string; status?: string };
+const stylesInfo = () => {
+  const j = safeJson<{ default?: string; styles?: StyleDef[] }>(join(ROOT, "styles", "styles.json")) ?? {};
+  const list = (j.styles ?? []).filter((x) => /^[a-z0-9-]{2,40}$/.test(x.id) && existsSync(join(ROOT, "styles", x.id, "STYLE.md")));
+  const ready = list.filter((x) => x.status !== "draft");
+  return { default: ready.find((x) => x.id === j.default)?.id ?? ready[0]?.id ?? "sinematik-manekin", styles: list };
+};
+/** kemampuan CLI dibaca dari `--help` (sekali per sesi studio): opsi model & tingkat berpikir hanya dikirim bila CLI-nya punya */
+const cliHelp: Partial<Record<Engine, string>> = {};
+const helpOf = (eng: Engine) => {
+  if (cliHelp[eng] !== undefined) return cliHelp[eng] as string;
+  const bin = eng === "claude" ? CLAUDE_BIN : AGY_BIN;
+  if (!bin) return (cliHelp[eng] = "");
+  const r = spawnSync(bin, ["--help"], { encoding: "utf8", shell: /\.cmd$/i.test(bin), timeout: 15000 });
+  return (cliHelp[eng] = `${r.stdout ?? ""}\n${r.stderr ?? ""}`);
+};
+const flagIn = (eng: Engine, names: string[]) => names.find((n) => new RegExp(`(^|[\\s,])${n}([\\s,=<\\[]|$)`, "m").test(helpOf(eng))) ?? null;
+const cliCaps = (eng: Engine) => ({ model: flagIn(eng, ["--model"]), effort: flagIn(eng, ["--effort", "--thinking-effort", "--reasoning-effort", "--thinking"]) });
+const aiInfo = () => {
+  const c = aiConf();
+  return {
+    mode: c.mode,
+    claude: !!CLAUDE_BIN,
+    agy: !!AGY_BIN,
+    claudeQuotaUntil: claudeQuotaActive() ? c.claudeQuotaUntil : null,
+    claudeQuotaMsg: claudeQuotaActive() ? c.claudeQuotaMsg : null,
+    next: pickEngine(),
+    models: c.models,
+    efforts: c.efforts,
+    caps: { claude: CLAUDE_BIN ? cliCaps("claude") : null, agy: AGY_BIN ? cliCaps("agy") : null },
+  };
+};
+/** mesin untuk percobaan pertama. Otomatis = Claude, kecuali kuotanya sedang habis → Antigravity. */
+function pickEngine(): Engine | null {
+  const m = aiConf().mode;
+  if (m === "agy") return AGY_BIN ? "agy" : null;
+  if (m === "claude") return CLAUDE_BIN ? "claude" : null;
+  if (CLAUDE_BIN && !(claudeQuotaActive() && AGY_BIN)) return "claude";
+  return AGY_BIN ? "agy" : null;
+}
+const noEngineMsg = () => {
+  const m = aiConf().mode;
+  if (m === "agy") return "Antigravity CLI (agy) tidak ditemukan di komputer ini. Pasang & login dulu, atau pilih mesin Claude.";
+  if (m === "claude") return "Claude Code tidak ditemukan di komputer ini (perintah `claude`). Pasang & login dulu, atau pilih mesin Antigravity.";
+  return "Tidak ada mesin AI di komputer ini: pasang & login Claude Code (`claude`) atau Antigravity CLI (`agy`).";
+};
+/** "You've hit your weekly limit · resets Dec 15, 4am (Asia/Jakarta)" → waktu pulih (jam lokal komputer ini) */
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const quotaResetAt = (msg: string): Date => {
+  const hr = (h: string, ap: string) => (Number(h) % 12) + (/pm/i.test(ap) ? 12 : 0);
+  const now = new Date();
+  let m = /resets\s+([A-Za-z]{3})[a-z]*\s+(\d{1,2}),?\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i.exec(msg);
+  if (m && MONTHS.includes(m[1].toLowerCase())) {
+    const d = new Date(now.getFullYear(), MONTHS.indexOf(m[1].toLowerCase()), Number(m[2]), hr(m[3], m[5]), Number(m[4] ?? 0));
+    if (d.getTime() < now.getTime() - 86400000) d.setFullYear(d.getFullYear() + 1);
+    return d;
+  }
+  m = /resets\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i.exec(msg);
+  if (m) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hr(m[1], m[3]), Number(m[2] ?? 0));
+    if (d.getTime() <= now.getTime()) d.setDate(d.getDate() + 1);
+    return d;
+  }
+  return new Date(now.getTime() + 3600000); // tidak terbaca: coba Claude lagi 1 jam kemudian
+};
+const QUOTA_RE = /hit your (weekly |session |daily |opus |usage )?limit|usage limit reached|limit reached.*resets/i;
+
+/** alat yang boleh dipakai Claude tanpa ditanya (selain ini otomatis ditolak; tidak ada rm / mode bypass) */
+const CLAUDE_TOOLS = [
+  "Skill",
+  "Read",
+  "Write",
+  "Edit",
+  "Glob",
+  "Grep",
+  "WebSearch",
+  "WebFetch",
+  "TodoWrite",
+  ...["npm run", "npx tsc", "npx eslint", "node", "ffmpeg", "ffprobe", "python", "ls", "cat", "head", "tail", "grep", "sed", "wc", "sort", "find", "mkdir", "cp", "mv", "cd", "echo", "pwd", "test", "diff"].map((c) => `Bash(${c}:*)`),
+];
+const MODE_TEMPLAT = "MODE TEMPLAT HIBRIDA (edisi pembeli, 2026-12-15): susun adegan dari templat siap pakai di scene.json lebih dulu — `manekin-aksi` (params latar rumah|dapur|lorong|studio × aksi berdiri|tunjuk|jalan|lari|duduk|bangun|angkat|dorong|tarik|merangkak|jongkok, kamera lebar|dekat|samping|depan, mulai, arah, palet, asap, api, kulkas) dan templat infografik (stat-hero, model-showcase, crowd-ratio, compare-bars, cycle, hero-headline, xray-organ, benar-salah, cutaway-model, kurva-data, ikon-kaca). Kode adegan baru (engine/src/cinematic/pribadi/<slug>.tsx) HANYA untuk bagian cerita yang tidak bisa diwakili templat, MAKSIMAL 3 adegan per video, dan wajib lolos still (layar penuh + QA). Sebutkan di ringkasan adegan mana yang memakai kode baru beserta alasannya.";
+const SYSTEM_BASE = [
+  "Kamu dijalankan otomatis dari ainemo studio (UI localhost) atas permintaan pemilik channel. Tidak ada chat langsung:",
+  "jangan bertanya dan jangan menunggu jawaban; ambil keputusan terbaik sendiri sesuai CLAUDE.md, skill ainemo, dan",
+  ".claude/skills/ainemo/references/sinematik.md (gaya 3D Cinematic Explainer, protokol realisme).",
+  "ATURAN PEMILIK 2026-12-15: bila script.md berisi \"- Alur cerita: absurd\", setiap penulisan & revisi naskah WAJIB mengikuti .claude/skills/ainemo/references/alur-absurd.md;",
+  "ATURAN PEMILIK 2026-12-14: di layar animasi HANYA logo + subtitle — jangan membuat keterangan teks apa pun (Stat/Headline/label mati otomatis);",
+  "pakai templat & gerak yang sudah di-ACC (lihat docs/katalog-visual.html & sinematik.md); gerak manekin baru hanya bila topik membutuhkannya dan wajib lolos checkMotion;",
+  "setiap still/render wajib bersih dari temuan [QA] (tembus, kepala/leher, teks di layar) — perbaiki, jangan dilewati.",
+  "Style video proyek tercatat di script.md ('- Style video: <id>', kosong = sinematik-manekin): sebelum menyusun storyboard/adegan, baca styles/<id>/STYLE.md dan ikuti; jangan mencampur style.",
+  "Jangan pernah memakai --force, jangan menghapus file, jangan menjalankan perintah clean. Bila cek layar penuh menolak adegan yang memang sengaja gelap, berhenti dan sebutkan adegannya di ringkasan: pemilik punya tombol 'Render paksa' di studio.",
+  "Balas pemilik dalam bahasa Indonesia.",
+  "Pesan akhirmu tampil di studio: tulis ringkasan singkat (apa yang dikerjakan, hasilnya, dan apa yang perlu pemilik lakukan",
+  "berikutnya). Bila benar-benar butuh keputusan pemilik, tulis pertanyaannya di akhir; dia menjawab lewat kotak pesan studio.",
+  "Studio sudah menampilkan narasi, tombol salin, dan kotak unggah suara: setelah naskah selesai jangan menyalin ulang seluruh narasi",
+  "dan jangan bertanya apakah voice sudah tersimpan; cukup katakan bahwa langkah berikutnya merekam di ElevenLabs lalu mengunggah di Langkah 2.",
+  // audit langkah 3: hanya edisi jual — edisi pribadi pemilik tetap bebas menulis adegan bespoke
+  ...(edition().edition === "kit" ? [MODE_TEMPLAT] : []),
+];
+const CLAUDE_SYSTEM = [...SYSTEM_BASE, "Pakai alat Bash untuk perintah shell (PowerShell tidak diizinkan di mode ini). Jangan pakai kotak Insight; ringkasan polos saja."].join(" ");
+/** Antigravity tidak punya --append-system-prompt: teks ini ditaruh di depan prompt tugas */
+const AGY_SYSTEM = [
+  "[Instruksi studio — kamu dijalankan lewat Antigravity CLI]",
+  ...SYSTEM_BASE,
+  "Sebelum bekerja, baca seluruh CLAUDE.md (folder root) lalu .claude/skills/ainemo/SKILL.md beserta file references/ yang dirujuknya;",
+  "\"pakai skill ainemo\" berarti membaca dan mengikuti file-file itu. Nama alat di instruksi tugas berasal dari Claude Code:",
+  "Read = baca file (gambar still PNG juga dibuka dengan alat baca file untuk diperiksa), Write/Edit = tulis/ubah file,",
+  "Bash = alat perintah terminal, WebSearch/WebFetch = cari di web / buka URL.",
+  "Untuk perintah di folder engine, isi parameter direktori kerja alat perintah dengan folder engine; jangan merangkai perintah dengan cd, &&, atau ;.",
+  "Perintah hapus (rm/del/Remove-Item), --force, clean, dan membaca engine/.secrets.json atau kit/keys diblokir — jangan dicoba.",
+  "Bila sebuah aksi ditolak izinnya, cari cara lain dengan alat yang diizinkan dan sebutkan di ringkasan.",
+].join(" ");
+
+/* izin Antigravity: CLI ini hanya membaca ~/.gemini/antigravity-cli/settings.json (tidak ada file izin per proyek).
+   Studio menambahkan aturan di bawah tanpa menghapus aturan milik pengguna (cadangan: settings.json.sebelum-ainemo).
+   Urutan cek Antigravity: deny > ask > allow; aksi yang tidak diizinkan otomatis ditolak di mode headless. */
+const AGY_SETTINGS = join(HOME_DIR, ".gemini", "antigravity-cli", "settings.json");
+const ROOT_FWD = ROOT.replace(/\\/g, "/");
+const AGY_CMDS = ["npm run", "npx tsc", "npx eslint", "node", "ffmpeg", "ffprobe", "python", "ls", "cat", "head", "tail", "grep", "sed", "wc", "sort", "find", "mkdir", "cp", "mv", "pwd", "diff", "Get-Content", "Get-ChildItem", "Select-String", "Get-Item", "dir", "type"];
+const SECRET_REL = ["engine/.secrets.json", "kit/keys", "kit/lisensi-terbit.csv"];
+const AGY_ALLOW = [...AGY_CMDS.map((c) => `command(${c})`), `read_file(${ROOT_FWD})`, `write_file(${ROOT_FWD})`, "read_url(*)"];
+const AGY_DENY = [
+  "command(regex:.*(^|[\\s;&|(])(rm|del|erase|rmdir|rd|ri|Remove-Item|Clear-Content|format)(\\s|$).*)",
+  "command(regex:.*--force.*)",
+  "command(regex:.*--dangerously.*)",
+  "command(regex:.*ainemo.*\\sclean(\\s|$).*)",
+  "command(regex:.*(\\.secrets\\.json|kit[\\\\/]keys|lisensi-terbit).*)",
+  "command(sudo)",
+  ...SECRET_REL.flatMap((s) => [`read_file(${ROOT_FWD}/${s})`, `write_file(${ROOT_FWD}/${s})`]),
+];
+const ensureAgyPermissions = (log: (l: string) => void) => {
+  let cfg: Record<string, unknown> = {};
+  if (existsSync(AGY_SETTINGS)) {
+    try {
+      cfg = JSON.parse(readFileSync(AGY_SETTINGS, "utf8").replace(/^﻿/, "")) as Record<string, unknown>;
+    } catch {
+      log(`⚠ ${AGY_SETTINGS} bukan JSON murni, izin alat tidak diubah: aksi yang butuh izin akan ditolak Antigravity.`);
+      return;
+    }
+  }
+  const perm = (cfg.permissions && typeof cfg.permissions === "object" ? cfg.permissions : (cfg.permissions = {})) as Record<string, unknown>;
+  let added = 0;
+  for (const [k, list] of [
+    ["allow", AGY_ALLOW],
+    ["deny", AGY_DENY],
+  ] as const) {
+    const cur = Array.isArray(perm[k]) ? (perm[k] as unknown[]).map(String) : [];
+    for (const r of list)
+      if (!cur.includes(r)) {
+        cur.push(r);
+        added++;
+      }
+    perm[k] = cur;
+  }
+  if (!added) return;
+  mkdirSync(join(HOME_DIR, ".gemini", "antigravity-cli"), { recursive: true });
+  const bak = `${AGY_SETTINGS}.sebelum-ainemo`;
+  if (existsSync(AGY_SETTINGS) && !existsSync(bak)) copyFileSync(AGY_SETTINGS, bak);
+  writeFileSync(AGY_SETTINGS, JSON.stringify(cfg, null, 2), "utf8");
+  log(`  ↳ izin alat Antigravity diperbarui (${added} aturan ainemo ditambahkan)`);
+};
+
+type ClaudeRun = { at: string; task: string; ask: string | null; ok: boolean | null; result: string | null; sec: number | null; engine?: Engine };
+/** sessionId = sesi Claude Code; agyConversation = percakapan Antigravity (keduanya terpisah, tidak bisa saling melanjutkan) */
+type ClaudeState = { sessionId: string | null; agyConversation?: string | null; runs: ClaudeRun[] };
+const claudeFile = (slug: string) => join(proj(slug).build, "claude.json");
+const claudeState = (slug: string): ClaudeState => safeJson<ClaudeState>(claudeFile(slug)) ?? { sessionId: null, runs: [] };
+const saveClaude = (slug: string, st: ClaudeState) => {
+  mkdirSync(proj(slug).build, { recursive: true });
+  writeFileSync(claudeFile(slug), JSON.stringify(st, null, 2), "utf8");
+};
+
+const TASK_LABEL: Record<string, string> = { audio: "menyiapkan naskah dari suaramu", naskah: "menulis naskah", video: "membuat animasi & render", ask: "mengerjakan pesanmu", paket: "menyiapkan paket unggah" };
+/** pengaturan pemilik dari kepala script.md — disertakan di SETIAP tugas AI (naskah, animasi, revisi, paket) */
+const ownerSettings = (slug: string, b: Record<string, unknown>) => {
+  const p = proj(slug);
+  const m = existsSync(p.script) ? scriptMeta(readFileSync(p.script, "utf8")) : null;
+  const alur = String(b.alur ?? m?.alur ?? "beneran") === "absurd" ? "absurd" : "beneran";
+  const gaya = String(b.bahasa ?? m?.bahasa ?? "formal");
+  return [
+    "PENGATURAN PEMILIK PROYEK INI (wajib diikuti di langkah ini):",
+    `judul "${String(b.title ?? m?.title ?? slug)}";`,
+    `durasi ${String(b.duration ?? m?.duration ?? 80)} detik;`,
+    `kategori ${b.category && b.category !== "auto" ? `"${String(b.category)}"` : m?.category && !(b.category === "auto") ? `"${m.category}"` : "otomatis (dipilih AI sesuai judul)"};`,
+    `gaya bahasa ${gaya};`,
+    alur === "absurd"
+      ? `alur cerita ABSURD — naskah, revisi naskah, dan adegan/visualnya WAJIB mengikuti .claude/skills/ainemo/references/alur-absurd.md (5 babak, 1–2 lokasi, maks. 1 kejutan absurd, tepat 1 fakta beneran maks. 2–3 kalimat, tanpa gaya ceramah, ending balik ke masalah awal yang tuntas; tidak memakai riset luas/bedah mekanisme milik cerita beneran).${catatanAbsurd(slug) ? ` Kerangka terkunci dari Catatan pemilik: «${catatanAbsurd(slug)}» — revisi tidak boleh menghapus urutan, kejutan, fakta inti, atau punchline-nya.` : ""}`
+      : "alur cerita BENERAN — tanpa aturan alur tambahan.",
+    "Semua pengaturan ini juga tercatat di kepala script.md; jangan diubah kecuali kategori otomatis.",
+  ].join(" ");
+};
+
+/** kerangka cerita dari "Catatan (opsional)" pemilik — KHUSUS alur absurd (disimpan saat proyek dibuat) */
+const catatanAbsurd = (slug: string) => {
+  const f = join(proj(slug).dir, "catatan-pemilik.txt");
+  return existsSync(f) ? readFileSync(f, "utf8").trim() : "";
+};
+
+/**
+ * Prompt naskah KHUSUS "2 · Cerita absurd" — berdiri sendiri (hard branch): TIDAK mewarisi riset luas / bedah mekanisme
+ * milik "1 · Cerita beneran". Dua tahap dalam satu tugas: penulis cerita → editor anti-ceramah. Aturan lengkap:
+ * .claude/skills/ainemo/references/alur-absurd.md (keputusan pemilik 2026-12-15).
+ */
+const naskahAbsurdPrompt = (slug: string, b: Record<string, unknown>) => {
+  const p = proj(slug);
+  const auto = !b.category || b.category === "auto";
+  const dur = Number(b.duration ?? 80);
+  const kata = ({ 60: "130–140", 80: "175–185", 100: "220–230", 120: "265–275" } as Record<number, string>)[dur] ?? "175–185";
+  const notes = String(b.notes ?? "").trim() || catatanAbsurd(slug);
+  return [
+    `Pakai skill ainemo HANYA untuk format proyek (script.md, Catatan visual, perintah naskah). Video baru berjudul "${String(b.title)}", slug ${slug}, durasi ${dur} detik, folder ${p.dir} (sudah dibuat).`,
+    "MODE NASKAH: 2 · CERITA ABSURD. Ini mode terpisah dari cerita beneran: JANGAN pakai aturan riset luas (≥ 6 pencarian), struktur bedah mekanisme / tamparan realita, maupun penjelasan cara kerja lengkap dari references/naskah.md & sinematik.md.",
+    "Satu-satunya pedoman isi naskah: .claude/skills/ainemo/references/alur-absurd.md — baca seluruhnya dulu.",
+    auto
+      ? `Kategori belum dipilih: tentukan yang cocok dengan judul (pedoman "Kategori WAJIB cocok dengan judul" di CLAUDE.md) lalu perbarui "- Kategori:" dan "- Mood musik:" di script.md.`
+      : `Kategori pilihan pemilik: ${String(b.category)} (cek kecocokan dengan judul; bila tidak cocok ganti dan sebutkan alasannya).`,
+    `Gaya bahasa: ${String(b.bahasa ?? "formal")} — ikuti bagian "3 gaya bahasa & kata sambung" di alur-absurd.md (tanpa "Anda"; kata kasar hanya bego/tolol/idiot/bodoh, maks. 4).`,
+    `Jumlah kata ## Narasi WAJIB ${kata} kata (durasi ${dur} dtk).`,
+    "FAKTA: verifikasi SATU fakta inti saja (maks. 2 pencarian, cukup untuk memastikan benar). Fakta di narasi MAKSIMAL 2–3 kalimat (≤ 20–25% kata). Durasi panjang = drama & kelakuan konyol tokoh yang lebih panjang, BUKAN fakta tambahan.",
+    notes
+      ? `KERANGKA TERKUNCI dari Catatan pemilik: «${notes}». Pertahankan urutan kejadian, kejutan absurd, 1 fakta inti, dan punchline ending persis seperti catatan ini. Dilarang menghapus joke/ending-nya, dilarang menambah penjelasan teknis di luar yang tertulis; kamu hanya merangkai kalimat, menyesuaikan gaya bahasa, dan memenuhi jumlah kata.`
+      : "Catatan pemilik kosong: susun cerita sendiri dengan struktur 5 babak di alur-absurd.md.",
+    "TAHAP 1 · PENULIS CERITA: tulis draf ## Narasi 5 babak (aksi nekat 3 detik pertama → akibat yang bikin heran → maks. 1 kejutan absurd di lokasi yang sama → 1 fakta ringkas & polos → ending 1–2 kalimat balik ke masalah awal yang tuntas), 1–2 lokasi saja.",
+    `TAHAP 2 · EDITOR ANTI-CERAMAH: baca ulang draf, lalu BUANG/tulis ulang setiap kalimat gaya guru/ceramah ("sini gue kasih tahu", "bedanya dengan", "perlu kamu tahu", "secara ilmiah"), angka teknis (watt, derajat, suhu detail), istilah mesin/kimia rumit, perbandingan tambahan, teleportasi, karakter random > 1, klise "teringat pesan guru/pelatih", warna/arahan visual di narasi, penutup template, dan kata sambung kaku di gaya informal/kasar. Pastikan bersih TTS (tanpa kutip, tanda seru, bintang, emoji, markdown). Ending harus tetap lucu, bukan datar.`,
+    "Tulis script.md: ## Narasi (hasil Tahap 2), ## Catatan visual per kalimat (adegan sinematik literal & realistis sesuai STYLE.md — warna/efek cukup di sini, tidak di narasi), ## Sumber (sumber fakta inti).",
+    `Lalu jalankan \`npm run ainemo -- naskah ${slug}\` dari folder engine; perbaiki sampai lolos. Berhenti di situ (suara direkam pemilik di ElevenLabs).`,
+    "Di ringkasan: sebutkan kategori final, fakta inti yang dipakai, dan jumlah kata.",
+  ].join(" ");
+};
+
+const claudePrompt = (task: string, slug: string, b: Record<string, unknown>) => [ownerSettings(slug, b), claudePrompt0(task, slug, b)].join(" ");
+const claudePrompt0 = (task: string, slug: string, b: Record<string, unknown>) => {
+  const p = proj(slug);
+  if (task === "naskah" && b.alur === "absurd") return naskahAbsurdPrompt(slug, b);
+  if (task === "naskah") {
+    const auto = !b.category || b.category === "auto";
+    return [
+      `Pakai skill ainemo. Video baru berjudul "${String(b.title)}", slug ${slug}, durasi ${String(b.duration ?? 80)} detik.`,
+      `Folder proyek sudah dibuat (${p.dir}) dengan perintah new.`,
+      auto
+        ? `Kategori belum dipilih (sementara "${String(b.placeholder)}"): tentukan kategori yang cocok dengan judul memakai pedoman "Kategori WAJIB cocok dengan judul" di CLAUDE.md, lalu perbarui baris "- Kategori:" dan "- Mood musik:" di kepala script.md.`
+        : `Kategori pilihan pemilik: ${String(b.category)}. WAJIB cek kecocokannya dengan judul memakai pedoman "Kategori WAJIB cocok dengan judul" di CLAUDE.md; bila tidak cocok, ganti baris "- Kategori:" dan "- Mood musik:" di script.md dengan yang benar dan sebutkan perubahan + alasannya di ringkasan.`,
+      "Sebutkan kategori final (dan alasannya bila berubah) di awal ringkasan.",
+      `Style video proyek: "${String(b.style ?? "sinematik-manekin")}" (baris "- Style video:" sudah ada di script.md) — baca styles/${String(b.style ?? "sinematik-manekin")}/STYLE.md; Catatan visual naskah wajib sesuai style ini.`,
+      `Gaya bahasa pilihan pemilik: "${String(b.bahasa ?? "formal")}" (baris "- Gaya bahasa:" sudah ada di script.md). WAJIB patuhi ATURAN MUTLAK "Gaya bahasa naskah" di CLAUDE.md & references/naskah.md; perintah naskah menolak naskah yang melanggar, jadi perbaiki sampai lolos.`,
+      b.alur === "absurd"
+        ? `Alur cerita pilihan pemilik: ABSURD (baris "- Alur cerita: absurd" sudah ada di script.md). WAJIB baca & ikuti .claude/skills/ainemo/references/alur-absurd.md sepenuhnya (ABSURD NGALIR v2: 5 babak sebab-akibat rapat di 1–2 lokasi, maksimal 1 kejutan absurd, tepat 1 fakta akurat dengan bahasa harian sesuai gaya, kata sambung khas per gaya bahasa, tanpa "Anda", jumlah kata wajib per durasi, ending balik ke masalah awal berupa kalimat utuh yang tuntas).`
+        : `Alur cerita pilihan pemilik: cerita beneran (baris "- Alur cerita: beneran") — tulis seperti biasa, tanpa aturan alur tambahan.`,
+      b.notes ? `Catatan pemilik (wajib diikuti selama faktanya benar): «${String(b.notes)}».` : "",
+      "Kerjakan langkah naskah skill ainemo: riset luas sesuai bagian \"Riset sumber\" di sinematik.md (≥ 6 pencarian, baca sumbernya, angka dicek di ≥ 2 sumber), tulis naskah lengkap di script.md",
+      "(## Narasi sesuai jumlah kata durasi, ## Catatan visual per kalimat berisi ide adegan sinematik yang literal & realistis, ## Sumber),",
+      `lalu jalankan \`npm run ainemo -- naskah ${slug}\` dari folder engine. Berhenti di situ (suara direkam pemilik di ElevenLabs).`,
+    ].join(" ");
+  }
+  if (task === "audio")
+    return [
+      `Pakai skill ainemo. Proyek ${slug} (folder ${p.dir}) dibuat dari alur studio "Sudah punya MP3" (aturan CLAUDE.md, Spesifikasi video → Alur "Sudah punya MP3"):`,
+      "pemilik sudah mengunggah suara jadi di audio/voice.mp3 dan TIDAK ada naskah dari awal.",
+      `1) Jalankan \`npm run ainemo -- transcribe ${slug}\` dari folder engine.`,
+      "2) Tulis ulang script.md dari transkrip: judul (# …) pendek dan memancing rasa penasaran sesuai ISI suara; \"- Kategori:\" + \"- Mood musik:\" memakai pedoman \"Kategori WAJIB cocok dengan judul\";",
+      "\"- Gaya bahasa:\" formal/informal/kasar sesuai cara bicara di rekaman; pertahankan baris \"- Durasi:\", \"- Style video:\" dan \"- Sumber naskah: suara pemilik\".",
+      "## Narasi = transkrip apa adanya (rapikan tanda baca & paragraf saja, JANGAN mengubah, menambah, atau membuang kata — narasi harus sama dengan yang diucapkan);",
+      "## Catatan visual per kalimat (ide adegan sinematik literal & realistis sesuai STYLE.md); ## Sumber: periksa fakta penting di rekaman dengan riset singkat dan tulis sumbernya. Bila ada fakta keliru, JANGAN ubah narasi — sebutkan di ringkasan.",
+      `3) Tulis ${join(p.build, "judul.json")} berisi {"title": "<judul yang sama dengan # di script.md>"}.`,
+      `4) Jalankan \`npm run ainemo -- naskah ${slug}\`. Berhenti di situ: studio akan memberi nama folder proyek dari judul itu lalu otomatis melanjutkan animasi & render.`,
+      b.notes ? `Catatan pemilik (wajib diikuti selama tidak mengubah narasi): «${String(b.notes)}».` : "",
+      "Sebutkan judul, kategori, dan gaya bahasa final di awal ringkasan.",
+    ].join(" ");
+  if (task === "video")
+    return [
+      b.renamedFrom ? `Catatan: proyek ini baru dipindah dari folder projects/${String(b.renamedFrom)} ke ${p.dir} (nama diambil dari judul); pakai slug ${slug} dan path baru mulai sekarang. Narasi berasal dari suara pemilik (alur "Sudah punya MP3"), jangan ubah naskahnya.` : "",
+      `Pakai skill ainemo dan lanjutkan proyek ${slug}: audio/voice.mp3 sudah diunggah pemilik.`,
+      existsSync(p.captions) ? "Transkripsi sudah ada (periksa kecocokannya)." : `Jalankan \`npm run ainemo -- transcribe ${slug}\` dulu.`,
+      "Lalu susun storyboard sinematik dari timing kata yang sebenarnya, bangun adegan 3D realistis di engine/src/cinematic",
+      `(adegan baru di src/cinematic/pribadi/${slug}.tsx dan daftarkan di src/cinematic/pribadi/index.tsx — PRIVATE_SCENES, bukan registry.tsx), musik & SFX dipilih otomatis sesuai isi,`,
+      "untuk benda yang rumit cari dulu model CC0/CC BY (npm run ainemo -- asset-search / asset), hook detik 0 harus tajam, seri Membedah ditutup exploded view,",
+      "pakai sinar-X (luar ke dalam), minimal 2 match-cut, loop true dengan akhir menyambung ke awal, dan foley benda nyata (lihat checklist sinematik.md),",
+      "periksa still per adegan dengan Read dan perbaiki sampai lolos cek layar penuh dan tampak nyata, lalu render MP4.",
+      "Pastikan npx tsc --noEmit bersih dan puncak audio di bawah 0 dB.",
+      "Akhiri ringkasan dengan dua pertanyaan wajib (CLAUDE.md, \"Penutup setiap proyek\"): 1) video sudah final dan proyek boleh dibersihkan",
+      "(sebutkan yang dihapus: projects/<slug>, staging, cache render; yang disimpan: MP4, SRT, paket unggah)? 2) topik berikutnya apa (format Judul / Durasi / Kategori / Catatan)?",
+    ].join(" ");
+  if (task === "paket")
+    return [
+      `Proyek ainemo ${slug}: video sudah final. Buat paket unggah untuk YouTube Shorts, TikTok, Reels Instagram, dan Reels Facebook.`,
+      `Tulis ${join(p.dir, "paket.json")} sesuai format di engine/scripts/lib/paket.ts, dalam bahasa Indonesia yang natural:`,
+      "cover (series mis. \"Membedah\" bila seri itu, title ≤ 4 kata yang memancing rasa penasaran, accent = 1 kata kunci di title, kicker ≤ 5 kata,",
+      "at = detik frame video yang paling menarik dan subjeknya jelas — cek dulu dengan ffmpeg + Read),",
+      "youtube (title ≤ 70 karakter berisi kata kunci pencarian + #Shorts, description 2–4 kalimat + ajakan berlangganan, 3–6 hashtag),",
+      "tiktok (caption pendek berupa hook/pertanyaan, 4–6 hashtag campuran luas & niche), instagram (caption 2–3 kalimat + ajakan simpan/bagikan, maks 5 hashtag),",
+      "facebook (caption 2–3 kalimat + pertanyaan untuk komentar, 3–5 hashtag). Fakta hanya dari naskah & sumbernya.",
+      `Lalu jalankan \`npm run ainemo -- paket ${slug}\` dari folder engine, periksa cover.jpg dengan Read, perbaiki bila teks menutupi subjek.`,
+    ].join(" ");
+  return [
+    `Proyek ainemo: ${slug} (folder ${p.dir}). Pesan pemilik channel dari studio:`,
+    `«${String(b.message ?? "").trim()}»`,
+    "Kerjakan permintaan itu. Bila naskah berubah jalankan lagi perintah naskah; bila visual/audio berubah dan MP4 sudah ada, render ulang.",
+    "Bila MP4 baru saja dirender ulang, akhiri ringkasan dengan dua pertanyaan wajib (CLAUDE.md, \"Penutup setiap proyek\"): boleh dibersihkan? dan topik berikutnya apa?",
+  ].join("\n");
+};
+
+const startClaude = (task: string, slug: string, b: Record<string, unknown>, forced?: Engine): Job => {
+  const eng = forced ?? pickEngine();
+  if (!eng) throw new Error(noEngineMsg());
+  const name = AI_NAME[eng];
+  const st = claudeState(slug);
+  const prompt = claudePrompt(task, slug, b);
+  let bin: string;
+  let args: string[];
+  if (eng === "claude") {
+    bin = CLAUDE_BIN!;
+    args = ["-p", "--output-format", "stream-json", "--verbose", "--settings", JSON.stringify({ outputStyle: "default" }), "--allowedTools", ...CLAUDE_TOOLS, "--append-system-prompt", CLAUDE_SYSTEM];
+    if (st.sessionId) args.push("--resume", st.sessionId);
+  } else {
+    bin = AGY_BIN!;
+    // tanpa --dangerously-skip-permissions: izin diatur lewat settings.json (ensureAgyPermissions)
+    args = ["-p", `${AGY_SYSTEM}\n\n[Tugas]\n${prompt}`, "--output-format", "stream-json"];
+    if (st.agyConversation) args.push("--conversation", st.agyConversation);
+  }
+  // variabel sesi Claude lain (mis. bila studio dijalankan dari dalam Claude Code) jangan ikut diwariskan
+  const env: NodeJS.ProcessEnv = { FORCE_COLOR: "0" };
+  for (const [k, v] of Object.entries(process.env)) if (!/^CLAUDE/.test(k) || k === "CLAUDE_CONFIG_DIR") env[k] = v;
+  const j: Job = { id: ++jobSeq, cmd: `claude:${task}`, slug, args: [], startedAt: Date.now(), endedAt: null, code: null, proc: null, tail: [], engine: eng };
+  job = j;
+  let quotaMsg: string | null = null;
+  const act = (line: string) => {
+    if (eng === "claude" && !quotaMsg && QUOTA_RE.test(line)) quotaMsg = line.replace(/^\S+\s/, "").trim();
+    j.tail.push(line);
+    if (j.tail.length > 400) j.tail.splice(0, j.tail.length - 400);
+    try {
+      mkdirSync(proj(slug).build, { recursive: true });
+      appendFileSync(activityPath(slug), `${line}\n`, "utf8");
+    } catch {
+      /* abaikan */
+    }
+  };
+  const stamp = () => new Date().toLocaleTimeString("id-ID", { hour12: false });
+  act(`\n▶ [${stamp()}] ${name} ${TASK_LABEL[task] ?? task}`);
+  if (eng === "agy") ensureAgyPermissions(act);
+  // model & tingkat berpikir pilihan pemilik (hanya bila CLI mendukung opsinya)
+  {
+    const c = aiConf();
+    const cap = cliCaps(eng);
+    const mdl = c.models[eng];
+    const eff = c.efforts[eng];
+    if (mdl && cap.model) args.push(cap.model, mdl);
+    if (eff && cap.effort) args.push(cap.effort, eff);
+    act(`  ↳ model: ${mdl || "bawaan CLI"}${eff ? ` · tingkat berpikir ${eff}` : ""}${mdl && !cap.model ? " (CLI ini tidak punya --model; memakai model bawaan)" : ""}${eff && !cap.effort ? " (CLI ini tidak punya opsi tingkat berpikir)" : ""}`);
+  }
+  const child = spawn(bin, args, { cwd: ROOT, env, shell: /\.cmd$/i.test(bin) });
+  j.proc = child;
+  const run: ClaudeRun = { at: new Date().toISOString(), task, ask: task === "ask" ? String(b.message ?? "") : null, ok: null, result: null, sec: null, engine: eng };
+  st.runs.push(run);
+  st.runs = st.runs.slice(-30);
+  saveClaude(slug, st);
+  const short = (x: string, n = 160) => (x.length > n ? `${x.slice(0, n)}…` : x);
+  const relPath = (x: string) => x.replace(ROOT, "").replace(ROOT_FWD, "").replace(/^[\\/]/, "");
+  const toolLine = (name: string, input: Record<string, unknown>) => {
+    if (name === "Bash") return `  ↳ menjalankan: ${short(String(input.description ?? input.command ?? ""))}`;
+    if (name === "Write" || name === "Edit") return `  ↳ ${name === "Write" ? "menulis" : "mengubah"} ${relPath(String(input.file_path ?? ""))}`;
+    if (name === "Read") return `  ↳ membaca ${basename(String(input.file_path ?? ""))}`;
+    if (name === "WebSearch") return `  ↳ riset: ${short(String(input.query ?? ""))}`;
+    if (name === "WebFetch") return `  ↳ membuka sumber: ${short(String(input.url ?? ""), 90)}`;
+    if (name === "Skill") return `  ↳ memakai skill ${String(input.skill ?? input.command ?? "")}`;
+    if (name === "TodoWrite") return null;
+    return `  ↳ ${name}`;
+  };
+  // nama parameter alat Antigravity tidak seragam (CommandLine, AbsolutePath, TargetFile, Url, Query…): cari menurut pola
+  const param = (p: Record<string, unknown>, re: RegExp) => {
+    for (const [k, v] of Object.entries(p)) if (re.test(k) && typeof v === "string") return v;
+    return "";
+  };
+  const agyToolLine = (name: string, p: Record<string, unknown>) => {
+    const n = name.toLowerCase();
+    if (/command|shell|terminal/.test(n)) return `  ↳ menjalankan: ${short(param(p, /command/i) || JSON.stringify(p))}`;
+    if (/write|edit|replace|create_file/.test(n)) return `  ↳ ${/write|create/.test(n) ? "menulis" : "mengubah"} ${relPath(param(p, /path|file/i))}`;
+    if (/read_file|view_file|view/.test(n)) return `  ↳ membaca ${basename(param(p, /path|file/i))}`;
+    if (/search_web|web_search/.test(n)) return `  ↳ riset: ${short(param(p, /query/i))}`;
+    if (/url/.test(n)) return `  ↳ membuka sumber: ${short(param(p, /url/i), 90)}`;
+    if (/task|todo|plan/.test(n)) return null;
+    return `  ↳ ${name}`;
+  };
+  let buf = "";
+  let sessionId: string | null = null;
+  const texts = new Map<number, string>();
+  const flushText = (idx?: number) => {
+    for (const k of idx === undefined ? [...texts.keys()] : [idx]) {
+      const t = texts.get(k);
+      if (t?.trim()) for (const x of t.trim().split(/\n+/)) act(`🤖 ${x}`);
+      texts.delete(k);
+    }
+  };
+  const onClaude = (m: Record<string, unknown>) => {
+    if (typeof m.session_id === "string") sessionId = m.session_id;
+    if (m.type === "assistant") {
+      const content = ((m.message as { content?: unknown[] } | undefined)?.content ?? []) as { type: string; text?: string; name?: string; input?: Record<string, unknown> }[];
+      for (const part of content) {
+        if (part.type === "text" && part.text?.trim()) for (const t of part.text.trim().split(/\n+/)) act(`🤖 ${t}`);
+        if (part.type === "tool_use") {
+          const tl = toolLine(part.name ?? "", part.input ?? {});
+          if (tl) act(tl);
+        }
+      }
+    }
+    if (m.type === "result") {
+      run.ok = m.subtype === "success" && !m.is_error;
+      run.result = typeof m.result === "string" ? m.result : null;
+      if (run.result && !quotaMsg && QUOTA_RE.test(run.result)) quotaMsg = run.result.trim();
+    }
+  };
+  // Antigravity stream-json: {"event":"init"|"step_update"|"result", "conversation_id"?, "<event>": {...}} (isi juga bisa datar)
+  const onAgy = (m: Record<string, unknown>) => {
+    const ev = String(m.event ?? "");
+    const s = (m[ev] && typeof m[ev] === "object" ? m[ev] : m) as Record<string, unknown>;
+    const conv = m.conversation_id ?? s.conversation_id;
+    if (typeof conv === "string") sessionId = conv;
+    if (ev === "step_update") {
+      const idx = Number(s.step_index ?? -1);
+      const type = String(s.step_type ?? "");
+      if (type === "agent_response") {
+        const d = typeof s.text_delta === "string" ? s.text_delta : "";
+        const cur = texts.get(idx) ?? "";
+        if (s.state === "DONE") {
+          // DONE bisa membawa teks lengkap: jangan digandakan
+          texts.set(idx, d && d.startsWith(cur) ? d : cur + (cur && d.length >= cur.length ? "" : d));
+          flushText(idx);
+        } else if (d) texts.set(idx, cur + d);
+      }
+      if (type === "tool" && s.state === "DONE") {
+        const ti = (s.tool_info ?? {}) as { name?: string; parameters?: Record<string, unknown>; error?: { message?: string } | string };
+        const tname = String(ti.name ?? s.tool_name ?? "alat");
+        const tl = agyToolLine(tname, ti.parameters ?? {});
+        if (tl) act(tl);
+        if (ti.error) act(`  ⚠ ${tname}: ${short(typeof ti.error === "string" ? ti.error : String(ti.error.message ?? JSON.stringify(ti.error)), 240)}`);
+      }
+    }
+    if (ev === "result") {
+      flushText();
+      run.ok = s.status === "SUCCESS";
+      const err = s.error as { message?: string } | string | undefined;
+      const errMsg = err ? (typeof err === "string" ? err : String(err.message ?? JSON.stringify(err))) : null;
+      run.result = typeof s.response === "string" && s.response.trim() ? s.response : errMsg;
+      if (!run.ok) act(`⚠ Antigravity berhenti: ${String(s.status ?? "?")}${errMsg ? ` · ${errMsg}` : ""}`);
+    }
+  };
+  child.stdout.on("data", (c: Buffer) => {
+    buf += c.toString("utf8");
+    const lines = buf.split(/\r?\n/);
+    buf = lines.pop() ?? "";
+    for (const l of lines) {
+      if (!l.trim()) continue;
+      let m: Record<string, unknown>;
+      try {
+        m = JSON.parse(l) as Record<string, unknown>;
+      } catch {
+        act(l);
+        continue;
+      }
+      if (eng === "claude") onClaude(m);
+      else onAgy(m);
+    }
+  });
+  child.stderr.on("data", (c: Buffer) => {
+    for (const l of c.toString("utf8").split(/\r?\n/)) if (l.trim()) act(`⚠ ${l}`);
+  });
+  child.on("error", (e) => act(`✖ ${name} gagal dijalankan: ${e.message}`));
+  if (eng === "claude") child.stdin.end(prompt);
+  else child.stdin.end();
+  child.on("close", (code) => {
+    flushText();
+    if (run.ok === null) run.ok = code === 0;
+    if (quotaMsg) {
+      run.ok = false;
+      const until = quotaResetAt(quotaMsg);
+      saveAiConf({ claudeQuotaUntil: until.toISOString(), claudeQuotaMsg: quotaMsg });
+      run.result = `Kuota Claude habis (pulih ${until.toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}). ${quotaMsg}`;
+    }
+    j.code = run.ok ? 0 : (code ?? 1) || 1;
+    j.endedAt = Date.now();
+    j.proc = null;
+    run.sec = Math.round((j.endedAt - j.startedAt) / 1000);
+    const now = claudeState(slug);
+    if (eng === "claude") now.sessionId = sessionId ?? now.sessionId;
+    else now.agyConversation = sessionId ?? now.agyConversation ?? null;
+    now.runs[now.runs.length - 1] = run;
+    saveClaude(slug, now);
+    act(`■ [${stamp()}] ${name} ${run.ok ? "selesai" : "gagal"} · ${Math.floor(run.sec / 60)} mnt ${run.sec % 60} dtk`);
+    // alur "Sudah punya MP3": naskah dari suara selesai → beri nama folder dari judul → langsung animasi & render
+    if (task === "audio" && run.ok && !quotaMsg) {
+      try {
+        const to = finishAudio(slug);
+        act(`✔ Folder proyek diberi nama: projects/${to}`);
+        startClaude("video", to, { renamedFrom: slug });
+      } catch (e) {
+        act(`✖ Gagal melanjutkan otomatis: ${(e as Error).message}`);
+      }
+    }
+    // cadangan otomatis: kuota Claude habis → tugas yang sama langsung dikerjakan Antigravity
+    if (quotaMsg && !forced && aiConf().mode === "auto" && AGY_BIN) {
+      act(`↻ Kuota Claude habis: tugas ini dialihkan otomatis ke Antigravity.`);
+      try {
+        startClaude(task, slug, b, "agy");
+      } catch (e) {
+        act(`✖ Gagal mengalihkan ke Antigravity: ${(e as Error).message}`);
+      }
+    }
+  });
+  return j;
+};
+
+const uniqueSlug = (title: string) => {
+  const base =
+    title
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 48)
+      .replace(/-+$/, "") || "video";
+  let slug = base;
+  for (let i = 2; existsSync(proj(slug).dir) || listOutput().some((o) => o.slug === slug); i++) slug = `${base}-${i}`;
+  return slug;
+};
+
+/** proyek yang dipindah (alur MP3): slug lama → slug baru, agar halaman yang masih terbuka ikut pindah */
+const MOVED = new Map<string, string>();
+const finishAudio = (slug: string) => {
+  const p = proj(slug);
+  const jf = join(p.build, "judul.json");
+  const md = existsSync(p.script) ? readFileSync(p.script, "utf8") : "";
+  const title = (existsSync(jf) ? String(safeJson<{ title?: string }>(jf)?.title ?? "") : "").trim() || (scriptMeta(md).title ?? "");
+  if (title.length < 3 || /sedang ditranskripsi/i.test(title)) throw new Error("judul dari isi suara belum ditulis (build/judul.json)");
+  const to = uniqueSlug(title);
+  renameSync(p.dir, proj(to).dir);
+  if (existsSync(p.publicDir)) renameSync(p.publicDir, proj(to).publicDir);
+  MOVED.set(slug, to);
+  return to;
+};
+const DUR_BUCKET = (sec: number) => [...VIDEO.durations].reduce((a, d) => (Math.abs(d - sec) < Math.abs(a - sec) ? d : a), 80);
+
+// ---------------------------------------------------------------- SSE: log aktivitas + status job
+const activityPath = (slug: string) => join(proj(slug).build, "activity.log");
+const sse = (req: IncomingMessage, res: ServerResponse, slug: string | null) => {
+  res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", Connection: "keep-alive" });
+  const emit = (ev: string, data: unknown) => res.write(`event: ${ev}\ndata: ${JSON.stringify(data)}\n\n`);
+  let offset = 0;
+  let lastJob = "";
+  let lastStamp = "";
+  if (slug) {
+    const f = activityPath(slug);
+    if (existsSync(f)) {
+      // kirim ±300 baris terakhir sebagai riwayat
+      const txt = readFileSync(f, "utf8");
+      offset = Buffer.byteLength(txt, "utf8");
+      emit("log", { text: txt.split("\n").slice(-300).join("\n"), history: true, mtime: statSync(f).mtimeMs });
+    }
+  }
+  const tick = () => {
+    if (slug) {
+      const f = activityPath(slug);
+      if (existsSync(f)) {
+        const size = statSync(f).size;
+        if (size < offset) offset = 0;
+        if (size > offset) {
+          const fd = readFileSync(f);
+          emit("log", { text: fd.subarray(offset, size).toString("utf8") });
+          offset = size;
+        }
+      }
+      const s = existsSync(proj(slug).dir) ? stateStamp(slug) : "";
+      if (s !== lastStamp) {
+        if (lastStamp) emit("changed", { slug });
+        lastStamp = s;
+      }
+    }
+    const pj = JSON.stringify(publicJob());
+    if (pj !== lastJob) {
+      lastJob = pj;
+      emit("job", publicJob());
+    }
+  };
+  tick();
+  const iv = setInterval(tick, 600);
+  const ka = setInterval(() => res.write(": ping\n\n"), 15000);
+  req.on("close", () => {
+    clearInterval(iv);
+    clearInterval(ka);
+  });
+};
+
+// ---------------------------------------------------------------- unggah suara
+const AUDIO_EXT = /\.(mp3|wav|m4a|aac|ogg|flac|webm)$/i;
+const saveVoice = (req: IncomingMessage, slug: string, name: string) =>
+  new Promise<string>((ok, no) => {
+    const p = proj(slug);
+    if (!AUDIO_EXT.test(name)) return no(new Error("format audio tidak didukung (mp3, wav, m4a, aac, ogg, flac)"));
+    mkdirSync(p.audioDir, { recursive: true });
+    const tmp = join(p.audioDir, `.upload${extname(name).toLowerCase()}`);
+    const ws = createWriteStream(tmp);
+    req.pipe(ws);
+    ws.on("error", no);
+    ws.on("finish", () => {
+      try {
+        if (/\.mp3$/i.test(name)) renameSync(tmp, p.voice);
+        else {
+          const r = spawnSync("ffmpeg", ["-v", "error", "-y", "-i", tmp, "-codec:a", "libmp3lame", "-q:a", "2", p.voice], { encoding: "utf8" });
+          rmSync(tmp, { force: true });
+          if (r.status !== 0) return no(new Error(`konversi ke mp3 gagal: ${r.stderr.trim().slice(0, 300)}`));
+        }
+        ok(p.voice);
+      } catch (e) {
+        no(e as Error);
+      }
+    });
+  });
+
+// ---------------------------------------------------------------- edisi, lisensi & pengaturan awal (onboarding)
+/** versi alat sistem; null bila tidak ada */
+const toolVersion = (bin: string, a: string[], re: RegExp) => {
+  const r = spawnSync(bin, a, { encoding: "utf8", shell: /\.cmd$/i.test(bin), timeout: 15000 });
+  if (r.status !== 0 && !r.stdout) return null;
+  const m = re.exec(`${r.stdout ?? ""}\n${r.stderr ?? ""}`);
+  return m ? m[1] : (r.stdout ?? "").trim().split(/\r?\n/)[0] || null;
+};
+let sysCache: { at: number; v: Record<string, unknown> } | null = null;
+const systemCheck = (fresh = false) => {
+  if (sysCache && !fresh && Date.now() - sysCache.at < 60000) return sysCache.v;
+  const nodeV = process.versions.node;
+  const [maj, min] = nodeV.split(".").map(Number);
+  const v = {
+    os: process.platform,
+    node: { version: nodeV, ok: maj > 22 || (maj === 22 && min >= 18) },
+    ffmpeg: toolVersion("ffmpeg", ["-version"], /ffmpeg version (\S+)/),
+    ffprobe: toolVersion("ffprobe", ["-version"], /ffprobe version (\S+)/),
+    git: process.platform === "win32" ? toolVersion("git", ["--version"], /git version (\S+)/) : "n/a",
+    claude: CLAUDE_BIN ? toolVersion(CLAUDE_BIN, ["--version"], /^(\S+)/) ?? "terpasang" : null,
+    agy: AGY_BIN ? toolVersion(AGY_BIN, ["--version"], /(\d+\.\d+\.\d+)/) ?? "terpasang" : null,
+    gpu: toolVersion("nvidia-smi", ["--query-gpu=name", "--format=csv,noheader"], /^(.+)$/m),
+    deps: existsSync(join(ENGINE, "node_modules", "remotion")),
+  };
+  sysCache = { at: Date.now(), v };
+  return v;
+};
+const logoFile = () => {
+  if (!existsSync(BRAND)) return null;
+  const imgs = readdirSync(BRAND).filter((f) => /\.(png|webp)$/i.test(f));
+  const pick = imgs.find((f) => f.toLowerCase() === "logo.png") ?? (imgs.length === 1 ? imgs[0] : null);
+  return pick ? join(BRAND, pick) : null;
+};
+const setupState = () => {
+  const ed = edition();
+  const lic = licenseStatus();
+  const cfg = readConfig();
+  return {
+    edition: ed.edition,
+    product: ed.product,
+    version: ed.version,
+    vendor: ed.vendor,
+    support: ed.support,
+    license: lic.ok
+      ? lic.required
+        ? { required: true, ok: true, name: lic.data.name, email: lic.data.email, tier: lic.data.tier, exp: lic.data.exp ?? null, id: lic.data.id }
+        : { required: false, ok: true }
+      : { required: true, ok: false, error: lic.error },
+    brand: { channelName: cfg.channelName, handle: cfg.handle, logo: !!logoFile() },
+    sketchfab: !!sketchfabToken(),
+    done: cfg.setupDone,
+    root: ROOT,
+  };
+};
+/** di edisi jual, API produksi terkunci sampai lisensi aktif */
+const OPEN_API = /^\/api\/(meta|setup(\/.*)?|settings|job|events)$/;
+
+// ---------------------------------------------------------------- router
+const route = async (req: IncomingMessage, res: ServerResponse) => {
+  const url = new URL(req.url ?? "/", `http://127.0.0.1:${PORT}`);
+  const path = decodeURIComponent(url.pathname);
+  const method = req.method ?? "GET";
+  const seg = path.split("/").filter(Boolean);
+
+  // --- halaman statis
+  if (method === "GET" && (path === "/" || /^\/(app\.js|style\.css|favicon\.svg)$/.test(path))) {
+    return sendFile(req, res, join(UI_DIR, path === "/" ? "index.html" : path.slice(1)));
+  }
+
+  // logo channel (salinan dari brand/ yang disiapkan engine)
+  if (method === "GET" && path === "/logo.png") {
+    const pub = join(ENGINE, "public", "brand", "logo.png");
+    const f = existsSync(pub) ? pub : logoFile();
+    return f ? sendFile(req, res, f) : fail(res, 404, "logo belum ada");
+  }
+
+  // --- media proyek
+  if (method === "GET" && seg[0] === "media" && seg[1]) {
+    const slug = seg[1];
+    if (seg[2] === "archive" && seg[3]) {
+      const f = resolve(OUTPUT, seg[3]);
+      if (!f.startsWith(OUTPUT + sep) || !/\.(mp4|srt)$/.test(f)) return fail(res, 400, "path tidak valid");
+      return sendFile(req, res, f, url.searchParams.has("dl") ? basename(f) : undefined);
+    }
+    const p = proj(slug);
+    if (seg[2] === "stills" && seg[3]) {
+      const f = resolve(p.stills, seg[3]);
+      if (!f.startsWith(p.stills + sep)) return fail(res, 400, "path tidak valid");
+      return sendFile(req, res, f);
+    }
+    if (seg[2] === "voice") return sendFile(req, res, p.voice);
+    if (seg[2] === "paket" && seg[3]) {
+      const dir = paketDir(slug);
+      const f = resolve(dir, seg[3]);
+      if (!f.startsWith(dir + sep)) return fail(res, 400, "path tidak valid");
+      return sendFile(req, res, f, url.searchParams.has("dl") ? basename(f) : undefined);
+    }
+    if (seg[2] === "output.mp4") return sendFile(req, res, p.outMp4, url.searchParams.has("dl") ? `${slug}.mp4` : undefined);
+    if (seg[2] === "output.srt") return sendFile(req, res, p.outSrt, `${slug}.srt`);
+    if (seg[2] === "narasi.txt") return sendFile(req, res, p.narasiTxt, url.searchParams.has("dl") ? "narasi.txt" : undefined);
+    return fail(res, 404, "media tidak dikenal");
+  }
+
+  if (seg[0] !== "api") return fail(res, 404, "tidak ditemukan");
+
+  // --- edisi jual: kunci API produksi sampai lisensi aktif
+  if (!OPEN_API.test(path) && !licenseStatus().ok) return fail(res, 402, `${edition().product}: lisensi belum aktif — buka Pengaturan awal`);
+
+  // --- pengaturan awal (onboarding)
+  if (method === "GET" && path === "/api/setup") return send(res, 200, { ...setupState(), system: systemCheck(url.searchParams.has("fresh")) });
+  if (method === "POST" && path === "/api/setup/license") {
+    const b = JSON.parse((await readBody(req)) || "{}") as { key?: string };
+    const st = activateLicense(String(b.key ?? ""));
+    if (!st.ok) return fail(res, 400, st.error);
+    return send(res, 200, setupState());
+  }
+  if (method === "POST" && path === "/api/setup/brand") {
+    if (!licenseStatus().ok) return fail(res, 402, "aktifkan lisensi dulu");
+    const b = JSON.parse((await readBody(req)) || "{}") as { channelName?: string; handle?: string };
+    const channelName = String(b.channelName ?? "").trim().slice(0, 60);
+    const handle = String(b.handle ?? "").trim().replace(/\s+/g, "").slice(0, 40);
+    if (channelName.length < 2) return fail(res, 400, "nama channel minimal 2 huruf");
+    writeConfig({ channelName, handle });
+    return send(res, 200, setupState());
+  }
+  if (method === "POST" && path === "/api/setup/logo") {
+    if (!licenseStatus().ok) return fail(res, 402, "aktifkan lisensi dulu");
+    const chunks: Buffer[] = [];
+    let n = 0;
+    for await (const c of req as AsyncIterable<Buffer>) {
+      n += c.length;
+      if (n > 5 * 1024 * 1024) return fail(res, 400, "logo maksimal 5 MB");
+      chunks.push(c);
+    }
+    const buf = Buffer.concat(chunks);
+    if (buf.length < 8 || buf.readUInt32BE(0) !== 0x89504e47) return fail(res, 400, "logo harus berkas PNG (sebaiknya latar transparan)");
+    mkdirSync(BRAND, { recursive: true });
+    for (const f of readdirSync(BRAND)) if (/\.(png|webp)$/i.test(f) && f.toLowerCase() !== "logo.png") renameSync(join(BRAND, f), join(BRAND, `${f}.lama`));
+    writeFileSync(join(BRAND, "logo.png"), buf);
+    mkdirSync(join(ENGINE, "public", "brand"), { recursive: true });
+    copyFileSync(join(BRAND, "logo.png"), join(ENGINE, "public", "brand", "logo.png"));
+    return send(res, 200, setupState());
+  }
+  if (method === "POST" && path === "/api/setup/claude-login") {
+    if (!CLAUDE_BIN) return fail(res, 400, "Claude Code belum terpasang — jalankan Install.cmd lagi");
+    if (process.platform !== "win32") return fail(res, 400, "buka terminal lalu jalankan: claude");
+    // jendela terminal baru: pengguna login dengan akun Claude MILIKNYA sendiri lewat alur resmi Anthropic
+    spawn("cmd.exe", ["/d", "/s", "/c", `start "" /D "${ROOT}" cmd /k "${CLAUDE_BIN}"`], { detached: true, stdio: "ignore", windowsVerbatimArguments: true }).unref();
+    return send(res, 200, { ok: true });
+  }
+  if (method === "POST" && path === "/api/setup/done") {
+    const st = setupState();
+    if (!st.license.ok) return fail(res, 400, "aktifkan lisensi dulu");
+    if (!st.brand.logo || !st.brand.channelName) return fail(res, 400, "isi nama channel dan unggah logo dulu");
+    writeConfig({ setupDone: true });
+    return send(res, 200, setupState());
+  }
+
+  // --- API
+  if (method === "GET" && path === "/api/meta") {
+    return send(res, 200, {
+      categories: CATEGORY_NAMES.map((c) => ({ name: c, ...CATEGORIES[c as keyof typeof CATEGORIES] })),
+      styles: STYLES,
+      sets: SET_NAMES,
+      durations: VIDEO.durations,
+      words: VIDEO.words,
+      root: PROJECTS,
+      claude: aiAvailable(),
+      ai: aiInfo(),
+      edition: edition().edition,
+      product: edition().product,
+      mesin: readMesin(),
+    });
+  }
+  if (method === "GET" && path === "/api/projects") return send(res, 200, listProjects());
+  // mesin AI: auto (Claude, cadangan Antigravity saat kuota habis) / claude / agy
+  if (method === "GET" && path === "/api/ai") return send(res, 200, aiInfo());
+  if (method === "POST" && path === "/api/ai") {
+    const b = JSON.parse((await readBody(req)) || "{}") as { mode?: string; clearQuota?: boolean };
+    if (b.mode !== undefined) {
+      if (!["auto", "claude", "agy"].includes(String(b.mode))) return fail(res, 400, "mesin tidak dikenal");
+      saveAiConf({ mode: b.mode as AiMode });
+    }
+    if (b.clearQuota) saveAiConf({ claudeQuotaUntil: null, claudeQuotaMsg: null });
+    // model & tingkat berpikir per mesin ("" = bawaan CLI)
+    const ok = (v: unknown) => typeof v === "string" && /^[\w.:\- ]{0,60}$/.test(v);
+    const bb = b as { model?: { engine?: string; value?: string }; effort?: { engine?: string; value?: string } };
+    for (const k of ["model", "effort"] as const) {
+      const v = bb[k];
+      if (!v) continue;
+      if ((v.engine !== "claude" && v.engine !== "agy") || !ok(v.value)) return fail(res, 400, `${k} tidak valid`);
+      const c = aiConf();
+      const key = k === "model" ? "models" : "efforts";
+      saveAiConf({ [key]: { ...c[key], [v.engine]: String(v.value).trim() } } as Partial<AiConf>);
+    }
+    return send(res, 200, aiInfo());
+  }
+  if (method === "GET" && path === "/api/styles") return send(res, 200, stylesInfo());
+  // bantuan CLI mentah (untuk memeriksa nama opsi model)
+  if (method === "GET" && path === "/api/ai/help") return send(res, 200, { claude: CLAUDE_BIN ? helpOf("claude").slice(0, 8000) : null, agy: AGY_BIN ? helpOf("agy").slice(0, 8000) : null });
+  // daftar model resmi dari CLI (agy models) — dipakai studio agar ID model selalu benar
+  if (method === "GET" && path === "/api/ai/models") {
+    const out: Record<string, string | null> = { agy: null };
+    if (AGY_BIN) {
+      const r = spawnSync(AGY_BIN, ["models"], { encoding: "utf8", shell: /\.cmd$/i.test(AGY_BIN), timeout: 30000 });
+      out.agy = `${r.stdout ?? ""}\n${r.stderr ?? ""}`.slice(0, 6000);
+    }
+    return send(res, 200, out);
+  }
+  // akun & sisa kuota Antigravity (agy usage)
+  if (method === "GET" && path === "/api/ai/agy-usage") {
+    if (!AGY_BIN) return fail(res, 400, "Antigravity CLI tidak terpasang");
+    const r = spawnSync(AGY_BIN, ["usage"], { encoding: "utf8", shell: /\.cmd$/i.test(AGY_BIN), timeout: 45000 });
+    const text = `${r.stdout ?? ""}\n${r.stderr ?? ""}`.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").trim().slice(0, 4000);
+    return send(res, 200, { ok: r.status === 0, text: text || "(tidak ada keluaran)" });
+  }
+  // ganti akun: buka jendela login resmi Antigravity (logout lalu login; masuk lewat browser)
+  if (method === "POST" && path === "/api/ai/agy-login") {
+    if (!AGY_BIN) return fail(res, 400, "Antigravity CLI tidak terpasang");
+    if (job && job.endedAt === null) return fail(res, 409, `masih berjalan: ${job.cmd} ${job.slug} — tunggu selesai sebelum ganti akun`);
+    const q = `"${AGY_BIN}"`;
+    if (process.platform === "win32")
+      spawn(`start "Ganti akun Antigravity" cmd /c "${q} logout & ${q} login & echo. & echo Selesai. Jendela ini boleh ditutup. & pause"`, { shell: true, stdio: "ignore", detached: true }).unref();
+    else spawn(`${q} logout; ${q} login`, { shell: true, stdio: "ignore", detached: true }).unref();
+    return send(res, 200, { ok: true });
+  }
+  // matikan studio (dipakai saat studio berjalan tersembunyi tanpa jendela)
+  if (method === "POST" && path === "/api/shutdown") {
+    if (job && job.endedAt === null) return fail(res, 409, `masih berjalan: ${job.cmd} ${job.slug} — hentikan dulu`);
+    send(res, 200, { ok: true });
+    setTimeout(() => process.exit(0), 300);
+    return;
+  }
+  // pengaturan lokal (token tidak pernah dikirim balik ke browser)
+  // unduh model 3D ke pustaka bersama (Poly Haven / Sketchfab skf:<uid>; token dibaca server, tidak pernah dikirim ke klien)
+  // pembaruan aplikasi (edisi jual saja): file yang diubah pembeli tidak pernah disentuh — lihat scripts/lib/pembaruan.ts
+  if (path.startsWith("/api/pembaruan")) {
+    if (!isKit()) return send(res, 200, { kit: false });
+    const upd = (args: string[]) =>
+      new Promise<Record<string, unknown>>((ok) => {
+        const ch = spawn(process.execPath, ["scripts/perbarui.ts", ...args, "--json"], { cwd: ENGINE, windowsHide: true });
+        let o = "";
+        ch.stdout.on("data", (d: Buffer) => (o += d.toString("utf8")));
+        ch.on("close", () => {
+          try {
+            ok(JSON.parse(o.trim().split(/\r?\n/).pop() ?? "{}") as Record<string, unknown>);
+          } catch {
+            ok({ galat: o.trim().slice(-300) || "perintah pembaruan gagal" });
+          }
+        });
+      });
+    if (method === "GET" && path === "/api/pembaruan") return send(res, 200, { kit: true, ...(await upd(["status"])) });
+    if (method === "POST" && path === "/api/pembaruan/cek") return send(res, 200, await upd(["cek"]));
+    if (method === "POST" && path === "/api/pembaruan/tawaran") {
+      const b = JSON.parse((await readBody(req)) || "{}") as { off?: boolean };
+      await upd(["tawaran", b.off ? "off" : "on"]);
+      return send(res, 200, { off: !!b.off });
+    }
+    if (method === "POST" && path === "/api/pembaruan/kembalikan") {
+      const b = JSON.parse((await readBody(req)) || "{}") as { paths?: string[]; semua?: boolean };
+      const paths = (b.paths ?? []).filter((x) => typeof x === "string" && !x.startsWith("-") && !x.includes(".."));
+      return send(res, 200, await upd(["kembalikan", ...(b.semua ? ["--semua"] : paths)]));
+    }
+    if (method === "POST" && path === "/api/pembaruan/pasang") {
+      if (job && job.endedAt === null) return fail(res, 409, `masih berjalan: ${job.cmd} ${job.slug}`);
+      const j = startJob("pembaruan", "aplikasi", ["pasang"], "scripts/perbarui.ts");
+      return send(res, 200, { job: { id: j.id, cmd: "pembaruan" } });
+    }
+  }
+  // cek komputer: alat, mode GPU, render uji 3 dtk, unduh Whisper → engine/.mesin.json
+  if (method === "GET" && path === "/api/mesin") return send(res, 200, { mesin: readMesin() });
+  if (method === "POST" && path === "/api/mesin/cek") {
+    if (job && job.endedAt === null) return fail(res, 409, `masih berjalan: ${job.cmd} ${job.slug}`);
+    const j = startJob("cek-mesin", "komputer", []);
+    return send(res, 200, { job: { id: j.id, cmd: "cek-mesin" } });
+  }
+  if (method === "POST" && path === "/api/asset") {
+    const b = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+    const id = String(b.id ?? "");
+    if (!/^(skf:[a-f0-9]{32}|[a-z0-9_]{2,64})$/.test(id)) return fail(res, 400, "id aset tidak valid");
+    if (job && job.endedAt === null) return fail(res, 409, `masih berjalan: ${job.cmd} ${job.slug}`);
+    const j = startJob("asset", id, typeof b.res === "string" ? ["--res", b.res] : []);
+    return send(res, 200, { job: { id: j.id, cmd: "asset" } });
+  }
+  if (method === "GET" && path === "/api/settings") return send(res, 200, { sketchfab: !!sketchfabToken() });
+  if (method === "POST" && path === "/api/settings") {
+    const b = JSON.parse((await readBody(req)) || "{}") as { sketchfab?: string | null };
+    if (b.sketchfab === null || b.sketchfab === "") {
+      saveSecret("sketchfab", null);
+      return send(res, 200, { sketchfab: false });
+    }
+    const tok = String(b.sketchfab ?? "").trim();
+    if (!/^[A-Za-z0-9]{20,64}$/.test(tok)) return fail(res, 400, "format token tidak dikenali (salin persis dari Sketchfab → Settings → Password & API)");
+    const me = await fetch("https://api.sketchfab.com/v3/me", { headers: { Authorization: `Token ${tok}`, "User-Agent": "ainemo-engine/1.0" } }).catch(() => null);
+    if (!me || !me.ok) return fail(res, 400, me ? `Sketchfab menolak token ini (HTTP ${me.status})` : "tidak bisa menghubungi Sketchfab");
+    const user = ((await me.json()) as { username?: string }).username ?? "";
+    saveSecret("sketchfab", tok);
+    return send(res, 200, { sketchfab: true, user });
+  }
+  if (method === "GET" && path === "/api/events") {
+    const s = url.searchParams.get("slug");
+    if (s) proj(s); // validasi slug
+    return sse(req, res, s);
+  }
+  if (method === "GET" && path === "/api/job") return send(res, 200, { job: publicJob(), tail: job?.tail.slice(-80) ?? [] });
+  if (method === "POST" && path === "/api/job/stop") return send(res, 200, { stopped: stopJob() });
+
+  if (method === "POST" && path === "/api/new") {
+    const b = JSON.parse((await readBody(req)) || "{}") as Record<string, string>;
+    const title = String(b.title ?? "").trim();
+    const slug = String(b.slug ?? "").trim();
+    if (title.length < 3) return fail(res, 400, "judul minimal 3 huruf");
+    proj(slug);
+    if (existsSync(proj(slug).dir)) return fail(res, 409, `proyek "${slug}" sudah ada`);
+    const a = ["scripts/ainemo.ts", "new", slug, "--title", title, "--category", String(b.category), "--duration", String(b.duration ?? 80)];
+    if (b.style && b.style !== "auto") a.push("--style", b.style);
+    const r = spawnSync(process.execPath, a, { cwd: ENGINE, encoding: "utf8" });
+    if (r.status !== 0) return fail(res, 400, (r.stderr || r.stdout).trim());
+    return send(res, 200, { slug, out: r.stdout.trim() });
+  }
+
+  // judul -> proyek baru -> Claude langsung menulis naskah
+  if (method === "POST" && path === "/api/create") {
+    const b = JSON.parse((await readBody(req)) || "{}") as Record<string, string>;
+    const title = String(b.title ?? "").trim();
+    if (title.length < 3) return fail(res, 400, "judul minimal 3 huruf");
+    if (!pickEngine()) return fail(res, 400, noEngineMsg());
+    if (job && job.endedAt === null) return fail(res, 409, `tunggu dulu: ${job.cmd} ${job.slug} masih berjalan`);
+    const duration = Number(b.duration) || 80;
+    const auto = !b.category || b.category === "auto";
+    const category = auto ? "Sains & Alam" : String(b.category);
+    const slug = uniqueSlug(title);
+    const r = spawnSync(process.execPath, ["scripts/ainemo.ts", "new", slug, "--title", title, "--category", category, "--duration", String(duration)], { cwd: ENGINE, encoding: "utf8" });
+    if (r.status !== 0) return fail(res, 400, (r.stderr || r.stdout).trim());
+    const bahasa = ["formal", "informal", "kasar"].includes(String(b.bahasa)) ? String(b.bahasa) : "formal";
+    const alur = String(b.alur) === "absurd" ? "absurd" : "beneran";
+    const si = stylesInfo();
+    const style = si.styles.some((x) => x.id === b.style && x.status !== "draft") ? String(b.style) : si.default;
+    const sp = proj(slug).script;
+    if (existsSync(sp)) writeFileSync(sp, readFileSync(sp, "utf8").replace(/^- Gaya: .*\n/m, "").replace(/^(- Durasi:.*)$/m, `$1\n- Style video: ${style}\n- Gaya bahasa: ${bahasa}\n- Alur cerita: ${alur}`), "utf8");
+    const notesTxt = String(b.notes ?? "").trim().slice(0, 600);
+    if (alur === "absurd" && notesTxt) writeFileSync(join(proj(slug).dir, "catatan-pemilik.txt"), `${notesTxt}\n`, "utf8");
+    startClaude("naskah", slug, { title, duration, category: auto ? "auto" : category, placeholder: category, bahasa, alur, style, notes: String(b.notes ?? "").trim().slice(0, 600) });
+    return send(res, 200, { slug });
+  }
+
+  // sudah punya MP3: unggah suara → proyek sementara → AI transkripsi & tulis naskah → nama folder dari judul → animasi & render
+  if (method === "POST" && path === "/api/create-audio") {
+    const name = url.searchParams.get("name") ?? "voice.mp3";
+    if (!AUDIO_EXT.test(name)) return fail(res, 400, "format audio tidak didukung (mp3, wav, m4a, aac, ogg, flac)");
+    if (!pickEngine()) return fail(res, 400, noEngineMsg());
+    if (job && job.endedAt === null) return fail(res, 409, `tunggu dulu: ${job.cmd} ${job.slug} masih berjalan`);
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const slug = uniqueSlug(`suara-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`);
+    const r = spawnSync(process.execPath, ["scripts/ainemo.ts", "new", slug, "--title", "Narasi dari suara (sedang ditranskripsi)", "--category", "Sains & Alam", "--duration", "80"], { cwd: ENGINE, encoding: "utf8" });
+    if (r.status !== 0) return fail(res, 400, (r.stderr || r.stdout).trim());
+    const p = proj(slug);
+    try {
+      await saveVoice(req, slug, name);
+    } catch (e) {
+      return fail(res, 400, (e as Error).message);
+    }
+    durCache.delete(p.voice);
+    const sec = mediaDuration(p.voice) ?? 80;
+    const dur = DUR_BUCKET(sec);
+    const si = stylesInfo();
+    const qs = url.searchParams.get("style") ?? "";
+    const style = si.styles.some((x) => x.id === qs && x.status !== "draft") ? qs : si.default;
+    writeFileSync(
+      p.script,
+      readFileSync(p.script, "utf8")
+        .replace(/^- Gaya: .*\n/m, "")
+        .replace(/^- Durasi:.*$/m, `- Durasi: ${dur} dtk (suara ${sec.toFixed(1)} dtk)\n- Style video: ${style}\n- Gaya bahasa: formal\n- Sumber naskah: suara pemilik`),
+      "utf8",
+    );
+    const notes = (url.searchParams.get("notes") ?? "").trim().slice(0, 600);
+    if (notes) appendFileSync(join(p.dir, "catatan-pemilik.txt"), `${notes}\n`, "utf8");
+    startClaude("audio", slug, { style, notes });
+    return send(res, 200, { slug, seconds: sec, duration: dur });
+  }
+
+  if (seg[1] === "projects" && seg[2]) {
+    const slug = seg[2];
+    if (method === "GET" && seg.length === 3 && MOVED.has(slug) && !existsSync(proj(slug).dir)) return send(res, 200, { movedTo: MOVED.get(slug) });
+    const p = proj(slug);
+    if (method === "GET" && seg.length === 3) {
+      const d = projectDetail(slug);
+      return d ? send(res, 200, d) : fail(res, 404, "proyek tidak ada");
+    }
+    if (!existsSync(p.dir)) return fail(res, 404, "proyek tidak ada");
+    if (method === "PUT" && seg[3] === "script") {
+      const b = JSON.parse(await readBody(req)) as { md?: string };
+      if (typeof b.md !== "string" || !b.md.trim()) return fail(res, 400, "naskah kosong");
+      writeFileSync(p.script, b.md.replace(/\r\n/g, "\n"), "utf8");
+      return send(res, 200, { ok: true, words: readNarration(b.md).length });
+    }
+    if (method === "POST" && seg[3] === "voice") {
+      if (job?.endedAt === null && job.slug === slug) return fail(res, 409, "tunggu proses yang sedang berjalan selesai");
+      try {
+        await saveVoice(req, slug, url.searchParams.get("name") ?? "voice.mp3");
+        durCache.delete(p.voice);
+        return send(res, 200, { ok: true, seconds: mediaDuration(p.voice) });
+      } catch (e) {
+        return fail(res, 400, (e as Error).message);
+      }
+    }
+    if (method === "POST" && seg[3] === "review-ok") {
+      if (!existsSync(p.outMp4)) return fail(res, 400, "render video dulu");
+      mkdirSync(p.build, { recursive: true });
+      writeFileSync(join(p.build, "tinjau-ok.json"), JSON.stringify({ at: new Date().toISOString() }), "utf8");
+      return send(res, 200, { ok: true });
+    }
+    if (method === "POST" && seg[3] === "use-voice") {
+      const b = JSON.parse(await readBody(req)) as { file?: string };
+      const f = resolve(p.audioDir, String(b.file ?? ""));
+      if (!f.startsWith(p.audioDir + sep) || !existsSync(f) || !AUDIO_EXT.test(f)) return fail(res, 400, "file tidak valid");
+      if (existsSync(p.voice)) return fail(res, 409, "voice.mp3 sudah ada");
+      if (/\.mp3$/i.test(f)) renameSync(f, p.voice);
+      else {
+        const r = spawnSync("ffmpeg", ["-v", "error", "-y", "-i", f, "-codec:a", "libmp3lame", "-q:a", "2", p.voice], { encoding: "utf8" });
+        if (r.status !== 0) return fail(res, 400, "konversi ke mp3 gagal");
+      }
+      return send(res, 200, { ok: true });
+    }
+    if (method === "POST" && seg[3] === "claude") {
+      if (job && job.endedAt === null) return fail(res, 409, `tunggu dulu: ${job.cmd} ${job.slug} masih berjalan`);
+      const b = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+      const task = String(b.task ?? "");
+      if (!["naskah", "video", "ask", "paket"].includes(task)) return fail(res, 400, "tugas tidak dikenal");
+      if (task === "paket" && !existsSync(p.outMp4)) return fail(res, 400, "render video dulu");
+      if (task === "video" && !existsSync(p.voice)) return fail(res, 400, "unggah suara (voice.mp3) dulu di langkah 2");
+      if (task === "ask" && String(b.message ?? "").trim().length < 3) return fail(res, 400, "tulis pesannya dulu");
+      if (task === "naskah") {
+        const meta = scriptMeta(existsSync(p.script) ? readFileSync(p.script, "utf8") : "");
+        Object.assign(b, { title: meta.title ?? slug, duration: meta.duration ?? 80, category: meta.category ?? "auto", placeholder: meta.category });
+      }
+      try {
+        const j = startClaude(task, slug, b);
+        return send(res, 200, { job: { id: j.id, cmd: j.cmd } });
+      } catch (e) {
+        return fail(res, 400, (e as Error).message);
+      }
+    }
+    if (method === "POST" && seg[3] === "run" && seg[4]) {
+      const cmd = seg[4];
+      const make = JOBS[cmd];
+      if (!make) return fail(res, 400, `perintah tidak diizinkan: ${cmd}`);
+      if (job && job.endedAt === null) return fail(res, 409, `masih berjalan: ${job.cmd} ${job.slug}`);
+      const b = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+      if (cmd === "clean" && b.confirm !== slug) return fail(res, 400, "ketik slug proyek untuk mengonfirmasi pembersihan");
+      if ((cmd === "transcribe" || cmd === "render") && !existsSync(p.voice)) return fail(res, 400, "voice.mp3 belum ada");
+      const j = startJob(cmd, slug, make(b));
+      return send(res, 200, { job: { id: j.id, cmd } });
+    }
+  }
+  return fail(res, 404, "API tidak dikenal");
+};
+
+const server = createServer((req, res) => {
+  route(req, res).catch((e: unknown) => {
+    if (!res.headersSent) fail(res, 500, (e as Error).message);
+    else res.end();
+  });
+});
+// studio sudah menyala (mis. dibuka dua kali lewat peluncur tersembunyi): cukup buka browser lalu keluar
+server.on("error", (e: NodeJS.ErrnoException) => {
+  if (e.code !== "EADDRINUSE") throw e;
+  const link = `http://127.0.0.1:${PORT}`;
+  console.log(`studio sudah berjalan → ${link}`);
+  if (args.includes("--open")) spawn(process.platform === "win32" ? `start "" "${link}"` : `xdg-open ${link}`, { shell: true, stdio: "ignore", detached: true }).unref();
+  setTimeout(() => process.exit(0), 500);
+});
+server.listen(PORT, "127.0.0.1", () => {
+  const link = `http://127.0.0.1:${PORT}`;
+  console.log(`${edition().product} → ${link}   (Ctrl+C untuk berhenti)`);
+  if (args.includes("--open")) spawn(process.platform === "win32" ? `start "" "${link}"` : `xdg-open ${link}`, { shell: true, stdio: "ignore", detached: true }).unref();
+});

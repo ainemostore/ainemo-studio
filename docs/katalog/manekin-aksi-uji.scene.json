@@ -1,0 +1,261 @@
+{
+ "title": "Uji templat manekin-aksi",
+ "slug": "uji-manekin-aksi",
+ "category": "Cara Kerja & Mekanisme",
+ "durationSec": 80,
+ "scenes": [
+  {
+   "id": "m00-rumah-berdiri",
+   "start": 0,
+   "cinematic": "manekin-aksi",
+   "params": {
+    "latar": "rumah",
+    "aksi": "berdiri",
+    "kamera": "lebar",
+    "mulai": 0.4
+   },
+   "beats": {}
+  },
+  {
+   "id": "m01-rumah-jalan",
+   "start": 4,
+   "cinematic": "manekin-aksi",
+   "params": {
+    "latar": "rumah",
+    "aksi": "jalan",
+    "kamera": "lebar",
+    "mulai": 0.4
+   },
+   "beats": {}
+  },
+  {
+   "id": "m02-rumah-duduk",
+   "start": 8,
+   "cinematic": "manekin-aksi",
+   "params": {
+    "latar": "rumah",
+    "aksi": "duduk",
+    "kamera": "samping",
+    "mulai": 0.4
+   },
+   "beats": {}
+  },
+  {
+   "id": "m03-rumah-tunjuk",
+   "start": 12,
+   "cinematic": "manekin-aksi",
+   "params": {
+    "latar": "rumah",
+    "aksi": "tunjuk",
+    "kamera": "dekat",
+    "mulai": 0.4
+   },
+   "beats": {}
+  },
+  {
+   "id": "m04-rumah-jalan",
+   "start": 16,
+   "cinematic": "manekin-aksi",
+   "params": {
+    "latar": "rumah",
+    "aksi": "jalan",
+    "kamera": "depan",
+    "mulai": 0.4,
+    "arah": "kanan"
+   },
+   "beats": {}
+  },
+  {
+   "id": "m05-dapur-berdiri",
+   "start": 20,
+   "cinematic": "manekin-aksi",
+   "params": {
+    "latar": "dapur",
+    "aksi": "berdiri",
+    "kamera": "lebar",
+    "mulai": 0.4,
+    "kulkas": 0.6
+   },
+   "beats": {}
+  },
+  {
+   "id": "m06-dapur-angkat",
+   "start": 24,
+   "cinematic": "manekin-aksi",
+   "params": {
+    "latar": "dapur",
+    "aksi": "angkat",
+    "kamera": "samping",
+    "mulai": 0.4
+   },
+   "beats": {}
+  },
+  {
+   "id": "m07-dapur-jongkok",
+   "start": 28,
+   "cinematic": "manekin-aksi",
+   "params": {
+    "latar": "dapur",
+    "aksi": "jongkok",
+    "kamera": "depan",
+    "mulai": 0.4
+   },
+   "beats": {}
+  },
+  {
+   "id": "m08-dapur-jalan",
+   "start": 32,
+   "cinematic": "manekin-aksi",
+   "params": {
+    "latar": "dapur",
+    "aksi": "jalan",
+    "kamera": "samping",
+    "mulai": 0.4,
+    "arah": "kiri"
+   },
+   "beats": {}
+  },
+  {
+   "id": "m09-dapur-bangun",
+   "start": 36,
+   "cinematic": "manekin-aksi",
+   "params": {
+    "latar": "dapur",
+    "aksi": "bangun",
+    "kamera": "lebar",
+    "mulai": 0.4
+   },
+   "beats": {}
+  },
+  {
+   "id": "m10-lorong-merangkak",
+   "start": 40,
+   "cinematic": "manekin-aksi",
+   "params": {
+    "latar": "lorong",
+    "aksi": "merangkak",
+    "kamera": "samping",
+    "mulai": 0.4,
+    "asap": 0.8,
+    "api": 0.6
+   },
+   "beats": {}
+  },
+  {
+   "id": "m11-lorong-lari",
+   "start": 44,
+   "cinematic": "manekin-aksi",
+   "params": {
+    "latar": "lorong",
+    "aksi": "lari",
+    "kamera": "lebar",
+    "mulai": 0.4,
+    "asap": 0.3
+   },
+   "beats": {}
+  },
+  {
+   "id": "m12-lorong-dorong",
+   "start": 48,
+   "cinematic": "manekin-aksi",
+   "params": {
+    "latar": "lorong",
+    "aksi": "dorong",
+    "kamera": "samping",
+    "mulai": 0.4
+   },
+   "beats": {}
+  },
+  {
+   "id": "m13-lorong-tarik",
+   "start": 52,
+   "cinematic": "manekin-aksi",
+   "params": {
+    "latar": "lorong",
+    "aksi": "tarik",
+    "kamera": "samping",
+    "mulai": 0.4
+   },
+   "beats": {}
+  },
+  {
+   "id": "m14-lorong-berdiri",
+   "start": 56,
+   "cinematic": "manekin-aksi",
+   "params": {
+    "latar": "lorong",
+    "aksi": "berdiri",
+    "kamera": "dekat",
+    "mulai": 0.4,
+    "asap": 0.6,
+    "api": 1
+   },
+   "beats": {}
+  },
+  {
+   "id": "m15-studio-berdiri",
+   "start": 60,
+   "cinematic": "manekin-aksi",
+   "params": {
+    "latar": "studio",
+    "aksi": "berdiri",
+    "kamera": "lebar",
+    "mulai": 0.4,
+    "palet": "blue"
+   },
+   "beats": {}
+  },
+  {
+   "id": "m16-studio-bangun",
+   "start": 64,
+   "cinematic": "manekin-aksi",
+   "params": {
+    "latar": "studio",
+    "aksi": "bangun",
+    "kamera": "samping",
+    "mulai": 0.4,
+    "palet": "teal"
+   },
+   "beats": {}
+  },
+  {
+   "id": "m17-studio-jalan",
+   "start": 68,
+   "cinematic": "manekin-aksi",
+   "params": {
+    "latar": "studio",
+    "aksi": "jalan",
+    "kamera": "depan",
+    "mulai": 0.4,
+    "palet": "amber"
+   },
+   "beats": {}
+  },
+  {
+   "id": "m18-studio-lari",
+   "start": 72,
+   "cinematic": "manekin-aksi",
+   "params": {
+    "latar": "studio",
+    "aksi": "lari",
+    "kamera": "dekat",
+    "mulai": 0.4,
+    "palet": "violet"
+   },
+   "beats": {}
+  },
+  {
+   "id": "m19-studio-tunjuk",
+   "start": 76,
+   "cinematic": "manekin-aksi",
+   "params": {
+    "latar": "studio",
+    "aksi": "tunjuk",
+    "kamera": "lebar",
+    "mulai": 0.4,
+    "palet": "red"
+   },
+   "beats": {}
+  }
+ ]
+}

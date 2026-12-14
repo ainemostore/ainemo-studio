@@ -1,0 +1,157 @@
+/**
+ * Resolusi waktu adegan: cue teks → detik (dari caption per kata) → frame.
+ * Murni (tanpa React/Remotion) agar validator Node memakai logika yang sama.
+ */
+import { CATEGORIES, type SetName, type StyleName } from "./catalog.ts";
+import { buildSet, resolveSet, type Dressing } from "./sets.ts";
+import type { CaptionWord, ProjectSpec, SceneSpec } from "./schema.ts";
+
+export type ResolvedScene = {
+  spec: SceneSpec;
+  index: number;
+  style: StyleName;
+  startSec: number;
+  endSec: number;
+  from: number;
+  durationInFrames: number;
+  whipIn: boolean;
+  whipOut: boolean;
+  fadeIn: boolean;
+  fadeOut: boolean;
+  /** adegan sebelumnya berakhir dengan match-cut (bentuk/komposisi menyambung) → masuk tanpa blur/kilat */
+  matchIn: boolean;
+  /** set lingkungan pengisi layar penuh + objek-objeknya */
+  set: SetName;
+  dressing: Dressing;
+};
+
+export type ResolvedProject = {
+  scenes: ResolvedScene[];
+  durationInFrames: number;
+  totalSec: number;
+  problems: string[];
+};
+
+export const normWord = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^\p{L}\p{N}]+/gu, "");
+
+/** Pecah caption menjadi kata ter-normalisasi + waktu mulai. */
+export const captionWords = (captions: CaptionWord[]) =>
+  captions
+    .flatMap((c) =>
+      c.text
+        .trim()
+        .split(/\s+/)
+        .map((w) => ({ w: normWord(w), startMs: c.startMs })),
+    )
+    .filter((x) => x.w.length > 0);
+
+/** Cari cue (kalimat pendek) di caption mulai dari indeks kata `fromIdx`. */
+export const findCue = (
+  words: { w: string; startMs: number }[],
+  cue: string,
+  fromIdx: number,
+): { idx: number; startMs: number } | null => {
+  const cw = cue.split(/\s+/).map(normWord).filter(Boolean);
+  if (cw.length === 0) return null;
+  for (const k of [Math.min(4, cw.length), Math.min(2, cw.length)]) {
+    for (let i = fromIdx; i <= words.length - k; i++) {
+      let ok = true;
+      for (let j = 0; j < k; j++) {
+        const a = words[i + j].w;
+        const b = cw[j];
+        // toleransi salah dengar kecil: prefiks 4 huruf sama
+        if (a !== b && !(a.length >= 4 && b.length >= 4 && a.slice(0, 4) === b.slice(0, 4))) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) return { idx: i, startMs: words[i].startMs };
+    }
+  }
+  return null;
+};
+
+export const resolveStyle = (
+  project: ProjectSpec,
+  scene: SceneSpec | null,
+  override: string | undefined,
+): StyleName => {
+  if (override && override !== "auto") return override as StyleName;
+  return scene?.style ?? project.style ?? CATEGORIES[project.category].style;
+};
+
+/** Adegan dimulai sedikit sebelum kata cue agar transisi mendarat tepat di kata. */
+const LEAD_SEC = 0.12;
+
+export const resolveProject = (
+  project: ProjectSpec,
+  captions: CaptionWord[],
+  totalSec: number,
+  fps: number,
+  styleOverride?: string,
+): ResolvedProject => {
+  const problems: string[] = [];
+  const words = captionWords(captions);
+  let cursor = 0;
+  const starts: number[] = project.scenes.map((s, i) => {
+    if (i === 0) return 0;
+    if (s.start !== undefined) return s.start;
+    if (s.cue) {
+      if (words.length === 0) {
+        // belum ada caption (preview tanpa suara): bagi rata
+        return (totalSec / project.scenes.length) * i;
+      }
+      const hit = findCue(words, s.cue, cursor);
+      if (!hit) {
+        problems.push(`adegan "${s.id}": cue "${s.cue}" tidak ditemukan di caption`);
+        return (totalSec / project.scenes.length) * i;
+      }
+      cursor = hit.idx + 1;
+      return Math.max(0, hit.startMs / 1000 - LEAD_SEC);
+    }
+    problems.push(`adegan "${s.id}": wajib punya \`cue\` atau \`start\``);
+    return (totalSec / project.scenes.length) * i;
+  });
+
+  for (let i = 1; i < starts.length; i++) {
+    if (starts[i] <= starts[i - 1] + 1) {
+      problems.push(
+        `adegan "${project.scenes[i].id}" mulai ${starts[i].toFixed(2)}s — terlalu dekat/sebelum adegan sebelumnya (${starts[i - 1].toFixed(2)}s)`,
+      );
+    }
+  }
+  if (starts[starts.length - 1] >= totalSec - 1) {
+    problems.push(`adegan terakhir mulai setelah video hampir selesai (${totalSec.toFixed(1)}s)`);
+  }
+
+  const durationInFrames = Math.round(totalSec * fps);
+  const frames = starts.map((s) => Math.round(s * fps));
+  const scenes: ResolvedScene[] = project.scenes.map((spec, i) => {
+    const from = frames[i];
+    const end = i + 1 < frames.length ? frames[i + 1] : durationInFrames;
+    const prev = i > 0 ? project.scenes[i - 1] : null;
+    const style = resolveStyle(project, spec, styleOverride);
+    const set = resolveSet(project, spec, style);
+    return {
+      spec,
+      index: i,
+      style,
+      set,
+      dressing: spec.cinematic ? { background: [], midground: [], foreground: [] } : buildSet(set, spec, style),
+      startSec: from / fps,
+      endSec: end / fps,
+      from,
+      durationInFrames: Math.max(1, end - from),
+      whipIn: prev?.transition === "whip-pan",
+      whipOut: i + 1 < frames.length && spec.transition === "whip-pan",
+      fadeIn: prev?.transition === "fade",
+      fadeOut: i + 1 < frames.length && spec.transition === "fade",
+      matchIn: prev?.transition === "match",
+    };
+  });
+  return { scenes, durationInFrames, totalSec, problems };
+};

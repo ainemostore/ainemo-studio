@@ -1,0 +1,100 @@
+# Style video: Sinematik · Manekin (`sinematik-manekin`)
+
+Style bawaan channel ainemo (sejak 2026-12-12, karakter manekin sejak 2026-12-13). Dipakai bila proyek mencatat
+`- Style video: sinematik-manekin` di kepala script.md (atau tidak mencatat style apa pun).
+Aturan umum (bahasa, hook, kategori, spesifikasi, teknis, audio, pembersihan, lisensi) tetap dari `CLAUDE.md`.
+Panduan teknis lengkap style ini: `.claude/skills/ainemo/references/sinematik.md` (wajib dibaca sebelum storyboard).
+
+## Gaya visual: SINEMATIK
+Pemilik channel menetapkan gaya video *Bahaya Merokok* sebagai standar semua topik: subjek literal 3D realistis-modern,
+latar gelap tenang (gradien + grid pemindai + bokeh), kamera selalu bergerak; di layar hanya logo + subtitle. Panduan lengkap:
+`.claude/skills/ainemo/references/sinematik.md`. Palet per kategori ada di sana. Tabel gaya lama di bawah hanya
+dipakai bila pengguna memintanya secara eksplisit.
+
+## Standar karakter & mode adegan (disetujui pemilik 2026-12-13, video "Cara Bertahan di Ruangan Penuh Asap"; berlaku semua topik)
+- **Karakter utama = manekin kayu artis** (`Mannequin`, `engine/src/cinematic/manekin.tsx`): ruas kaku + sendi bola, tangan
+  dayung tanpa jari, warna kayu (beda dari elemen teal). Renderpeople (`human.tsx`) TIDAK dipakai lagi; file model Renderpeople sudah dihapus (2026-12-15).
+- **Gerak manekin = siklus prosedural buatan sendiri** (contoh disetujui: `merangkak.ts` → `crawlGait(t)`): urutan langkah
+  nyata, tapak tumpu DIAM di lantai, fase ayun terangkat, badan bergoyang kecil mengikuti langkah. DILARANG menempelkan
+  rekaman mocap orang lain ke manekin (penyebab gagal v1 & pilot: tangan terlipat, gaya "kalajengking", kaki tidak melangkah).
+- **Campur tiga mode per adegan**: **M** = manekin (aksi seluruh tubuh), **POV** = kamera mata pelaku (orientasi, membuka,
+  menyusuri), **T** = tanpa tubuh (detail benda, termal, angka, infografik). Teknik **lebar + sisipan**: shot lebar manekin,
+  lalu potong ke close-up benda/tangan. Kamera POV wajib tetap di dalam set (tidak melihat ke luar potongan).
+- **Storyboard bermode wajib disetujui pemilik** sebelum dibangun (tabel: adegan → mode → isi visual).
+- **Gerak baru = klip uji dulu** (±4 dtk) sebelum dipasang ke video. Maks. 2 percobaan per aksi; gagal 2× → turun ke POV /
+  tanpa tubuh tanpa percobaan lagi. Detail: `.claude/skills/ainemo/references/sinematik.md` → "Karakter manekin".
+- **Tanpa keterangan teks di layar** (keputusan pemilik 2026-12-14): hanya logo + subtitle. Komponen label (`Stat`,
+  `Headline`, `Legend`, `Verdict`, `Steps`, `Countdown`, `TempHud`, `CompareBars`, `Loop`, `BigBit`, `LabelColumn`) mati
+  otomatis (`TEKS_LAYAR = false`); jangan membuat teks overlay baru. Informasi lewat narasi + subtitle + visual 3D.
+- Interior/ruang sempit dibingkai dengan **potongan (cutaway)** bertepi cahaya agar subjek & manusia terlihat utuh di 9:16.
+- Pertahankan gaya video ini: latar gelap tenang + grid pemindai + bokeh, bingkai HUD tanpa tulisan, kamera selalu bergerak, objek nyata PBR.
+
+## "Karakter 3D" di style ini
+Kata "Karakter 3D" / "karakter" / "orang" di Catatan pemilik atau naskah = **MANEKIN KAYU** (`Mannequin`), selalu.
+
+## Kekuatan visual per kategori (style ini)
+| No | Kategori | Fokus pembahasan | Kekuatan visual 3D (tetap gaya sinematik) | Mood musik |
+|---|---|---|---|---|
+| 1 | Cara Kerja & Mekanisme | Bedah bagian dalam mesin, benda harian, otomotif, aviasi | Exploded view & cutaway komponen | elektronik-modern |
+| 2 | How to & Survival | Cara selamat dari bahaya, pertolongan pertama, trik fisik praktis | Simulasi langkah + perbandingan benar vs salah | percaya-diri |
+| 3 | Simulasi "What If" | Skenario ekstrem fisika, antariksa, bencana, eksperimen mustahil | Simulasi VFX, kehancuran, skala ekstrem | megah-petualangan |
+| 4 | Tubuh & Medis (X-Ray) | Anatomi, reaksi organ, prosedur medis, penyakit | X-ray cutaway tubuh & mikroskopik | tenang-positif |
+| 5 | Mitos vs Fakta | Meluruskan kepercayaan populer yang salah kaprah | Perbandingan split-screen / pembuktian 3D | twist-misterius |
+| 6 | Sains & Alam | Fisika, antariksa, cuaca ekstrem, laut dalam, fauna | VFX prosedural alam, luar angkasa, hewan 3D | kagum-ambient |
+| 7 | Teknologi & Inovasi | Microchip, AI, internet, energi, megastruktur masa depan | Visual futuristik, alur sinyal/data, arsitektur raksasa | elektronik-modern |
+| 8 | Sejarah & Rekonstruksi | Peristiwa sejarah, penemuan, rekonstruksi tragedi/misteri nyata | Rekonstruksi 3D kronologis (kapal, bangunan, rute) | sinematik |
+| 9 | Geografi & Fakta Dunia | Negara, perbatasan aneh, tempat ekstrem, infrastruktur dunia | Peta 3D, bola bumi, perbandingan skala bangunan | megah-petualangan |
+| 10 | Psikologi & Kebiasaan | Cara kerja otak, ilusi, perilaku manusia, fokus & dopamin | Simulasi aktivitas otak & skenario interaksi | lembut-reflektif |
+| 11 | Makanan & Gizi | Efek makanan di pencernaan, proses pabrik, sains kuliner | Visual makro makanan, lini produksi, efek ke organ | hangat-ceria |
+| 12 | Uang & Ekonomi | Skala kekayaan, alur rantai pasok, cara kerja bank/inflasi | Tumpukan uang, grafik 3D, simulasi rantai pasok | percaya-diri |
+
+## Aturan adegan style ini
+- **Adegan sinematik (arah visual utama sejak 2026-12-11):** tiap kalimat narasi digambarkan literal (organ, partikel,
+  molekul, peta, kerumunan piktogram) dengan latar kontekstual yang tenang, bukan dekor acak. Komponen di
+  `engine/src/cinematic` (stage, look, anatomy, props2, labels, scenes/*), dipasang lewat `"cinematic": "<kunci>"` +
+  `"beats"` (detik kata kunci) di scene.json. Set lingkungan otomatis tidak dipakai untuk adegan ini.
+- Kamera: rangkaian shot per adegan (push-in, orbit, close-up, crane, follow, whip-pan transisi) lewat kurva + easing.
+- Karakter: manekin kayu (lihat "Standar karakter & mode adegan"). Pustaka gerak manekin: berdiri diam, merangkak
+  (`crawlGait`), berlutut meraih pintu dengan punggung tangan (`kneelReach` + `reach`), melambai (`reach` berosilasi),
+  tangan ke wajah (`reach` ke `headC`), **jalan** (`walkGait`, `gerak/jalan.ts`, ACC 2026-12-14), **duduk ↔ berdiri** (`standUp`/`sitDown`/`seated`, `gerak/duduk.ts` + kursi `Kursi` di `perabot.tsx`, ACC 2026-12-14), **jongkok + mengangkat kardus** (`liftBox`, `gerak/angkat.ts` + `Kardus`, ACC 2026-12-14), **mendorong & menarik** (`pushPull`, `gerak/dorong.ts` + `Peti`, ACC 2026-12-14), **menunjuk** (`pointAt`, berdiri dasar `standFrame`, `gerak/tunjuk.ts`, ACC 2026-12-14), **lari** (`runGait`, `gerak/lari.ts`, ACC 2026-12-14). Gerak baru ditambahkan sebagai siklus prosedural di `engine/src/cinematic/`.
+
+## Paket tambahan Remotion (terpasang 2026-12-14) — cara pakai di style ini
+Tujuannya memperhalus style yang sudah disetujui, bukan mengubahnya. Objek utama tetap 3D nyata (three.js, PBR).
+- **`@remotion/noise`** — DIPAKAI: goyang kamera genggam yang organik, drift asap/partikel/debu, kedip lampu, riak air
+  (noise2D/noise3D deterministik dari frame; pengganti sin() berulang yang terasa mekanis).
+- **`@remotion/paths` + `@remotion/shapes`** — DIPAKAI di lapisan overlay/HUD: panah tekanan, garis penunjuk ke objek,
+  lingkaran sorot, garis timer melingkar, ikon larangan; digambar bertahap (evolvePath) sinkron dengan kata kunci.
+  Bukan pengganti objek 3D.
+- **`@remotion/layout-utils`** — tidak dipakai lagi untuk label (teks di layar dimatikan 2026-12-14).
+- **`@remotion/transitions`** — BOLEH untuk transisi antar adegan bila cocok; tetap utamakan match-cut & whip-pan sinematik.
+- **`@remotion/motion-blur`** — HEMAT: hanya untuk momen cepat yang pendek (whip-pan, benturan, jatuh), karena menggandakan
+  waktu render 3D sebanyak jumlah sampel. Jangan untuk seluruh video.
+- **`@remotion/lottie`** — TIDAK dipakai di style ini (animasi vektor datar bertabrakan dengan realisme 3D).
+
+## Arah pengembangan permanen (disetujui pemilik 2026-12-14 — WAJIB)
+**Prioritas utama: kualitas visual makin tinggi.** Patokan terbaik = video **"Bertahan di Ruangan Penuh Asap"** (manekin +
+gerak prosedural). Patokan terlemah = video Jam Tangan (masih memakai Renderpeople) — Renderpeople/mocap tidak dipakai lagi.
+Delapan program pengembangan berikut berlaku permanen; setiap video baru wajib memajukan minimal satu di antaranya
+(menggantikan aturan "minimal satu kemampuan baru" di panduan) dan mencatat hasilnya di KEPUTUSAN.md:
+- **A. Pustaka gerak manekin — SESUAI KEBUTUHAN TOPIK (revisi pemilik 2026-12-14).** Pondasi sudah di-ACC: jalan, lari,
+  duduk ↔ berdiri, jongkok + angkat kardus, dorong & tarik, menunjuk (+ objek Kursi, Kardus, Peti). Gerak baru (mis. jatuh →
+  bangkit, naik tangga) dibuat HANYA bila storyboard video membutuhkannya, dengan pola yang sama (prosedural, IK, tapak
+  diam, `checkMotion` 0 tembus, klip uji singkat 1 sudut ±2 dtk + close-up bila ada kontak tangan, ACC pemilik), lalu
+  disimpan permanen di `engine/src/cinematic/gerak/` untuk dipakai ulang.
+- **B. Templat umum** (SELESAI 2026-12-14, `src/cinematic/templat.tsx`) — `xray-organ`, `benar-salah`, `cutaway-model`,
+  `kurva-data`, `ikon-kaca` + komponen `Bongkar` & `Cutaway`. Adegan bespoke lama tetap utuh.
+- **C. Paket awal per kategori** — Geografi, Uang, Makanan, Sejarah, What If, Mitos vs Fakta, Psikologi, Sains: dibangun
+  bertahap lewat video nyata (satu kategori per video), bukan dibuat di muka.
+- **D. Pemeriksa otomatis gerak & tata letak** (SELESAI 2026-12-14) — QA di setiap still/render studio: manekin tembus,
+  kepala/leher lepas, teks bertabrakan (`[QA]`, `qa.json`, gerbang render menolak); kaki meluncur & tembus benda lewat
+  `checkMotion`/`footSlip` untuk gerak baru.
+- **E. Peningkatan visual** (SELESAI 2026-12-14) — partikel volumetrik `SinarDebu`, `KurvaData3D`, `IkonKaca` (baru);
+  match-cut, sinar-X, depth-of-field sudah ada. Pakai di video berikutnya agar kualitas naik.
+- **F. Interaksi dua manekin** — CPR, menolong tersedak, membopong korban (Survival).
+- **G. Galeri katalog visual** — `docs/katalog-visual.html` (SELESAI 2026-12-14): gambar semua gerak, objek, dan templat
+  untuk dipilih pemilik di Catatan. Diperbarui setiap ada item baru yang di-ACC (`node scripts/katalog.ts`, bahan di `docs/katalog/`).
+- **H. Belajar dari data penonton** — bila pemilik mengirim grafik retensi, hook, tempo potongan, dan panjang adegan
+  disesuaikan; temuannya dicatat di KEPUTUSAN.md.
+Urutan kerja (revisi 2026-12-14): D → B → E → G; C, F, dan gerak A baru dikerjakan saat video membutuhkannya; H saat pemilik mengirim data retensi.
+Pengembangan TIDAK boleh mengubah komponen/gerak yang sudah disetujui: tambahkan berkas baru, ubah yang lama hanya bila
+pemilik meminta.

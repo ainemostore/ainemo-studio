@@ -1,0 +1,83 @@
+/**
+ * Lisensi offline untuk edisi jual (kit). Penjual menandatangani data pembeli dengan kunci privat Ed25519
+ * (disimpan di folder kit/ milik penjual, TIDAK ikut paket); paket hanya membawa kunci publik untuk memverifikasi.
+ *
+ * Format kunci:  <PREFIX>-<base64url(JSON data)>.<base64url(tanda tangan)>
+ * Data: { v:1, id, name, email, tier, issued, exp? }   — exp kosong = selamanya.
+ *
+ * Catatan jujur: verifikasi offline mencegah orang membuat kunci palsu, tetapi tidak mencegah kunci asli dibagikan.
+ * Nama & email pembeli selalu tampil di studio sebagai pencegah. Edisi pribadi tidak pernah memeriksa lisensi.
+ */
+import { createPublicKey, verify } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { edition } from "./edition.ts";
+import { ROOT } from "./paths.ts";
+
+export type LicenseData = { v: 1; id: string; name: string; email: string; tier: string; issued: string; exp?: string | null };
+export type LicenseStatus =
+  | { required: false; ok: true }
+  | { required: true; ok: true; data: LicenseData }
+  | { required: true; ok: false; error: string; data?: LicenseData };
+
+export const LICENSE_FILE = join(ROOT, "license.key");
+
+const b64u = (s: string) => Buffer.from(s.replace(/-/g, "+").replace(/_/g, "/"), "base64");
+
+/** periksa satu kunci lisensi terhadap kunci publik penjual */
+export const checkKey = (raw: string, publicKey: string, prefix: string): { ok: true; data: LicenseData } | { ok: false; error: string; data?: LicenseData } => {
+  const key = raw.replace(/\s+/g, "");
+  if (!key) return { ok: false, error: "kunci lisensi kosong" };
+  const head = `${prefix}-`;
+  if (!key.startsWith(head)) return { ok: false, error: `kunci lisensi harus diawali "${head}"` };
+  const [body, sig] = key.slice(head.length).split(".");
+  if (!body || !sig) return { ok: false, error: "format kunci lisensi tidak lengkap (salin seluruhnya)" };
+  let pub;
+  try {
+    pub = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: publicKey }, format: "jwk" });
+  } catch {
+    return { ok: false, error: "kunci publik produk rusak — hubungi penjual" };
+  }
+  let good = false;
+  try {
+    good = verify(null, Buffer.from(`${prefix}.${body}`), pub, b64u(sig));
+  } catch {
+    good = false;
+  }
+  if (!good) return { ok: false, error: "kunci lisensi tidak valid" };
+  let data: LicenseData;
+  try {
+    data = JSON.parse(b64u(body).toString("utf8")) as LicenseData;
+  } catch {
+    return { ok: false, error: "isi kunci lisensi rusak" };
+  }
+  if (data.exp && Date.parse(data.exp) < Date.now()) return { ok: false, error: `lisensi berakhir pada ${data.exp.slice(0, 10)}`, data };
+  return { ok: true, data };
+};
+
+export const licenseStatus = (): LicenseStatus => {
+  const ed = edition();
+  if (ed.edition !== "kit") return { required: false, ok: true };
+  if (!ed.publicKey) return { required: true, ok: false, error: "paket tidak memiliki kunci publik — hubungi penjual" };
+  if (!existsSync(LICENSE_FILE)) return { required: true, ok: false, error: "lisensi belum diaktifkan" };
+  const r = checkKey(readFileSync(LICENSE_FILE, "utf8"), ed.publicKey, ed.prefix);
+  return r.ok ? { required: true, ok: true, data: r.data } : { required: true, ok: false, error: r.error, data: r.data };
+};
+
+/** simpan kunci bila valid; mengembalikan status baru */
+export const activateLicense = (raw: string): LicenseStatus => {
+  const ed = edition();
+  if (ed.edition !== "kit" || !ed.publicKey) return licenseStatus();
+  const r = checkKey(raw, ed.publicKey, ed.prefix);
+  if (!r.ok) return { required: true, ok: false, error: r.error, data: r.data };
+  writeFileSync(LICENSE_FILE, raw.replace(/\s+/g, "") + "\n", "utf8");
+  return { required: true, ok: true, data: r.data };
+};
+
+/** untuk CLI: hentikan perintah produksi bila edisi jual belum berlisensi */
+export const requireLicense = (cmd: string) => {
+  const st = licenseStatus();
+  if (st.ok) return;
+  console.error(`✖ ${edition().product}: ${st.error}. Buka studio (Buka Studio.vbs) → Pengaturan awal → Lisensi. (perintah: ${cmd})`);
+  process.exit(3);
+};

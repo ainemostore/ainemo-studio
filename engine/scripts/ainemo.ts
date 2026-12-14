@@ -1,0 +1,622 @@
+/**
+ * CLI pabrik video ainemo. Jalankan dari folder engine:
+ *   npm run ainemo -- <perintah> [slug] [opsi]
+ * Perintah: new, naskah, status, catalog, sfx, music, transcribe, validate, prepare, still, demo, studio, render, clean
+ */
+import { spawn, spawnSync } from "node:child_process";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, extname, join } from "node:path";
+import { ANIMS, CATEGORIES, CATEGORY_NAMES, LOOK_PRESETS, MOODS, PARTICLES, POSES, PROPS, SETS, SFX, SHOTS, STYLES, VIDEO, type Mood } from "../src/scene/catalog.ts";
+import { tailSec, type CaptionWord, type Manifest, type ProjectSpec } from "../src/scene/schema.ts";
+import { resolveProject } from "../src/scene/timing.ts";
+import { buildTexts, paketSchema, readCredits, readSources, writePaket } from "./lib/paket.ts";
+import { downloadAsset, downloadSketchfab, searchAssets, searchSketchfab } from "./lib/assets.ts";
+import { analyzeCoverage, coverageProblem } from "./lib/coverage.ts";
+import { alignToScript, dedupeOverlaps, narrationText, readJson, readNarration, toSrt, transcribeVoice } from "./lib/captions.ts";
+import { generateMusic } from "./lib/music.ts";
+import { checkGaya, GAYA_LABEL } from "./lib/gaya-bahasa.ts";
+import { BRAND, ENGINE, PUBLIC, ROOT, findStrayVoice, findUserMusic, proj } from "./lib/paths.ts";
+import { requireLicense } from "./lib/license.ts";
+import { BUNDLE_DIR, makeBundle, renderStills, renderVideo } from "./lib/render.ts";
+import { cekMesin } from "./lib/cek-mesin.ts";
+import { defaultConcurrency, glMode } from "./lib/mesin.ts";
+import { generateSfx } from "./lib/sfx.ts";
+import { validateFiles } from "./lib/validate.ts";
+
+const [, , cmd, ...rest] = process.argv;
+const flags: Record<string, string | true> = {};
+const pos: string[] = [];
+for (let i = 0; i < rest.length; i++) {
+  const a = rest[i];
+  if (a.startsWith("--")) {
+    const [k, v] = a.slice(2).split("=");
+    if (v !== undefined) flags[k] = v;
+    else if (rest[i + 1] && !rest[i + 1].startsWith("--")) flags[k] = rest[++i];
+    else flags[k] = true;
+  } else pos.push(a);
+}
+/**
+ * Log aktivitas proyek (projects/<slug>/build/activity.log): setiap baris output perintah ber-slug juga
+ * ditulis ke sini, sehingga UI localhost bisa menampilkan proses yang dijalankan dari terminal maupun dari UI.
+ */
+const activityFile = (() => {
+  const slug = pos[0];
+  if (!slug || !/^[a-z0-9-]+$/.test(slug) || ["new", "catalog", "sfx", "music-test", "demo", "asset", "asset-search", "cek-mesin"].includes(cmd ?? "")) return null;
+  return join(proj(slug).build, "activity.log");
+})();
+const activity = (line: string) => {
+  if (!activityFile) return;
+  try {
+    if (!existsSync(proj(pos[0]).dir) && cmd !== "new") return;
+    mkdirSync(join(activityFile, ".."), { recursive: true });
+    appendFileSync(activityFile, `${line}\n`, "utf8");
+  } catch {
+    /* log aktivitas tidak boleh menggagalkan perintah */
+  }
+};
+const stamp = () => new Date().toLocaleTimeString("id-ID", { hour12: false });
+activity(`\n▶ [${stamp()}] ${cmd ?? ""} ${rest.join(" ")}`.trimEnd());
+const log = (s: string) => {
+  console.log(s);
+  activity(s);
+};
+const die = (s: string): never => {
+  console.error(`✖ ${s}`);
+  activity(`✖ ${s}`);
+  activity(`■ [${stamp()}] gagal`);
+  process.exit(1);
+};
+const need = (s: string | undefined, what: string) => s ?? die(`butuh ${what}`);
+
+const ffprobeDuration = (file: string): number => {
+  const r = spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file], { encoding: "utf8" });
+  if (r.status === 0 && r.stdout.trim()) return parseFloat(r.stdout.trim());
+  const r2 = spawnSync("npx", ["remotion", "ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file], {
+    encoding: "utf8",
+    cwd: ENGINE,
+    shell: true,
+  });
+  const d = parseFloat(r2.stdout.trim());
+  if (!Number.isFinite(d)) die(`tidak bisa membaca durasi ${file}`);
+  return d;
+};
+
+const ensureEngineAssets = () => {
+  mkdirSync(join(PUBLIC, "brand"), { recursive: true });
+  // brand/logo.png diutamakan; bila tidak ada dan folder brand hanya berisi satu gambar, gambar itu dipakai
+  const imgs = existsSync(BRAND) ? readdirSync(BRAND).filter((f) => /\.(png|webp)$/i.test(f)) : [];
+  const pick =
+    imgs.find((f) => f.toLowerCase() === "logo.png") ??
+    (imgs.length === 1
+      ? imgs[0]
+      : die(
+          imgs.length
+            ? `beberapa logo di ${BRAND} (${imgs.join(", ")}) — beri nama logo.png pada yang dipakai`
+            : `logo tidak ada: ${join(BRAND, "logo.png")}`,
+        ));
+  if (pick.toLowerCase() !== "logo.png") log(`• logo: ${pick}`);
+  copyFileSync(join(BRAND, pick), join(PUBLIC, "brand", "logo.png"));
+  const sfxDir = join(PUBLIC, "sfx");
+  if (!SFX.every((n) => existsSync(join(sfxDir, `${n}.wav`)))) {
+    log("• membuat SFX…");
+    generateSfx(sfxDir);
+  }
+};
+
+const loadProject = (slug: string): ProjectSpec => {
+  const p = proj(slug);
+  if (!existsSync(p.scene)) die(`belum ada ${p.scene}`);
+  const r = validateFiles(p, null);
+  if (!r.project) die(`scene.json tidak valid:\n${r.errors.join("\n")}`);
+  return r.project as ProjectSpec;
+};
+
+const moodOf = (pr: ProjectSpec): Mood => pr.mood ?? CATEGORIES[pr.category].mood;
+
+/** Musik: milik pengguna bila ada, jika tidak dibuat (ulang bila mood/durasi berubah). */
+const ensureMusic = (slug: string, pr: ProjectSpec, seconds: number, accents: number[] = []) => {
+  const p = proj(slug);
+  const user = findUserMusic(p.audioDir);
+  if (user) return { file: user, user: true };
+  const metaPath = join(p.build, "music.json");
+  const mood = moodOf(pr);
+  const want = { mood, seconds: Math.ceil(seconds), seed: slug, accents: accents.map((a) => Math.round(a * 100) / 100) };
+  const have = existsSync(metaPath) ? readJson<typeof want>(metaPath) : null;
+  if (!existsSync(p.music) || JSON.stringify(have) !== JSON.stringify(want)) {
+    mkdirSync(p.build, { recursive: true });
+    log(`• membuat musik mood "${mood}" ${want.seconds} dtk…`);
+    const info = generateMusic(mood, want.seconds, slug, p.music, want.accents);
+    writeFileSync(metaPath, JSON.stringify(want));
+    log(`  ${info.bpm} bpm, ${info.bars} bar → ${p.music}`);
+  }
+  return { file: p.music, user: false };
+};
+
+const prepare = (slug: string, opts: { requireVoice: boolean }) => {
+  ensureEngineAssets();
+  const p = proj(slug);
+  const pr = loadProject(slug);
+  const hasVoiceFile = existsSync(p.voice);
+  if (opts.requireVoice && !hasVoiceFile) die(`voice-over wajib ada sebelum render: ${p.voice}`);
+  const hasCaps = existsSync(p.captions);
+  if (hasVoiceFile && !hasCaps) {
+    if (opts.requireVoice) die(`caption belum ada — jalankan: npm run ainemo -- transcribe ${slug}`);
+    log("! voice ada tapi caption belum — preview tanpa narasi (jalankan transcribe)");
+  }
+  const withVoice = hasVoiceFile && hasCaps;
+  const voiceDur = withVoice ? ffprobeDuration(p.voice) : null;
+  // ketukan musik jatuh di setiap pergantian adegan (timing nyata dari caption)
+  const accents = withVoice ? resolveProject(pr, readJson<CaptionWord[]>(p.captions), voiceDur! + tailSec(pr), VIDEO.fps).scenes.slice(1).map((sc) => sc.startSec) : [];
+  const music = ensureMusic(slug, pr, (voiceDur ?? pr.durationSec) + 3, accents);
+
+  rmSync(p.publicDir, { recursive: true, force: true });
+  mkdirSync(p.publicDir, { recursive: true });
+  copyFileSync(p.scene, join(p.publicDir, "scene.json"));
+  if (withVoice) {
+    copyFileSync(p.voice, join(p.publicDir, "voice.mp3"));
+    copyFileSync(p.captions, join(p.publicDir, "captions.json"));
+  }
+  const musicName = `music${extname(music.file).toLowerCase()}`;
+  copyFileSync(music.file, join(p.publicDir, musicName));
+  const manifest: Manifest = {
+    slug,
+    hasVoice: withVoice,
+    voiceFile: withVoice ? "voice.mp3" : null,
+    voiceDurationSec: voiceDur,
+    musicFile: musicName,
+    musicIsUser: music.user,
+    preparedAt: new Date().toISOString(),
+  };
+  writeFileSync(join(p.publicDir, "manifest.json"), JSON.stringify(manifest, null, 2));
+  log(`✔ prepare ${slug}: suara ${withVoice ? `${voiceDur!.toFixed(1)} dtk` : "—"}, musik ${music.user ? "milik pengguna" : "generator"}`);
+  return { pr, manifest };
+};
+
+
+/** frame contoh per adegan (≈60% panjang adegan, setelah ikon muncul) untuk preview & cek layar penuh */
+const sceneFrames = (slug: string, style: string, at: number[] = [0.6]) => {
+  const p = proj(slug);
+  const pr = loadProject(slug);
+  const caps = existsSync(p.captions) ? readJson<CaptionWord[]>(p.captions) : [];
+  const total = existsSync(p.voice) ? ffprobeDuration(p.voice) + tailSec(pr) : pr.durationSec;
+  const res = resolveProject(pr, caps, total, VIDEO.fps, style === "auto" ? undefined : style);
+  return res.scenes.flatMap((sc) => at.map((u) => ({ frame: sc.from + Math.round(sc.durationInFrames * u), id: sc.spec.id, set: sc.spec.cinematic ? "-" : sc.set, style: sc.spec.cinematic ? `sinematik ${sc.spec.cinematic}` : sc.style })));
+};
+
+/** program D: cetak & simpan temuan pemeriksa QA; mengembalikan jumlah temuan */
+const reportQa = (items: string[], file: string) => {
+  writeFileSync(file, JSON.stringify({ at: new Date().toISOString(), count: items.length, items }, null, 2), "utf8");
+  if (!items.length) {
+    log("✔ QA: tidak ada manekin tembus, kepala/leher lepas, atau teks bertabrakan");
+    return 0;
+  }
+  for (const it of items.slice(0, 40)) log(`✖ ${it}`);
+  if (items.length > 40) log(`  … dan ${items.length - 40} lagi (lihat ${file})`);
+  log(`✖ QA: ${items.length} temuan — perbaiki sebelum video final`);
+  return items.length;
+};
+
+/** aturan layar penuh: maksimal sel di wilayah kosong menyambung per still (dari 144 sel 120×120 px) */
+const MAX_BLANK_CELLS = 8;
+
+const reportCoverage = (files: string[], meta: { frame: number; id: string; set: string; style: string }[] | null, reportPath?: string) => {
+  let bad = 0;
+  const entries: { file: string; frame: number | null; id: string | null; style: string | null; set: string | null; ok: boolean; blank: number; problem: string | null }[] = [];
+  files.forEach((f, i) => {
+    const cv = analyzeCoverage(f);
+    const m = meta?.[i];
+    const tag = m ? `adegan "${m.id}" (${m.style}, set ${m.set}) f${m.frame}` : basename(f);
+    const prob = coverageProblem(cv);
+    const frameNo = m?.frame ?? Number(/f(\d+)\.png$/.exec(f)?.[1] ?? NaN);
+    entries.push({ file: basename(f), frame: Number.isFinite(frameNo) ? frameNo : null, id: m?.id ?? null, style: m?.style ?? null, set: m?.set ?? null, ok: cv.blankCells <= MAX_BLANK_CELLS, blank: cv.blankCells, problem: prob });
+    if (cv.blankCells > MAX_BLANK_CELLS) {
+      bad++;
+      log(`✖ ${tag}: LATAR KOSONG — ${prob}`);
+      log(`    peta (. = kosong): ${cv.map.join(" ")}`);
+    } else log(`✔ ${tag}: layar penuh${prob ? ` (${prob}, masih dalam batas)` : ""}`);
+  });
+  if (reportPath) writeFileSync(reportPath, JSON.stringify({ at: new Date().toISOString(), max: MAX_BLANK_CELLS, entries }, null, 2), "utf8");
+  return bad;
+};
+
+const printReport = (r: ReturnType<typeof validateFiles>) => {
+  for (const s of r.info) log(`ℹ ${s}`);
+  for (const s of r.warnings) log(`⚠ ${s}`);
+  for (const s of r.errors) log(`✖ ${s}`);
+  log(r.errors.length ? `✖ ${r.errors.length} error` : `✔ valid (${r.warnings.length} peringatan)`);
+};
+
+const styleFlag = () => {
+  const s = (flags.style as string | undefined) ?? "auto";
+  if (s !== "auto" && !(STYLES as readonly string[]).includes(s)) die(`--style harus salah satu: auto, ${STYLES.join(", ")}`);
+  return s;
+};
+
+/** perintah produksi yang butuh lisensi di edisi jual (edisi pribadi: tidak pernah diperiksa) */
+const LICENSED = new Set(["new", "paket", "asset-search", "asset", "naskah", "music", "music-test", "transcribe", "validate", "prepare", "still", "demo", "studio", "render", "sfx"]);
+
+const main = async () => {
+  if (cmd && LICENSED.has(cmd)) requireLicense(cmd);
+  switch (cmd) {
+    case "new": {
+      const slug = need(pos[0], "slug");
+      const p = proj(slug);
+      if (existsSync(p.dir)) die(`sudah ada: ${p.dir}`);
+      mkdirSync(p.audioDir, { recursive: true });
+      mkdirSync(p.elevenDir, { recursive: true });
+      const title = (flags.title as string) ?? slug;
+      const cat = (flags.category as string) ?? "Sains & Alam";
+      if (!CATEGORY_NAMES.includes(cat as never)) die(`kategori tidak dikenal. Pilihan: ${CATEGORY_NAMES.join(", ")}`);
+      const dur = Number(flags.duration ?? 80);
+      if (!VIDEO.durations.includes(dur as never)) die("durasi harus 60, 80, 100, atau 120");
+      const c = CATEGORIES[cat as keyof typeof CATEGORIES];
+      writeFileSync(
+        p.script,
+        `# ${title}\n\n- Kategori: ${cat}\n- Gaya: ${flags.style ?? c.style}\n- Mood musik: ${c.mood}\n- Durasi: ${dur} dtk (±${VIDEO.words[dur]} kata)\n\n## Narasi\n\n<!-- tulis narasi di sini; teks ini yang direkam di ElevenLabs -->\n\n## Catatan visual\n\n`,
+      );
+      log(`✔ dibuat ${p.dir}\n  tulis ## Narasi di script.md lalu: npm run ainemo -- naskah ${slug}`);
+      break;
+    }
+    case "paket": {
+      const slug = need(pos[0], "slug");
+      const p = proj(slug);
+      if (!existsSync(p.outMp4)) die(`render video dulu (${p.outMp4} belum ada)`);
+      const pf = join(p.dir, "paket.json");
+      if (!existsSync(pf)) die(`tulis dulu ${pf} (judul/caption/hashtag per platform, lihat scripts/lib/paket.ts)`);
+      const parsed = paketSchema.safeParse(readJson<unknown>(pf));
+      if (!parsed.success) die(`paket.json tidak valid: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join(" · ")}`);
+      const pk = parsed.data!;
+      const texts = buildTexts(pk, existsSync(p.script) ? readSources(readFileSync(p.script, "utf8")) : [], readCredits(slug, readFileSync(p.scene, "utf8")));
+      if (texts.problems.length) die(`perbaiki paket.json: ${texts.problems.join(" · ")}`);
+      mkdirSync(p.publicDir, { recursive: true });
+      const bg = join(p.publicDir, "cover-bg.jpg");
+      const fx = spawnSync("ffmpeg", ["-v", "error", "-y", "-ss", String(pk.cover.at), "-i", p.outMp4, "-frames:v", "1", "-q:v", "2", bg], { encoding: "utf8" });
+      if (fx.status !== 0) die(`ambil frame sampul gagal: ${fx.stderr}`);
+      const serveUrl = await makeBundle(log);
+      const tmp = join(p.build, "cover");
+      const { files: [png] } = await renderStills({ serveUrl, compId: "Cover", inputProps: { bg: `projects/${slug}/cover-bg.jpg`, ...pk.cover }, frames: [0], outDir: tmp, prefix: "cover", scale: 1, log });
+      const dir = writePaket(slug, texts, pk.youtube.title);
+      const cj = spawnSync("ffmpeg", ["-v", "error", "-y", "-i", png, "-q:v", "2", join(dir, "cover.jpg")], { encoding: "utf8" });
+      if (cj.status !== 0) die(`simpan cover.jpg gagal: ${cj.stderr}`);
+      log(`✔ paket unggah → ${dir}`);
+      log("  cover.jpg · youtube.txt · tiktok.txt · instagram.txt · facebook.txt · unggah.md");
+      break;
+    }
+    case "asset-search": {
+      const hits = await searchAssets(pos);
+      log("— Poly Haven (CC0, tanpa kredit):");
+      if (!hits.length) log("  tidak ada yang cocok");
+      for (const h of hits) log(`  ${h.id.padEnd(36)} ${h.name}${h.sizeCm ? ` · ±${h.sizeCm.join("×")} cm` : ""}${h.polycount ? ` · ${h.polycount} poligon` : ""} · ${h.tags.join(", ")}`);
+      const sk = await searchSketchfab(pos).catch((e: Error) => (log(`  ! Sketchfab: ${e.message}`), []));
+      log("— Sketchfab (CC0 / CC BY — CC BY wajib kredit, otomatis dicatat):");
+      if (!sk.length) log("  tidak ada yang cocok");
+      for (const h of sk) log(`  ${h.id.padEnd(36)} ${h.name} · ${h.license} · ${h.author}${h.faces ? ` · ${h.faces} poligon` : ""}`);
+      break;
+    }
+    case "asset": {
+      const id = need(pos[0], "id aset Poly Haven");
+      const r = id.startsWith("skf:") ? await downloadSketchfab(id.slice(4), log) : await downloadAsset(id, (flags.res as string) ?? "1k", log);
+      log(`✔ ${r.license.name} (${r.license.license}, ${r.license.authors.join(", ")}) → ${r.dir}`);
+      if ("credit" in r.license && r.license.credit) log(`  kredit wajib (masuk paket unggah otomatis): ${r.license.credit}`);
+      log(`  pakai: <Model src="${r.gltf}" size={1} />  (src/cinematic/model.tsx)`);
+      break;
+    }
+    case "naskah": {
+      // folder siap ElevenLabs: elevenlabs/narasi.txt (teks murni, paragraf dipertahankan)
+      const slug = need(pos[0], "slug");
+      const p = proj(slug);
+      if (!existsSync(p.script)) die(`tidak ada ${p.script}`);
+      const md = readFileSync(p.script, "utf8");
+      const text = narrationText(md);
+      if (!text) die("bagian ## Narasi di script.md masih kosong");
+      // aturan mutlak gaya bahasa (pemilik 2026-12-13)
+      const gb = checkGaya(md);
+      log(`• gaya bahasa: ${GAYA_LABEL[gb.gaya]}`);
+      for (const w of gb.warn) log(`  ! ${w}`);
+      // naskah dari suara pemilik (alur "Sudah punya MP3", 2026-12-14): narasi = transkrip rekaman, tidak bisa diubah → hanya peringatan
+      if (/^-\s*Sumber naskah:\s*suara pemilik/im.test(md) && gb.err.length) {
+        for (const e of gb.err) log(`  ! (suara pemilik) ${e}`);
+        gb.err.length = 0;
+      }
+      if (gb.err.length) die(`naskah melanggar aturan gaya bahasa:\n  ✖ ${gb.err.join("\n  ✖ ")}`);
+      mkdirSync(p.elevenDir, { recursive: true });
+      mkdirSync(p.audioDir, { recursive: true });
+      writeFileSync(p.narasiTxt, `${text}\n`, "utf8");
+      const words = readNarration(md).length;
+      log(`✔ naskah ElevenLabs → ${p.narasiTxt}`);
+      log(`  ${words} kata, ${text.length} karakter, perkiraan durasi ±${Math.round(words / 2.3)} dtk`);
+      log(`  simpan hasil rekaman sebagai → ${p.voice}`);
+      break;
+    }
+    case "status": {
+      const slug = need(pos[0], "slug");
+      const p = proj(slug);
+      const has = (f: string) => (existsSync(f) ? "✔" : "·");
+      log(`proyek ${slug}`);
+      log(` ${has(p.script)} script.md${existsSync(p.script) ? ` (${readNarration(readFileSync(p.script, "utf8")).length} kata)` : ""}`);
+      log(` ${has(p.narasiTxt)} elevenlabs/narasi.txt`);
+      log(` ${has(p.voice)} audio/voice.mp3${existsSync(p.voice) ? ` (${ffprobeDuration(p.voice).toFixed(1)} dtk)` : ""}`);
+      log(` ${has(p.captions)} captions.json`);
+      log(` ${has(p.scene)} scene.json (storyboard)`);
+      const um = findUserMusic(p.audioDir);
+      log(` ${um ? "✔" : existsSync(p.music) ? "✔" : "·"} musik ${um ? `pengguna: ${basename(um)}` : existsSync(p.music) ? "generator" : "(dibuat saat prepare)"}`);
+      log(` ${has(p.outMp4)} ${p.outMp4}   ${has(p.outSrt)} ${p.outSrt}`);
+      const stray = existsSync(p.voice) ? [] : findStrayVoice(p.audioDir);
+      if (stray.length) log(` ! ada audio lain di audio/: ${stray.map((f) => basename(f)).join(", ")} — ganti nama jadi voice.mp3 bila itu rekaman narasi`);
+      const next = !existsSync(p.script) || readNarration(readFileSync(p.script, "utf8")).length === 0
+        ? "tulis ## Narasi di script.md"
+        : !existsSync(p.narasiTxt)
+          ? `npm run ainemo -- naskah ${slug}`
+          : !existsSync(p.voice)
+            ? "tunggu pengguna merekam elevenlabs/narasi.txt → audio/voice.mp3 (storyboard belum boleh dibuat)"
+            : !existsSync(p.captions)
+              ? `npm run ainemo -- transcribe ${slug}`
+              : !existsSync(p.scene)
+                ? "susun storyboard scene.json dari captions.json"
+                : !existsSync(p.outMp4)
+                  ? `validate → still → render ${slug}`
+                  : "tunggu konfirmasi final → clean";
+      log(`→ langkah berikut: ${next}`);
+      break;
+    }
+    case "catalog": {
+      const md: string[] = [];
+      md.push("## Kategori → gaya lama cadangan, mood (gaya terpakai selalu sinematik)", ...Object.entries(CATEGORIES).map(([k, v]) => `- ${k}: ${v.style}, ${v.mood}`));
+      md.push("", "## Objek (type)", ...Object.entries(PROPS).map(([k, v]) => `- \`${k}\` [${v.layer}] ${v.desc}`));
+      md.push(
+        "",
+        "## Set lingkungan (`set`) — aturan layar penuh, otomatis bila tidak ditulis",
+        ...Object.entries(SETS).map(([k, v]) => `- \`${k}\` ${v}`),
+      );
+      md.push("", "## Pose karakter", ...Object.entries(POSES).map(([k, v]) => `- \`${k}\` ${v}`));
+      md.push("", "## Tampilan karakter (look)", `- preset: ${Object.keys(LOOK_PRESETS).join(", ")}`);
+      md.push("", "## Shot kamera", ...Object.entries(SHOTS).map(([k, v]) => `- \`${k}\` ${v}`));
+      md.push("", "## Animasi objek", ...Object.entries(ANIMS).map(([k, v]) => `- \`${k}\` ${v}`));
+      md.push("", "## Partikel atmosfer", ...Object.entries(PARTICLES).map(([k, v]) => `- \`${k}\` ${v}`));
+      md.push("", `## SFX: ${SFX.join(", ")}`, `## Mood: ${MOODS.join(", ")}`, `## Gaya: ${STYLES.join(", ")}`);
+      const text = md.join("\n");
+      if (flags.out) writeFileSync(flags.out as string, `# Katalog engine ainemo (otomatis dari src/scene/catalog.ts)\n\n${text}\n`);
+      log(text);
+      break;
+    }
+    case "sfx": {
+      const files = generateSfx(join(PUBLIC, "sfx"));
+      log(`✔ SFX: ${files.join(", ")}`);
+      break;
+    }
+    case "music": {
+      const slug = need(pos[0], "slug");
+      const pr = loadProject(slug);
+      const p = proj(slug);
+      const sec = existsSync(p.voice) ? ffprobeDuration(p.voice) + 3 : pr.durationSec + 3;
+      if (flags.force) rmSync(join(p.build, "music.json"), { force: true });
+      const m = ensureMusic(slug, pr, sec);
+      log(`✔ musik: ${m.file}`);
+      break;
+    }
+    case "music-test": {
+      // uji semua mood: 20 dtk per mood ke folder sementara
+      const dir = (flags.out as string) ?? join(tmpdir(), "ainemo-music-test");
+      mkdirSync(dir, { recursive: true });
+      for (const mood of MOODS) {
+        const f = join(dir, `${mood}.wav`);
+        const t0 = Date.now();
+        generateMusic(mood, Number(flags.seconds ?? 20), "uji", f);
+        log(`  ${mood} → ${f} (${((Date.now() - t0) / 1000).toFixed(1)} dtk)`);
+      }
+      break;
+    }
+    case "transcribe": {
+      const slug = need(pos[0], "slug");
+      const p = proj(slug);
+      if (!existsSync(p.voice)) {
+        const stray = findStrayVoice(p.audioDir);
+        die(`tidak ada ${p.voice}${stray.length ? `\n  ditemukan: ${stray.map((f) => basename(f)).join(", ")} — ganti nama jadi voice.mp3` : ""}`);
+      }
+      const model = (flags.model as string) ?? "large-v3-turbo";
+      const rawFile = join(p.dir, "captions.whisper.json");
+      let captions: CaptionWord[];
+      let durationSec: number;
+      if (flags.realign && existsSync(rawFile)) {
+        // selaraskan ulang dari hasil Whisper tersimpan (tanpa transkripsi ulang)
+        captions = readJson<CaptionWord[]>(rawFile);
+        durationSec = ffprobeDuration(p.voice);
+        log(`• penyelarasan ulang dari ${rawFile}`);
+      } else {
+        log(`• transkripsi ${p.voice}`);
+        ({ captions, durationSec } = await transcribeVoice(p.voice, model, log, (flags.lang as string) ?? "indonesian"));
+      }
+      let final: CaptionWord[] = captions;
+      if (existsSync(p.script)) {
+        const words = readNarration(readFileSync(p.script, "utf8"));
+        const a = alignToScript(captions, words);
+        log(`• penyelarasan ke naskah: kecocokan ${(a.quality * 100).toFixed(0)}% ${a.applied ? "→ ejaan naskah dipakai" : "→ terlalu beda, pakai hasil Whisper"}`);
+        final = a.captions;
+        const dup = dedupeOverlaps(captions).dropped;
+        if (dup) log(`⚠ ${dup} token ganda dari potongan Whisper yang tumpang-tindih dibuang`);
+        if (Math.abs(final.length - words.length) > Math.max(2, words.length * 0.03))
+          log(`⚠ subtitle ${final.length} kata ≠ naskah ${words.length} kata — baca captions.json (kata ganda/hilang?)`);
+      }
+      writeFileSync(p.captions, JSON.stringify(final, null, 2));
+      writeFileSync(join(p.dir, "captions.whisper.json"), JSON.stringify(captions, null, 2));
+      log(`✔ ${final.length} kata, ${durationSec.toFixed(1)} dtk → ${p.captions}`);
+      break;
+    }
+    case "validate": {
+      const slug = need(pos[0], "slug");
+      const p = proj(slug);
+      const r = validateFiles(p, existsSync(p.voice) && existsSync(p.captions) ? ffprobeDuration(p.voice) : null);
+      printReport(r);
+      if (r.errors.length) process.exit(1);
+      break;
+    }
+    case "prepare": {
+      prepare(need(pos[0], "slug"), { requireVoice: false });
+      break;
+    }
+    case "still": {
+      const slug = need(pos[0], "slug");
+      const p = proj(slug);
+      prepare(slug, { requireVoice: false });
+      log("• bundling…");
+      const serveUrl = await makeBundle(log);
+      const meta = flags.frames ? null : sceneFrames(slug, styleFlag());
+      const frames = flags.frames ? String(flags.frames).split(",").map(Number) : meta!.map((m) => m.frame);
+      // galeri still = hasil run terakhir saja (dibaca juga oleh UI localhost)
+      if (existsSync(p.stills)) for (const f of readdirSync(p.stills)) if (/\.png$|^report\.json$/i.test(f)) rmSync(join(p.stills, f));
+      const r = await renderStills({
+        serveUrl,
+        compId: "Ainemo",
+        inputProps: { slug, style: styleFlag() },
+        frames,
+        outDir: p.stills,
+        prefix: styleFlag(),
+        scale: Number(flags.scale ?? 0.5),
+        log,
+      });
+      log(`✔ ${r.files.length} still di ${p.stills}`);
+      reportQa(r.qa, join(p.stills, "qa.json"));
+      const bad = reportCoverage(r.files, meta, join(p.stills, "report.json"));
+      if (bad) log(`✖ ${bad} still melanggar aturan layar penuh — tambah objek latar / ganti set / ubah kamera`);
+      break;
+    }
+    case "demo": {
+      ensureEngineAssets();
+      log("• bundling…");
+      const serveUrl = await makeBundle(log);
+      const outDir = (flags.out as string) ?? join(tmpdir(), "ainemo-demo");
+      if (flags.video) {
+        const out = join(outDir, `demo-${styleFlag()}.mp4`);
+        mkdirSync(outDir, { recursive: true });
+        const r = await renderVideo({ serveUrl, compId: "Demo", inputProps: { style: styleFlag() }, output: out, concurrency: Number(flags.concurrency ?? 6), log });
+        log(`✔ ${out} (${r.durationInFrames} frame, ${r.seconds.toFixed(0)} dtk)`);
+      } else {
+        const frames = flags.frames ? String(flags.frames).split(",").map(Number) : "auto";
+        await renderStills({ serveUrl, compId: "Demo", inputProps: { style: styleFlag() }, frames, outDir, prefix: `demo-${styleFlag()}`, scale: Number(flags.scale ?? 0.5), log });
+      }
+      break;
+    }
+    case "studio": {
+      const slug = need(pos[0], "slug");
+      prepare(slug, { requireVoice: false });
+      const props = JSON.stringify({ slug, style: styleFlag() }).replace(/"/g, '\\"');
+      log("• membuka Remotion Studio (Ctrl+C untuk berhenti)…");
+      spawn(`npx remotion studio --props="${props}"`, { cwd: ENGINE, stdio: "inherit", shell: true });
+      break;
+    }
+    case "render": {
+      const slug = need(pos[0], "slug");
+      const p = proj(slug);
+      if (!existsSync(p.voice)) die(`voice-over wajib ada: ${p.voice}`);
+      if (!existsSync(p.captions)) die(`jalankan dulu: npm run ainemo -- transcribe ${slug}`);
+      const r = validateFiles(p, ffprobeDuration(p.voice));
+      printReport(r);
+      if (r.errors.length) die("perbaiki error validasi sebelum render");
+      prepare(slug, { requireVoice: true });
+      mkdirSync(p.outDir, { recursive: true });
+      log("• bundling…");
+      const serveUrl = await makeBundle(log);
+      // gerbang aturan layar penuh: satu still kecil per adegan, tolak bila ada latar kosong
+      if (!flags.force) {
+        log("• cek layar penuh per adegan…");
+        const meta = sceneFrames(slug, styleFlag(), [0.15, 0.6]);
+        const chk = await renderStills({
+          serveUrl,
+          compId: "Ainemo",
+          inputProps: { slug, style: styleFlag() },
+          frames: meta.map((m) => m.frame),
+          outDir: join(p.build, "coverage"),
+          prefix: "cek",
+          scale: 0.25,
+          log: () => {},
+        });
+        const bad = reportCoverage(chk.files, meta, join(p.build, "coverage", "report.json"));
+        if (bad) die(`${bad} adegan melanggar aturan layar penuh (latar kosong). Perbaiki dulu (--force untuk mengabaikan).`);
+        // gerbang program D: tembus / kepala-leher lepas / teks bertabrakan di still cek → tolak render
+        if (reportQa(chk.qa, join(p.build, "coverage", "qa.json"))) die("pemeriksa QA menemukan masalah (lihat [QA] di atas). Perbaiki dulu (--force untuk mengabaikan).");
+      }
+      log(`• render → ${p.outMp4} (gl=${glMode()}, h264 crf18 yuv420p)`);
+      const res = await renderVideo({
+        serveUrl,
+        compId: "Ainemo",
+        inputProps: { slug, style: styleFlag() },
+        output: p.outMp4,
+        concurrency: Number(flags.concurrency ?? defaultConcurrency()),
+        log,
+      });
+      reportQa(res.qa, join(p.build, "qa.json"));
+      writeFileSync(p.outSrt, toSrt(readJson<CaptionWord[]>(p.captions)), "utf8");
+      const probe = spawnSync(
+        "ffprobe",
+        ["-v", "error", "-show_entries", "stream=codec_name,width,height,pix_fmt,r_frame_rate:format=duration,size", "-of", "default=nw=1", p.outMp4],
+        { encoding: "utf8" },
+      );
+      log(probe.stdout.trim());
+      log(`✔ selesai dalam ${(res.seconds / 60).toFixed(1)} menit → ${p.outMp4} + ${p.outSrt}`);
+      break;
+    }
+    case "cek-mesin": {
+      const pr = await cekMesin({ log, whisper: !flags["tanpa-whisper"], uji: !flags["tanpa-uji"] });
+      if (!pr.items.find((i) => i.nama === "Mode render")?.ok && !flags["tanpa-uji"]) process.exit(1);
+      break;
+    }
+    case "clean": {
+      const slug = need(pos[0], "slug");
+      const p = proj(slug);
+      if (!flags.yes) die("pembersihan menghapus folder proyek. Konfirmasi ke pengguna dulu, lalu jalankan dengan --yes");
+      // --discard (tombol Bersihkan di studio, sudah dikonfirmasi pemilik): proyek tanpa video boleh dibuang
+      if ((!existsSync(p.outMp4) || !existsSync(p.outSrt)) && !flags.discard) die(`output belum lengkap (${p.outMp4} / ${p.outSrt}) — batal (tambahkan --discard untuk membuang proyek yang tidak dilanjutkan)`);
+      const removed: string[] = [];
+      for (const d of [p.dir, p.publicDir, BUNDLE_DIR]) {
+        if (existsSync(d)) {
+          rmSync(d, { recursive: true, force: true });
+          removed.push(d);
+        }
+      }
+      // sisa folder sementara render Remotion
+      for (const n of readdirSync(tmpdir())) {
+        if (/^(remotion-|react-motion-render)/.test(n)) {
+          const f = join(tmpdir(), n);
+          try {
+            if (statSync(f).isDirectory()) {
+              rmSync(f, { recursive: true, force: true });
+              removed.push(f);
+            }
+          } catch {
+            /* dipakai proses lain — lewati */
+          }
+        }
+      }
+      const kept = [p.outMp4, p.outSrt].filter((f) => existsSync(f));
+      log(`✔ dihapus:\n  ${removed.join("\n  ") || "(tidak ada)"}\n✔ disimpan: ${kept.length ? kept.join(", ") : "tidak ada video (proyek dibuang)"}`);
+      break;
+    }
+    default:
+      log(`ainemo — perintah:
+  new <slug> --title "…" --category "…" --duration 60|80|100|120
+  naskah <slug>                  tulis elevenlabs/narasi.txt (siap tempel ke ElevenLabs)
+  paket <slug>                   paket unggah 4 platform dari paket.json → output/<tanggal>/<slug>/ (satu folder dengan MP4 + SRT)
+  asset-search <kata…>           cari model 3D CC0 di Poly Haven
+  asset <id|skf:uid> [--res 1k]  unduh model (Poly Haven / Sketchfab) → public/assets/models/ (+ LICENSE.json)
+  status <slug>                  status & langkah berikut (cek voice.mp3)
+  catalog [--out file.md]        daftar objek/pose/shot/anim
+  sfx                            buat ulang SFX ke public/sfx
+  music <slug> [--force]         buat musik latar sesuai mood
+  music-test [--out dir]         uji semua mood
+  transcribe <slug> [--model large-v3-turbo] [--realign]   (--realign: pakai ulang hasil Whisper)
+  validate <slug>
+  prepare <slug>                 salin aset ke public/ + manifest
+  still <slug> [--frames 0,90] [--style s] [--scale 0.5]
+  demo [--style s] [--video]     uji engine dengan demo 4 gaya
+  studio <slug> [--style s]
+  cek-mesin [--tanpa-whisper] [--tanpa-uji]   (cek komputer, pilih mode GPU, render uji 3 dtk, unduh Whisper)
+  render <slug> [--style s] [--concurrency 6] [--force]   (cek layar penuh dulu; --force melewati)
+  clean <slug> --yes             hapus semua kecuali output/<slug>.mp4/.srt
+root: ${ROOT}`);
+  }
+};
+
+main()
+  .then(() => activity(`■ [${stamp()}] selesai`))
+  .catch((e) => die((e as Error).stack ?? String(e)));

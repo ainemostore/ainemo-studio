@@ -1,0 +1,11 @@
+{
+  "default": "sinematik-manekin",
+  "styles": [
+    {
+      "id": "sinematik-manekin",
+      "name": "Sinematik · Manekin",
+      "icon": "🎬",
+      "desc": "3D Cinematic Explainer: latar gelap tenang, HUD data, manekin kayu bergerak prosedural, mode M/POV/T"
+    }
+  ]
+}
