@@ -63,6 +63,22 @@ Mesin AI (Claude atau Antigravity) dipilih di **⚙ Pengaturan**. Selama AI beke
 Karakter selalu manekin kayu. Untuk benda (mesin, kendaraan, gedung, alat), Claude bisa mencari model berlisensi bebas
 secara otomatis, atau kamu bisa memasang file model milikmu sendiri. Panduan lengkap: **MENAMBAH-ASET-3D.md**.
 
+## Pembaruan & mengembangkan sendiri
+Aplikasi ini milikmu: kamu bebas mengubah skill, aturan, templat, engine, atau menambah alat sendiri.
+- **Pembaruan dari penjual tidak pernah dipasang otomatis.** Studio memberi tahu bila ada versi baru (tombol
+  **⬆ Versi baru**); kamu yang memutuskan lewat ⚙ Pengaturan → **Pembaruan aplikasi** → *Pasang*. Bila ingin bebas
+  bereksperimen tanpa tawaran, centang *Jangan tawari pembaruan*.
+- **File yang sudah kamu ubah tidak akan disentuh pembaruan.** Versi baru dari penjual untuk file itu ditaruh di folder
+  `pembaruan-tertunda\<versi>\` supaya bisa kamu bandingkan dan ambil bagian yang kamu mau. File yang tidak kamu ubah
+  diperbarui seperti biasa.
+- **Tidak pernah disentuh pembaruan:** `projects\`, `output\`, `brand\`, adegan buatanmu di
+  `engine\src\cinematic\pribadi\`, pengaturan, lisensi, dan token. Tempat terbaik untuk pengembanganmu: adegan di
+  `pribadi\`, style baru di `styles\<nama-sendiri>\`, model 3D di `engine\public\assets\models\`.
+- **Rusak setelah bereksperimen?** ⚙ Pengaturan → Pembaruan aplikasi → *File aplikasi yang kamu ubah* →
+  **Kembalikan ke asli** (satu file atau semua). Salinan versimu disimpan dulu di `cadangan-pembaruan\`.
+- **Penting:** kerusakan, error, atau masalah pembaruan akibat perubahan yang kamu buat sendiri di luar tanggung jawab
+  penjual. Bila ragu, kembalikan file ke versi asli dulu sebelum meminta bantuan.
+
 ## Masalah umum
 | Gejala | Solusi |
 |---|---|
