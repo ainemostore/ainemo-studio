@@ -22,7 +22,7 @@ export type EditionInfo = {
 };
 
 // prettier-ignore
-const BAKED = {"product":"ainemo Studio","version":"1.0.0","publicKey":"HSQu0v7LGRBF1D-uC8B-qsyy7DyTuFXs7DaT6YeIZY4","prefix":"AINEMO","vendor":"ainemo.store","support":"Hubungi penjual lewat kontak di halaman pembelian (ainemo.store)."} as Partial<EditionInfo> | null; // edisi jual 1.0.0
+const BAKED = {"product":"ainemo Studio","version":"1.0.1","publicKey":"HSQu0v7LGRBF1D-uC8B-qsyy7DyTuFXs7DaT6YeIZY4","prefix":"AINEMO","vendor":"ainemo.store","support":"Hubungi penjual lewat kontak di halaman pembelian (ainemo.store)."} as Partial<EditionInfo> | null; // edisi jual 1.0.1
 
 let cached: EditionInfo | null = null;
 export const edition = (): EditionInfo => {

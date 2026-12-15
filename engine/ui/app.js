@@ -107,7 +107,9 @@ const aiPicker = () => {
   return `<div class="keep-ai" style="margin-top:10px"><label class="muted" style="font-size:12px">Mesin AI (berlaku untuk tugas berikutnya)</label>
     <select id="ai-mode" style="width:100%;margin-top:4px">${AI_MODES.map(([v, l]) => `<option value="${v}"${a.mode === v ? " selected" : ""}${(v === "claude" && !a.claude) || (v === "agy" && !a.agy) ? " disabled" : ""}>${esc(l)}${(v === "claude" && !a.claude) || (v === "agy" && !a.agy) ? " (tidak terpasang)" : ""}</option>`).join("")}</select>
     ${modelPicker(a)}
-    ${a.agy ? `<div class="acct"><div class="inline" style="justify-content:space-between"><b>Akun Antigravity</b><span class="inline"><button type="button" class="btn sm" data-agy-usage>↻ Cek akun & kuota</button><button type="button" class="btn sm" data-agy-login>🔁 Ganti akun</button></span></div>
+    ${a.claude && a.mode !== "agy" ? `<div class="acct"><div class="inline" style="justify-content:space-between"><b>Akun Claude</b><span class="inline"><button type="button" class="btn sm" data-claude-usage>↻ Cek akun & kuota</button><button type="button" class="btn sm" data-claude-quota>📊 Lihat sisa kuota</button><button type="button" class="btn sm" data-claude-login>🔁 Ganti akun</button></span></div>
+      <pre class="usage" id="claude-usage">${esc(S.claudeUsage ?? "Tekan “Cek akun & kuota” untuk melihat akun Claude yang login.")}</pre></div>` : ""}
+    ${a.agy && a.mode !== "claude" ? `<div class="acct"><div class="inline" style="justify-content:space-between"><b>Akun Antigravity</b><span class="inline"><button type="button" class="btn sm" data-agy-usage>↻ Cek akun & kuota</button><button type="button" class="btn sm" data-agy-login>🔁 Ganti akun</button></span></div>
       <pre class="usage" id="agy-usage">${esc(S.agyUsage ?? "Tekan “Cek akun & kuota” untuk melihat akun yang login dan sisa kuotanya.")}</pre></div>` : ""}
     <p class="hint" style="margin:6px 0 0">Claude: ${a.claude ? "✔ terpasang" : "✖ tidak ada"} · Antigravity: ${a.agy ? "✔ terpasang" : "✖ tidak ada"} · Tugas berikutnya: <b>${esc(aiName())}${modelLabel(a.next) ? ` · ${esc(modelLabel(a.next))}` : ""}</b></p>${quota}</div>`;
 };
@@ -1204,6 +1206,38 @@ document.addEventListener("click", async (e) => {
   }
 });
 document.addEventListener("click", async (e) => {
+  if (e.target.closest("[data-claude-usage]")) {
+    const pre = $("#claude-usage");
+    if (pre) pre.textContent = "Memeriksa akun Claude… (±5–15 detik)";
+    try {
+      S.claudeUsage = (await api("/api/ai/claude-usage")).text;
+    } catch (err) {
+      S.claudeUsage = `Gagal: ${err.message}`;
+    }
+    const p2 = $("#claude-usage");
+    if (p2) p2.textContent = S.claudeUsage;
+    return;
+  }
+  if (e.target.closest("[data-claude-quota]")) {
+    try {
+      await api("/api/ai/claude-quota", { method: "POST" });
+      toast("Jendela Claude dibuka · ketik /usage lalu Enter untuk melihat sisa kuota");
+    } catch (err) {
+      toast(err.message, true);
+    }
+    return;
+  }
+  if (e.target.closest("[data-claude-login]")) {
+    if (!confirm("Ganti akun Claude? Akan terbuka jendela login resmi Claude: akun lama keluar, lalu masuk dengan akun baru lewat browser.")) return;
+    try {
+      await api("/api/ai/claude-login", { method: "POST" });
+      S.claudeUsage = null;
+      toast("Jendela login Claude dibuka · ikuti langkahnya, lalu tekan “Cek akun & kuota”");
+    } catch (err) {
+      toast(err.message, true);
+    }
+    return;
+  }
   if (e.target.closest("[data-agy-usage]")) {
     const pre = $("#agy-usage");
     if (pre) pre.textContent = "Memeriksa akun Antigravity… (±10–30 detik)";

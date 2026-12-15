@@ -1,9 +1,9 @@
 {
  "produk": "ainemo Studio",
- "versi": "1.0.0",
- "tanggal": "2026-12-14",
+ "versi": "1.0.1",
+ "tanggal": "2026-12-15",
  "catatan": [
-  "Rilis pertama: studio, naskah otomatis (beneran/absurd), templat manekin-aksi 4 latar, cek komputer, pembaruan aman."
+  "Pengaturan → Mesin AI: kotak akun kini mengikuti mesin yang dipilih. Saat memilih Claude, “Cek akun & kuota” memeriksa akun Claude-mu, ada tombol “Lihat sisa kuota”, dan “Ganti akun” membuka login resmi Claude."
  ],
  "file": {
   ".claude/skills/ainemo/SKILL.md": "b5109e0abd828fe079e05a35744e0bfa50dcbad36046293a9b5076369ed00f9e",
@@ -17,12 +17,12 @@
   ".gitignore": "32543c41cedaaafe82d771e3ba28ce28d92aedfa7639778bea4440d97eaf0e6d",
   "AGENTS.md": "0dd4ca3dd4143db508b088b39c5cd623abd1dba275bd2d7e276bc7938631af00",
   "Buka Studio.cmd": "b7ed26a643f5b03323b6d9083ed01e767192d245991a459110276e8e9648c39c",
-  "CLAUDE.md": "7346f5a5a3840b1edaf3b678ffaa6f2984850bc57c8fc6cb073fe8fb2e5336bd",
+  "CLAUDE.md": "3a930cccb6e8de1bc255756e16c57289e19e048a33b75491af58a5e6bec66e42",
   "FORMAT-PERINTAH.md": "5abbc2e31414d98b4c0fe37307c70e94cb72527967102081dcef89af6fd1d4a0",
-  "Install.cmd": "beb7179566d6aa595b29d4b0e8a598d379957cec311058cc1beb72e881c118bd",
+  "Install.cmd": "ba959551f56ab4f3294c449ab15081f49b8e898165d92c3b3f531067ae62db1b",
   "LISENSI-PIHAK-KETIGA.md": "a8ebd04caeb5ea3870e9653f9d1ca5b1947efb26b13585a529988b0188dc7a6f",
   "MENAMBAH-ASET-3D.md": "2947849d9a778332e69261912c30311c086ae022eeef10fc7f28cc807bdccdda",
-  "MULAI-DI-SINI.md": "c455b0b71683da46b7efd667d5712605c449de9946cc70f75c43501878dec541",
+  "MULAI-DI-SINI.md": "7fa7777bb607aca090b2161f3f04dc85ea97095e7505967d17df9d15c77a2ef1",
   "docs/gaya-visual-referensi.html": "eeab69e25702d6aa0b0854f704e192cf1fe682fd64b2958905dbba505c4ce498",
   "docs/katalog/manekin-aksi-uji.jpg": "4a8e142750ad50e281bd9ff743fa179b7a74ae90c4e83faae4c814f56d30f2df",
   "docs/katalog/manekin-aksi-uji.scene.json": "4a2908ddd82cef8e1e0449624501313877bc15669d68337e1e5c5a395b30ce0a",
@@ -100,7 +100,7 @@
   "engine/scripts/lib/cek-mesin.ts": "c6d79a3a2bc806321138aa5e76337927fcbfa13ddb246c915f1142b732a2748e",
   "engine/scripts/lib/coverage.ts": "86b3ee5b2724c79763035efb7f7fac0b5bcaa58c7acf1587fbe70bda4b007a02",
   "engine/scripts/lib/dsp.ts": "4a758c2ccf32017beafe7e9608d5540b68b53abf3ceec9095a3829cd0ea403c2",
-  "engine/scripts/lib/edition.ts": "3e60cff1082e7ab997622b3a62ff235678b09f5e3acea24418c585afa344c147",
+  "engine/scripts/lib/edition.ts": "bc1123154b8c47594f5bc632cd6aa15568caa66d19d2a0d83d9f4c5de3408aa0",
   "engine/scripts/lib/gaya-bahasa.ts": "64f45389f1610252fa00357d0857aa5dc4f7cc925010ff6464dbca4f941793c1",
   "engine/scripts/lib/license.ts": "d3da0e8d25f7a1ceb0466c647098e26824b590e3ef5fe2fbc967c05c11984291",
   "engine/scripts/lib/mesin.ts": "3ee9dd7417f7a067740ffa8251a2b93183974f5cf1fba13e292ab3c94f064930",
@@ -112,7 +112,7 @@
   "engine/scripts/lib/sfx.ts": "269984821a86c3aad362a9c11772b2be2e6d730acb8159390acda56163c23091",
   "engine/scripts/lib/validate.ts": "9022bde48ceee861ae32e5ad7b3a024b531bc31037a0ed7266b1496637c124cc",
   "engine/scripts/perbarui.ts": "ae715801e7b49af9a43777752b6aeccc297bb3457e5547c31008a6b38c933824",
-  "engine/scripts/ui.ts": "09d47471e907b0f116cfd9561390add01d6e1abcf33fefef65e71f30cb20bbf1",
+  "engine/scripts/ui.ts": "73bd3a2c9bf3e0dc7cef6dd1da595234555885f3ceb3d612712892a37657db4f",
   "engine/src/AinemoVideo.tsx": "25ed18dba521c278864f851cb26662ce8aa85987f951c2e20595b11f639e1bcf",
   "engine/src/Root.tsx": "aae8d852c02a799c63aca157544f829bd1e5589763a4afa3b5c246cb2e355438",
   "engine/src/UjiMesin.tsx": "6d4defe6cd367d0bec644891a44bfe73939b4e2f5116815adcc1d6e70276d366",
@@ -188,11 +188,11 @@
   "engine/src/three/styles.ts": "0e57482896389af67929a61be5664b3ae86ff338740e1a65d41e779cf73383cf",
   "engine/src/three/textures.ts": "cc26794a1be031a4324d4280e46207cb8e482c634647da59a4dac43987d7f220",
   "engine/tsconfig.json": "de49db5d84cfb78104954fc61c3714d343507726d080ff4aa9d0ca723ca73567",
-  "engine/ui/app.js": "348cd212ee6c5f6bbad78026f90e44f85ed6ed7c1a0c67f6e0d31491dc5cf6ad",
+  "engine/ui/app.js": "3f6aef6990e93b109bf4091fa57a19ef99075bfeadc0ee66e436f286e4481a38",
   "engine/ui/favicon.svg": "1724e8ed6234bc3b3aad3bf03190e268d859271b85b8c622c5d433c12055765b",
   "engine/ui/index.html": "354600722b253b549e481ecc4ce14407af1524b09412fcab359c2dcfce716e77",
   "engine/ui/style.css": "6f1cbf68874f9d77f132e0b209b581167f8e7b861ace67416f6e417653c7dc50",
-  "install.ps1": "e0b6b2525a21c247087e0c6c71ed73d5ffaedc5d0e0d898bf09ca0ab08bde503",
+  "install.ps1": "6a74257211ea2c5536b6f8d651ff8056aee7db8f9dcc9814228e14579d07e103",
   "styles/sinematik-manekin/STYLE.md": "03bf0e62934e1196ae02639625bde8a37cefc66e30cace271507f90d056caa88",
   "styles/styles.json": "eaca7be47020ae50ab423d351529e08c136c0476e4335269ce1cd84c1e764e20"
  }

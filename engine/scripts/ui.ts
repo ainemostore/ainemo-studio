@@ -1242,6 +1242,35 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
     }
     return send(res, 200, out);
   }
+  // akun Claude milik pengguna: status login resmi (claude auth status) + status kuota yang dicatat studio
+  if (method === "GET" && path === "/api/ai/claude-usage") {
+    if (!CLAUDE_BIN) return fail(res, 400, "Claude Code tidak terpasang — jalankan Install.cmd lagi");
+    const r = spawnSync(CLAUDE_BIN, ["auth", "status", "--text"], { encoding: "utf8", shell: /\.cmd$/i.test(CLAUDE_BIN), timeout: 30000, windowsHide: true });
+    let text = `${r.stdout ?? ""}\n${r.stderr ?? ""}`.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").trim();
+    if (r.status !== 0 && !text) text = "Belum login ke akun Claude. Tekan “Ganti akun” untuk login.";
+    const q = aiInfo().claudeQuotaUntil;
+    const quota = q
+      ? `Kuota: HABIS menurut tugas terakhir, dicoba lagi otomatis setelah ${new Date(q).toLocaleString("id-ID")}.`
+      : "Kuota: belum ada tanda habis pada tugas terakhir.";
+    return send(res, 200, { ok: r.status === 0, text: `${text.slice(0, 3000)}\n\n${quota}\nSisa kuota rinci (5 jam & mingguan): tekan “Lihat sisa kuota”, lalu ketik /usage di jendela Claude.` });
+  }
+  // jendela Claude untuk melihat sisa kuota rinci (/usage) — akun milik pengguna sendiri
+  if (method === "POST" && path === "/api/ai/claude-quota") {
+    if (!CLAUDE_BIN) return fail(res, 400, "Claude Code tidak terpasang");
+    if (process.platform !== "win32") return fail(res, 400, "buka terminal lalu jalankan: claude, kemudian ketik /usage");
+    spawn(`start "Sisa kuota Claude - ketik /usage lalu Enter" /D "${ROOT}" cmd /k "${CLAUDE_BIN}"`, { shell: true, stdio: "ignore", detached: true }).unref();
+    return send(res, 200, { ok: true });
+  }
+  // ganti akun Claude: logout lalu login resmi Anthropic di jendela baru (pengguna login dengan akunnya sendiri)
+  if (method === "POST" && path === "/api/ai/claude-login") {
+    if (!CLAUDE_BIN) return fail(res, 400, "Claude Code tidak terpasang");
+    if (job && job.endedAt === null) return fail(res, 409, `masih berjalan: ${job.cmd} ${job.slug} — tunggu selesai sebelum ganti akun`);
+    const q = `"${CLAUDE_BIN}"`;
+    if (process.platform === "win32")
+      spawn(`start "Ganti akun Claude" cmd /c "${q} auth logout & ${q} auth login & echo. & echo Selesai. Jendela ini boleh ditutup. & pause"`, { shell: true, stdio: "ignore", detached: true }).unref();
+    else spawn(`${q} auth logout; ${q} auth login`, { shell: true, stdio: "ignore", detached: true }).unref();
+    return send(res, 200, { ok: true });
+  }
   // akun & sisa kuota Antigravity (agy usage)
   if (method === "GET" && path === "/api/ai/agy-usage") {
     if (!AGY_BIN) return fail(res, 400, "Antigravity CLI tidak terpasang");
