@@ -1,4 +1,4 @@
-# ainemo Studio 1.0.3 — pabrik video animasi 3D (Remotion + three.js)
+# ainemo Studio 1.0.4 — pabrik video animasi 3D (Remotion + three.js)
 
 Ini edisi jual ainemo Studio yang dipasang oleh pembeli. "Pemilik channel" / "pengguna" di bawah berarti pembeli ini.
 Baca seluruhnya sebelum bekerja di folder ini.
