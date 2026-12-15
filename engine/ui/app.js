@@ -35,7 +35,7 @@ const alurOf = (md) => (/^-\s*Alur cerita:\s*absurd/im.test(md ?? "") ? "absurd"
 const ALUR_TXT = { absurd: "🎭 Cerita absurd", beneran: "📖 Cerita beneran" };
 const ABSURD_KATA = { 60: "130–140", 80: "175–185", 100: "220–230", 120: "265–275" };
 const cleanBtn = (slug, title, cls = "sm") => `<button class="btn ${cls} danger-ghost" data-clean="${esc(slug)}" data-title="${esc(title)}" ${running() ? "disabled" : ""}>🧹 Bersihkan</button>`;
-const TASK_LABEL = { "claude:audio": "Claude menyiapkan naskah dari suaramu", "claude:paket": "Claude menyiapkan paket unggah", "claude:naskah": "Claude menulis naskah", "claude:video": "Claude membuat animasi & render", "claude:ask": "Claude mengerjakan pesanmu" };
+const TASK_LABEL = { "claude:audio": "Claude menyiapkan naskah dari suaramu", "claude:paket": "Claude menyiapkan paket unggah", "claude:naskah": "Claude menulis naskah", "claude:video": "Claude membuat animasi & render", "claude:ask": "Claude mengerjakan pesanmu", "claude:lanjut": "Claude melanjutkan pekerjaan yang terhenti" };
 const jobLabel = (j) => (TASK_LABEL[j.cmd] ?? j.cmd).replace(/^Claude\b/, j.engine ?? "Claude");
 // mesin AI: Claude Code (akun Claude) atau Antigravity CLI (akun Google)
 const AI_MODES = [
@@ -418,10 +418,24 @@ const nextBtn = (d, key, label) => `<a class="btn primary" href="#/p/${d.slug}/$
 const guide = (what, todo) => `<div class="guide"><div><b>Apa yang terjadi di sini</b><p>${what}</p></div><div><b>Yang perlu kamu lakukan</b><ol>${todo.map((t) => `<li>${t}</li>`).join("")}</ol></div></div>`;
 
 /** kartu "Claude sedang bekerja" */
+const PEND_TASK = { audio: "Naskah dari suaramu", naskah: "Menulis naskah", video: "Animasi & render", ask: "Pesan revisi", paket: "Paket unggah" };
+const PEND_WHY = { limit: "limit akun AI habis", gagal: "berhenti karena galat", berhenti: "kamu hentikan" };
+/** tugas yang terhenti (limit/galat): tombol Lanjutkan, tanpa mengulang dari awal (pemilik 2026-12-16) */
+const pendingBox = (d) => {
+  const p = d.claude?.pending;
+  if (!p || S.job?.running) return "";
+  const auto =
+    p.reason === "limit"
+      ? p.auto >= 3
+        ? "Lanjut otomatis sudah dicoba 3 kali; tekan Lanjutkan bila limit sudah pulih."
+        : `Akan dilanjutkan otomatis${p.quotaUntil ? ` setelah limit pulih (±${esc(fmtDate(p.quotaUntil))})` : ""}${d.claude?.watchLogin ? ", atau begitu login akun baru selesai" : " atau begitu kamu ganti akun lewat ⚙ Pengaturan"}.`
+      : "Sisa pekerjaannya bisa dilanjutkan tanpa mengulang dari awal.";
+  return `<div class="card working" style="border-color:#f0a020"><div style="font-size:22px">⏸</div><div style="flex:1"><b>${esc(PEND_TASK[p.task] ?? p.task)} terhenti · ${esc(PEND_WHY[p.reason] ?? p.reason)}</b><p class="hint" style="margin:4px 0 0">${auto}</p></div>${claudeBtn("lanjut", "▶ Lanjutkan")}</div>`;
+};
 const working = (d, text) =>
   claudeRunning(d)
     ? `<div class="card working"><div class="spinner"></div><div><b>${esc(jobLabel(S.job))}…</b><p class="hint" style="margin:4px 0 0">${text} Pantau langkah-langkahnya di panel <b>Aktivitas</b>. Halaman ini diperbarui otomatis; boleh ditinggal.</p></div></div>`
-    : "";
+    : pendingBox(d);
 
 /** balasan terakhir Claude + kotak pesan (pengganti chat) */
 const claudeBox = (d, placeholder, examples = []) => {

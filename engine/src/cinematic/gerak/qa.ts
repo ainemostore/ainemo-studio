@@ -29,6 +29,7 @@ export const fk = (f: Frame) => {
   const U = f.U.clone().normalize();
   const torso = f.torso.clone().normalize();
   const Lt = L.clone().sub(torso.clone().multiplyScalar(L.dot(torso))).normalize();
+  if (f.chestYaw) Lt.applyAxisAngle(torso, f.chestYaw).normalize();
   const fwd = v3().crossVectors(Lt, torso).normalize();
   const P = f.P.clone();
   const base = P.clone().addScaledVector(U, d.spineUp);

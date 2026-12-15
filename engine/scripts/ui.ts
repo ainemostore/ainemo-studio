@@ -314,13 +314,13 @@ const projectDetail = (slug: string) => {
     },
     paths: { dir: p.dir, voice: p.voice, narasi: p.narasiTxt, mp4: p.outMp4, out: p.outDir },
     job: job && job.slug === slug ? publicJob() : null,
-    claude: { available: aiAvailable(), ...claudeState(slug) },
+    claude: { available: aiAvailable(), ...claudeState(slug), pending: pendingOf(slug), watchLogin: Date.now() < loginWatch.until },
     paket: paketInfo(slug),
   };
 };
 
 // ---------------------------------------------------------------- job (satu per waktu)
-type Job = { id: number; cmd: string; slug: string; args: string[]; startedAt: number; endedAt: number | null; code: number | null; proc: ChildProcess | null; tail: string[]; engine?: Engine };
+type Job = { id: number; cmd: string; slug: string; args: string[]; startedAt: number; endedAt: number | null; code: number | null; proc: ChildProcess | null; tail: string[]; engine?: Engine; stopped?: boolean };
 let job: Job | null = null;
 let jobSeq = 0;
 const publicJob = () => (job ? { id: job.id, cmd: job.cmd, slug: job.slug, args: job.args, startedAt: job.startedAt, endedAt: job.endedAt, code: job.code, running: job.endedAt === null, engine: job.engine ? AI_NAME[job.engine] : null } : null);
@@ -363,6 +363,7 @@ const startJob = (cmd: string, slug: string, extra: string[], script = "scripts/
 
 const stopJob = () => {
   if (!job?.proc?.pid) return false;
+  job.stopped = true;
   // render membuka banyak proses Chrome: matikan seluruh pohon proses
   if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(job.proc.pid), "/T", "/F"]);
   else job.proc.kill("SIGTERM");
@@ -481,7 +482,7 @@ const quotaResetAt = (msg: string): Date => {
   }
   return new Date(now.getTime() + 3600000); // tidak terbaca: coba Claude lagi 1 jam kemudian
 };
-const QUOTA_RE = /hit your (weekly |session |daily |opus |usage )?limit|usage limit reached|limit reached.*resets/i;
+const QUOTA_RE = /hit your [\w -]{0,24}limit|usage limit reached|limit reached.*resets/i;
 
 /** alat yang boleh dipakai Claude tanpa ditanya (selain ini otomatis ditolak; tidak ada rm / mode bypass) */
 const CLAUDE_TOOLS = [
@@ -503,8 +504,10 @@ const SYSTEM_BASE = [
   ".claude/skills/ainemo/references/sinematik.md (gaya 3D Cinematic Explainer, protokol realisme).",
   "ATURAN PEMILIK 2026-12-15: bila script.md berisi \"- Alur cerita: absurd\", setiap penulisan & revisi naskah WAJIB mengikuti .claude/skills/ainemo/references/alur-absurd.md;",
   "ATURAN PEMILIK 2026-12-14: di layar animasi HANYA logo + subtitle — jangan membuat keterangan teks apa pun (Stat/Headline/label mati otomatis);",
-  "pakai templat & gerak yang sudah di-ACC (lihat docs/katalog-visual.html & sinematik.md); gerak manekin baru hanya bila topik membutuhkannya dan wajib lolos checkMotion;",
+  "pakai templat & gerak yang sudah di-ACC (lihat docs/katalog-visual.html & sinematik.md); gerak karakter baru hanya bila topik membutuhkannya dan wajib lolos checkMotion;",
   "setiap still/render wajib bersih dari temuan [QA] (tembus, kepala/leher, teks di layar) — perbaiki, jangan dilewati.",
+  "ATURAN PEMILIK 2026-12-16: TOKOH UTAMA = karakter kapsul <TokohUtama> dari engine/src/cinematic/kapsul.tsx (cowok ±24 th, rambut crop + fade hitam kecokelatan, kaos hitam, levis, sepatu hitam; tampilan terkunci) — manekin kayu TIDAK dipakai lagi.",
+  "Karakter tambahan/lain (ibu-ibu, bapak-bapak, warga, penjual, pembeli, petugas, pejabat, presiden, kerumunan) wajib dipisahkan dan memakai <Kapsul jenis=bapak|ibu|cowok|cewek> sesuai gender & umur, tampil beda dari tokoh utama; gerak memakai pustaka gerak yang sudah di-ACC (rangka sama).",
   "Style video proyek tercatat di script.md ('- Style video: <id>', kosong = sinematik-manekin): sebelum menyusun storyboard/adegan, baca styles/<id>/STYLE.md dan ikuti; jangan mencampur style.",
   "Jangan pernah memakai --force, jangan menghapus file, jangan menjalankan perintah clean. Bila cek layar penuh menolak adegan yang memang sengaja gelap, berhenti dan sebutkan adegannya di ringkasan: pemilik punya tombol 'Render paksa' di studio.",
   "Balas pemilik dalam bahasa Indonesia.",
@@ -580,7 +583,9 @@ const ensureAgyPermissions = (log: (l: string) => void) => {
 
 type ClaudeRun = { at: string; task: string; ask: string | null; ok: boolean | null; result: string | null; sec: number | null; engine?: Engine };
 /** sessionId = sesi Claude Code; agyConversation = percakapan Antigravity (keduanya terpisah, tidak bisa saling melanjutkan) */
-type ClaudeState = { sessionId: string | null; agyConversation?: string | null; runs: ClaudeRun[] };
+/** tugas AI yang terhenti sebelum selesai (limit akun / galat / dihentikan) — dasar tombol "Lanjutkan" & lanjut otomatis (pemilik 2026-12-16) */
+type Pending = { task: string; b: Record<string, unknown>; reason: "limit" | "gagal" | "berhenti"; at: string; engine: Engine; quotaUntil: string | null; account: string | null; auto: number };
+type ClaudeState = { sessionId: string | null; agyConversation?: string | null; runs: ClaudeRun[]; pending?: Pending | null };
 const claudeFile = (slug: string) => join(proj(slug).build, "claude.json");
 const claudeState = (slug: string): ClaudeState => safeJson<ClaudeState>(claudeFile(slug)) ?? { sessionId: null, runs: [] };
 const saveClaude = (slug: string, st: ClaudeState) => {
@@ -588,7 +593,57 @@ const saveClaude = (slug: string, st: ClaudeState) => {
   writeFileSync(claudeFile(slug), JSON.stringify(st, null, 2), "utf8");
 };
 
-const TASK_LABEL: Record<string, string> = { audio: "menyiapkan naskah dari suaramu", naskah: "menulis naskah", video: "membuat animasi & render", ask: "mengerjakan pesanmu", paket: "menyiapkan paket unggah" };
+const TASK_LABEL: Record<string, string> = { audio: "menyiapkan naskah dari suaramu", naskah: "menulis naskah", video: "membuat animasi & render", ask: "mengerjakan pesanmu", paket: "menyiapkan paket unggah", lanjut: "melanjutkan pekerjaan yang terhenti" };
+const RESUMABLE = ["audio", "naskah", "video", "ask", "paket"];
+/** ekor log aktivitas proyek (untuk prompt lanjutan) */
+const activityTail = (slug: string, n = 40) => {
+  try {
+    const lines = readFileSync(activityPath(slug), "utf8").split(/\r?\n/).filter((l) => l.trim());
+    return lines.slice(-n).map((l) => (l.length > 240 ? `${l.slice(0, 240)}…` : l)).join("\n").slice(-5000);
+  } catch {
+    return "";
+  }
+};
+/** akun Claude yang sedang login (email), untuk mendeteksi ganti akun */
+const claudeAccount = (): string | null => {
+  if (!CLAUDE_BIN) return null;
+  try {
+    const r = spawnSync(CLAUDE_BIN, ["auth", "status", "--text"], { encoding: "utf8", shell: /\.cmd$/i.test(CLAUDE_BIN), timeout: 30000, windowsHide: true });
+    if (r.status !== 0) return null;
+    return /[\w.+-]+@[\w-]+(\.[\w-]+)+/.exec(`${r.stdout ?? ""}`)?.[0]?.toLowerCase() ?? null;
+  } catch {
+    return null;
+  }
+};
+/** tugas tertunda proyek: yang tercatat, atau (proyek lama) diturunkan dari run terakhir yang gagal */
+const pendingOf = (slug: string): Pending | null => {
+  const st = claudeState(slug);
+  if (st.pending !== undefined) return st.pending;
+  const last = st.runs[st.runs.length - 1];
+  if (!last || last.ok !== false || !RESUMABLE.includes(last.task)) return null;
+  const tail = activityTail(slug, 30);
+  const q = tail.split("\n").reverse().find((l) => QUOTA_RE.test(l)) ?? (last.result && QUOTA_RE.test(last.result) ? last.result : null);
+  return {
+    task: last.task,
+    b: last.ask ? { message: last.ask } : {},
+    reason: q ? "limit" : "gagal",
+    at: last.at,
+    engine: last.engine ?? "claude",
+    quotaUntil: q ? quotaResetAt(q).toISOString() : null,
+    account: null,
+    auto: 0,
+  };
+};
+const REASON_TEXT: Record<Pending["reason"], string> = { limit: "limit pemakaian akun AI habis", gagal: "proses berhenti dengan galat", berhenti: "dihentikan pemilik dari studio" };
+const lanjutPrompt = (slug: string, pend: Pending) =>
+  [
+    ownerSettings(slug, pend.b),
+    `LANJUTAN TUGAS: "${TASK_LABEL[pend.task] ?? pend.task}" untuk proyek ${slug} terhenti sebelum selesai (${REASON_TEXT[pend.reason]}).`,
+    "JANGAN mengulang dari awal dan jangan mengulang langkah yang hasilnya sudah ada di disk. Periksa dulu keadaan proyek (script.md, scene.json, adegan di engine/src/cinematic/pribadi, laporan still/QA, gerbang render, output)",
+    "lalu kerjakan HANYA sisa pekerjaannya sampai tugas asli tuntas, termasuk ringkasan akhir yang diminta tugas asli. Ikuti mode hemat token.",
+    `Log aktivitas terakhir sebelum terhenti:\n${activityTail(slug) || "(kosong)"}`,
+    `\nTugas asli (rujukan saja, jangan diulang dari awal): ${claudePrompt0(pend.task, slug, pend.b)}`,
+  ].join("\n");
 /** pengaturan pemilik dari kepala script.md — disertakan di SETIAP tugas AI (naskah, animasi, revisi, paket) */
 const ownerSettings = (slug: string, b: Record<string, unknown>) => {
   const p = proj(slug);
@@ -722,7 +777,11 @@ const startClaude = (task: string, slug: string, b: Record<string, unknown>, for
   if (!eng) throw new Error(noEngineMsg());
   const name = AI_NAME[eng];
   const st = claudeState(slug);
-  const prompt = claudePrompt(task, slug, b);
+  const prev = task === "lanjut" ? pendingOf(slug) : null;
+  if (task === "lanjut" && !prev) throw new Error("tidak ada pekerjaan yang terhenti di proyek ini");
+  const baseTask = prev ? prev.task : task;
+  const baseB = prev ? prev.b : b;
+  const prompt = prev ? lanjutPrompt(slug, prev) : claudePrompt(task, slug, b);
   let bin: string;
   let args: string[];
   if (eng === "claude") {
@@ -742,7 +801,7 @@ const startClaude = (task: string, slug: string, b: Record<string, unknown>, for
   job = j;
   let quotaMsg: string | null = null;
   const act = (line: string) => {
-    if (eng === "claude" && !quotaMsg && QUOTA_RE.test(line)) quotaMsg = line.replace(/^\S+\s/, "").trim();
+    if (eng === "claude" && !quotaMsg && QUOTA_RE.test(line) && /resets|limit/i.test(line)) quotaMsg = line.replace(/^\S+\s/, "").trim();
     j.tail.push(line);
     if (j.tail.length > 400) j.tail.splice(0, j.tail.length - 400);
     try {
@@ -901,10 +960,22 @@ const startClaude = (task: string, slug: string, b: Record<string, unknown>, for
     if (eng === "claude") now.sessionId = sessionId ?? now.sessionId;
     else now.agyConversation = sessionId ?? now.agyConversation ?? null;
     now.runs[now.runs.length - 1] = run;
+    if (run.ok) now.pending = null;
+    else if (RESUMABLE.includes(baseTask))
+      now.pending = {
+        task: baseTask,
+        b: baseB,
+        reason: quotaMsg ? "limit" : j.stopped ? "berhenti" : "gagal",
+        at: new Date().toISOString(),
+        engine: eng,
+        quotaUntil: quotaMsg ? quotaResetAt(quotaMsg).toISOString() : null,
+        account: quotaMsg && eng === "claude" ? claudeAccount() : null,
+        auto: prev?.auto ?? 0,
+      };
     saveClaude(slug, now);
     act(`■ [${stamp()}] ${name} ${run.ok ? "selesai" : "gagal"} · ${Math.floor(run.sec / 60)} mnt ${run.sec % 60} dtk`);
     // alur "Sudah punya MP3": naskah dari suara selesai → beri nama folder dari judul → langsung animasi & render
-    if (task === "audio" && run.ok && !quotaMsg) {
+    if (baseTask === "audio" && run.ok && !quotaMsg) {
       try {
         const to = finishAudio(slug);
         act(`✔ Folder proyek diberi nama: projects/${to}`);
@@ -915,9 +986,9 @@ const startClaude = (task: string, slug: string, b: Record<string, unknown>, for
     }
     // cadangan otomatis: kuota Claude habis → tugas yang sama langsung dikerjakan Antigravity
     if (quotaMsg && !forced && aiConf().mode === "auto" && AGY_BIN) {
-      act(`↻ Kuota Claude habis: tugas ini dialihkan otomatis ke Antigravity.`);
+      act(`↻ Kuota Claude habis: sisa tugas ini dilanjutkan otomatis oleh Antigravity.`);
       try {
-        startClaude(task, slug, b, "agy");
+        startClaude("lanjut", slug, {}, "agy");
       } catch (e) {
         act(`✖ Gagal mengalihkan ke Antigravity: ${(e as Error).message}`);
       }
@@ -1265,6 +1336,8 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
   if (method === "POST" && path === "/api/ai/claude-login") {
     if (!CLAUDE_BIN) return fail(res, 400, "Claude Code tidak terpasang");
     if (job && job.endedAt === null) return fail(res, 409, `masih berjalan: ${job.cmd} ${job.slug} — tunggu selesai sebelum ganti akun`);
+    loginWatch.from = claudeAccount();
+    loginWatch.until = Date.now() + 30 * 60000;
     const q = `"${CLAUDE_BIN}"`;
     if (process.platform === "win32")
       spawn(`start "Ganti akun Claude" cmd /c "${q} auth logout & ${q} auth login & echo. & echo Selesai. Jendela ini boleh ditutup. & pause"`, { shell: true, stdio: "ignore", detached: true }).unref();
@@ -1491,7 +1564,16 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
       if (job && job.endedAt === null) return fail(res, 409, `tunggu dulu: ${job.cmd} ${job.slug} masih berjalan`);
       const b = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
       const task = String(b.task ?? "");
-      if (!["naskah", "video", "ask", "paket"].includes(task)) return fail(res, 400, "tugas tidak dikenal");
+      if (!["naskah", "video", "ask", "paket", "lanjut"].includes(task)) return fail(res, 400, "tugas tidak dikenal");
+      if (task === "lanjut") {
+        const pend = pendingOf(slug);
+        if (!pend) return fail(res, 400, "tidak ada pekerjaan yang terhenti di proyek ini");
+        // akun Claude sudah diganti → tanda "kuota habis" milik akun lama tidak berlaku lagi
+        if (pend.reason === "limit" && claudeQuotaActive()) {
+          const acc = claudeAccount();
+          if (acc && acc !== pend.account) saveAiConf({ claudeQuotaUntil: null, claudeQuotaMsg: null });
+        }
+      }
       if (task === "paket" && !existsSync(p.outMp4)) return fail(res, 400, "render video dulu");
       if (task === "video" && !existsSync(p.voice)) return fail(res, 400, "unggah suara (voice.mp3) dulu di langkah 2");
       if (task === "ask" && String(b.message ?? "").trim().length < 3) return fail(res, 400, "tulis pesannya dulu");
@@ -1527,6 +1609,46 @@ const server = createServer((req, res) => {
     else res.end();
   });
 });
+// ---------------------------------------------------------------- lanjut otomatis (pemilik 2026-12-16)
+/** tugas yang terhenti karena limit dilanjutkan sendiri saat limit pulih atau setelah ganti akun Claude di studio */
+const loginWatch: { from: string | null; until: number } = { from: null, until: 0 };
+const AUTO_MAX = 3;
+const autoResume = () => {
+  if (job && job.endedAt === null) return;
+  const live = existsSync(PROJECTS) ? readdirSync(PROJECTS).filter((d) => /^[a-z0-9-]+$/.test(d) && existsSync(proj(d).dir)) : [];
+  const cands = live
+    .map((slug) => ({ slug, pend: pendingOf(slug) }))
+    .filter((c): c is { slug: string; pend: Pending } => !!c.pend && c.pend.reason === "limit" && c.pend.auto < AUTO_MAX && Date.now() - Date.parse(c.pend.at) < 24 * 3600000)
+    .sort((a, b) => Date.parse(b.pend.at) - Date.parse(a.pend.at));
+  if (!cands.length) return;
+  const { slug, pend } = cands[0];
+  let why: string | null = null;
+  if (pend.quotaUntil && Date.now() >= Date.parse(pend.quotaUntil) + 60000) why = "limit akun sudah pulih";
+  if (!why && Date.now() < loginWatch.until) {
+    const acc = claudeAccount();
+    if (acc && acc !== loginWatch.from) {
+      why = `akun Claude sudah diganti (${acc})`;
+      loginWatch.until = 0;
+      saveAiConf({ claudeQuotaUntil: null, claudeQuotaMsg: null });
+    }
+  }
+  if (!why) return;
+  const st = claudeState(slug);
+  st.pending = { ...pend, auto: pend.auto + 1 };
+  saveClaude(slug, st);
+  try {
+    appendFileSync(activityPath(slug), `\n↻ Lanjut otomatis (${why}) · percobaan ${pend.auto + 1}/${AUTO_MAX}\n`, "utf8");
+    startClaude("lanjut", slug, {});
+  } catch (e) {
+    try {
+      appendFileSync(activityPath(slug), `✖ Lanjut otomatis gagal dimulai: ${(e as Error).message}\n`, "utf8");
+    } catch {
+      /* abaikan */
+    }
+  }
+};
+setInterval(autoResume, 60000).unref();
+
 // studio sudah menyala (mis. dibuka dua kali lewat peluncur tersembunyi): cukup buka browser lalu keluar
 server.on("error", (e: NodeJS.ErrnoException) => {
   if (e.code !== "EADDRINUSE") throw e;

@@ -3,6 +3,7 @@ import type React from "react";
 import { PRIVATE_SCENES } from "./pribadi/index.tsx";
 import { UjiGait } from "./scenes/uji-gait.tsx";
 import { UjiJalan } from "./scenes/uji-jalan.tsx";
+import { UjiKapsul } from "./scenes/uji-kapsul.tsx";
 import { UjiDuduk } from "./scenes/uji-duduk.tsx";
 import { UjiAngkat } from "./scenes/uji-angkat.tsx";
 import { UjiDorong } from "./scenes/uji-dorong.tsx";
@@ -60,6 +61,7 @@ export const CINEMATIC: Record<string, React.FC<CineProps>> = {
   "manekin-uji": ManekinUji,
   "uji-gait": UjiGait,
   "uji-jalan": UjiJalan,
+  "uji-kapsul": UjiKapsul,
   "uji-duduk": UjiDuduk,
   "uji-angkat": UjiAngkat,
   "uji-dorong": UjiDorong,

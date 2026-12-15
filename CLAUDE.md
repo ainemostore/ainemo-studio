@@ -1,4 +1,4 @@
-# ainemo Studio 1.0.2 — pabrik video animasi 3D (Remotion + three.js)
+# ainemo Studio 1.0.3 — pabrik video animasi 3D (Remotion + three.js)
 
 Ini edisi jual ainemo Studio yang dipasang oleh pembeli. "Pemilik channel" / "pengguna" di bawah berarti pembeli ini.
 Baca seluruhnya sebelum bekerja di folder ini.
@@ -35,8 +35,9 @@ Alur     : beneran / absurd   (kosong = beneran)
 Style    : <id style dari styles/styles.json>   (kosong = sinematik-manekin)
 ```
 Hanya **Judul** yang wajib. Claude yang menentukan slug, mood musik, palet, naskah, dan seluruh adegan.
-**Kata "Karakter 3D" / "karakter" / "orang" di Catatan atau naskah = karakter resmi style proyek** (style
-`sinematik-manekin`: MANEKIN KAYU, selalu, tanpa ditanyakan). Setiap aksinya dipecah menjadi langkah nyata berurutan
+**Kata "Karakter 3D" / "karakter" / "orang" di Catatan atau naskah = tokoh utama resmi style proyek** (style
+`sinematik-manekin`: TOKOH UTAMA KAPSUL `TokohUtama`, tanpa ditanyakan; id style tetap `sinematik-manekin`). **Karakter (keputusan pemilik 2026-12-16, menggantikan manekin kayu): TOKOH UTAMA = karakter kartun 3D kapsul `TokohUtama` (`engine/src/cinematic/kapsul.tsx`)** — cowok ±24 tahun, rambut textured crop + fade samping warna hitam kecokelatan (rujukan foto pemilik), kaos hitam lengan pendek, celana levis, sepatu hitam; tampilannya dikunci di `TOKOH_UTAMA` dan sama di semua video. Manekin kayu TIDAK dipakai lagi kecuali pemilik memintanya. **Karakter tambahan/lain** (ibu-ibu, bapak-bapak, warga, penjual, pembeli, petugas, pejabat, presiden, kerumunan, dll.) wajib dipisahkan dari tokoh utama dan memakai `Kapsul` jenis `bapak` / `ibu` / `cowok` / `cewek` (wajah kartun, tubuh kapsul berbaju, tangan bulat, tanpa papan nama bertulisan) sesuai gender & umur. Rangka & gerak keduanya = pustaka gerak yang sudah di-ACC (`gerak/*.ts`, rangka `solveMannequin`).
+Setiap aksi karakter utama dipecah menjadi langkah nyata berurutan
 (raih → pegang → tarik/dorong → lepas, tumpuan diam) dan dibuat sebagai gerak prosedural; aksi yang belum ada di pustaka
 wajib lolos klip uji dulu. Detail per style: `styles/<id>/STYLE.md`.
 
@@ -155,7 +156,7 @@ pemilik menyetujui (tombol Final/clean di studio, atau jawaban di chat).
   dengan voice-over (timestamp kata dari Whisper), kata yang sedang diucapkan disorot.
 
 ## Style video: HANYA `sinematik-manekin` (keputusan pemilik 2026-12-14)
-Channel memakai **satu style saja: `sinematik-manekin`** (3D Cinematic Explainer + manekin kayu, disetujui pemilik).
+Channel memakai **satu style saja: `sinematik-manekin`** (3D Cinematic Explainer; karakter kartun kapsul sejak 2026-12-16, dulu manekin kayu).
 Aturan visualnya: `styles/sinematik-manekin/STYLE.md` — **baca dan ikuti seluruhnya sebelum menulis storyboard/adegan.**
 Aturan di CLAUDE.md ini (format perintah, gaya bahasa, hook & akhir, kategori, spesifikasi, teknis, audio, pembersihan,
 lisensi) tetap berlaku. Semua pengembangan diarahkan ke style ini. Style lain tidak dibuat kecuali
@@ -199,7 +200,7 @@ Gaya lama (hanya bila pemilik memintanya eksplisit): Gaya: `lowpoly` (flatShadin
   latar yang menghidupkan adegan. Engine mengisinya lewat set lingkungan otomatis (`set`: meadow/town/city/forest/
   sea/studio/room, `engine/src/scene/sets.ts`). `still` melaporkan wilayah kosong per adegan, dan `render` menolak
   video yang melanggar. Transisi `fade` berupa kilatan terang, bukan layar putih.
-- **Pemeriksa QA otomatis (sejak 2026-12-14)**: `still` & `render` mencatat `✖ [QA]` untuk manekin tembus, kepala/leher lepas,
+- **Pemeriksa QA otomatis (sejak 2026-12-14)**: `still` & `render` mencatat `✖ [QA]` untuk karakter (kapsul/manekin) tembus, kepala/leher lepas,
   dan teks bertabrakan (`qa.json`); gerbang render menolak bila still cek punya temuan. Wajib diperbaiki, bukan di-`--force`.
 - **Aturan adegan, karakter, dan gerak ditentukan STYLE.md style proyek** (lihat "Style video"). Untuk `sinematik-manekin`:
   `styles/sinematik-manekin/STYLE.md`.

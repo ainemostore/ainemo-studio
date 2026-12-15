@@ -37,7 +37,8 @@ import { pointAt, standFrame } from "./gerak/tunjuk.ts";
 import type { Frame } from "./actor.tsx";
 import { Headline, Hud, Stat } from "./labels.tsx";
 import { clamp01, easeInOut, glowTex, ramp, rnd } from "./look.ts";
-import { Mannequin, manToWorld } from "./manekin.tsx";
+import { manToWorld } from "./manekin.tsx";
+import { TokohUtama } from "./kapsul.tsx";
 import { Model } from "./model.tsx";
 import { Kardus, Kursi, Peti } from "./perabot.tsx";
 import { Backdrop, Bokeh, Camera, CineCanvas, Glow, GridWall, useSec, type CamKey, type V3 } from "./stage.tsx";
@@ -544,8 +545,8 @@ export const BenarSalah: React.FC<CineProps> = ({ beats, dur, params }) => {
       <SinarDebu from={[0.6, 3.4, 0.3]} to={[0.6, 0, 0]} radius={0.9} color="#8ff5df" t={t} count={90} opacity={0.6 + 0.4 * kB} />
       {lantaiSisi(atS, pS.maju, "#ff3b4f")}
       {lantaiSisi(atB, pB.maju, "#2fe0c0")}
-      <Mannequin at={treadmill(atS, pS.maju)} frame={pS.frame} />
-      <Mannequin at={treadmill(atB, pB.maju)} frame={pB.frame} />
+      <TokohUtama at={treadmill(atS, pS.maju)} frame={pS.frame} />
+      <TokohUtama at={treadmill(atB, pB.maju)} frame={pB.frame} />
       {pS.benda}
       {pB.benda}
       {pS.kursi ? <Kursi at={manToWorld(new THREE.Vector3(chairAt().x, 0, chairAt().z), atS)} yaw={atS.yaw} seatH={chairAt().seatH} /> : null}

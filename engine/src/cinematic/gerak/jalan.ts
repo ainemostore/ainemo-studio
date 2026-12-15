@@ -5,6 +5,12 @@
  * dengan kaki di sisinya; pinggul naik-turun & bergeser ke atas kaki tumpu.
  * Ruang lokal manekin: +z = depan, +x = kiri, +y = atas. Semua dihitung dari waktu t (deterministik).
  * Kaki memakai IK dua ruas (pinggul → pergelangan) agar tapak tumpu tidak meluncur.
+ *
+ * REVISI HALUS (pemilik 2026-12-16, "jalan masih patah-patah"): semua lintasan kini menyambung tanpa lompatan kecepatan.
+ *  - tinggi pinggul = kurva naik-turun analitik (terendah saat kedua kaki menapak, tertinggi saat kaki ayun lewat),
+ *    tingginya dipas sekali per ukuran tubuh agar kaki tumpu selalu terjangkau (dulu: dikunci ulang tiap tumit menapak → sentakan);
+ *  - kaki ayun mulai dari kecepatan nol saat jari terangkat lalu melambat sebelum tumit menapak (dulu: langsung melesat);
+ *  - gerak sekunder: bahu berputar berlawanan pinggul (chestYaw), lengan berayun sedikit terlambat dengan siku lentur.
  */
 import * as THREE from "three";
 import type { ActorDims, ArmT, Frame, LegT } from "../actor.tsx";
@@ -43,6 +49,14 @@ export const WALK = {
   foreOut: 0.06,
   /** geser samping panggul ke atas kaki tumpu (m) */
   sway: 0.022,
+  /** naik-turun pinggul (m, puncak ke lembah) */
+  bob: 0.032,
+  /** fase titik terendah pinggul setelah tumit menapak (porsi siklus) */
+  bobPh: 0.05,
+  /** keterlambatan ayunan lengan terhadap kaki (rad) */
+  armLag: 0.28,
+  /** putaran bahu berlawanan putaran panggul (porsi) */
+  chestCounter: 0.9,
 };
 export type WalkCfg = typeof WALK;
 /** opsi gerak jalan: tubuh lain memberi ukuran `d` + parameter langkah `w`; kosong = manekin (ACC, tidak berubah) */
@@ -101,15 +115,18 @@ export const footAt = (t: number, side: "l" | "r", o: WalkOpt = {}): FootState =
   const k = (c - WALK.stance) / (1 - WALK.stance);
   const pFrom = 0.42;
   const pTo = -0.22;
-  const p = pFrom + (pTo - pFrom) * smooth(k * 1.15);
+  const p = pFrom + (pTo - pFrom) * smooth(k);
   const dir = v3(0, -Math.sin(p), Math.cos(p));
   const zStart = plantZ(n) + WALK.toe - WALK.toe * Math.cos(pFrom);
   const yStart = WALK.ankleY + WALK.toe * Math.sin(pFrom);
   const zEnd = plantZ(n + 1);
   const yEnd = WALK.ankleY;
-  const lift = WALK.lift * Math.sin(Math.PI * Math.min(1, k * 1.1));
+  // angkat kaki: puncak sedikit di awal ayunan, kecepatan vertikal nol di kedua ujung
+  const lift = WALK.lift * Math.pow(Math.sin(Math.PI * Math.pow(k, 0.85)), 2);
+  // maju: profil kecepatan lonceng (campuran quintic & kosinus) — mulai & berhenti tanpa sentakan
+  const e = 0.75 * smooth(k) + 0.125 * (1 - Math.cos(Math.PI * k));
   return {
-    ankle: v3(x, yStart + (yEnd - yStart) * smooth(k * 1.6) + lift, zStart + (zEnd - zStart) * (0.55 * k * (2 - k) + 0.45 * smooth(k))),
+    ankle: v3(x, yStart + (yEnd - yStart) * smooth(k) + lift, zStart + (zEnd - zStart) * e),
     dir: dir.length() > 0 ? dir.normalize() : flatDir,
     planted: false,
     k,
@@ -129,11 +146,6 @@ const ik2 = (a: THREE.Vector3, t: THREE.Vector3, l1: number, l2: number, pole: T
   return a.clone().add(dir.multiplyScalar(x)).add(pp.multiplyScalar(h));
 };
 
-/** minimum halus (tanpa patahan gerak) */
-const softMin = (a: number, b: number, k: number) => {
-  const m = Math.min(a, b);
-  return m - k * Math.log(Math.exp((m - a) / k) + Math.exp((m - b) / k));
-};
 
 /** tinggi pusat panggul tertinggi yang masih menjangkau kedua tapak (kaki hampir lurus, tidak pernah terkunci) */
 const reachY = (ankle: THREE.Vector3, P: { x: number; z: number }, sd: number, maxLeg: number, M: ActorDims) => {
@@ -141,6 +153,38 @@ const reachY = (ankle: THREE.Vector3, P: { x: number; z: number }, sd: number, m
   const dz = P.z - ankle.z;
   const h2 = maxLeg * maxLeg - dx * dx - dz * dz;
   return ankle.y + M.hipDown + Math.sqrt(Math.max(0.05, h2));
+};
+
+/** lembah naik-turun pinggul: 1 saat kedua kaki menapak, 0 saat kaki ayun lewat (dua kali per siklus) */
+const bobShape = (t: number, T: number, ph: number) => 0.5 + 0.5 * Math.cos(4 * Math.PI * (t / T - ph));
+
+/** tinggi puncak pinggul (H) yang menjamin kaki tumpu selalu terjangkau sepanjang siklus — dihitung sekali per ukuran tubuh */
+const hipFit = new Map<string, number>();
+const fitHipTop = (o: WalkOpt, M: ActorDims) => {
+  const W = cfg(o);
+  const T = o.T ?? W.T;
+  const key = JSON.stringify([W, o.step ?? W.step, T, M]);
+  const got = hipFit.get(key);
+  if (got !== undefined) return got;
+  const maxLeg = (M.thigh + M.shin) * 0.997;
+  let H = W.ankleY + M.hipDown + maxLeg * 0.999;
+  const n = 480;
+  for (let i = 0; i < n; i++) {
+    const t = T + (i / n) * T;
+    const w = (2 * Math.PI * t) / T;
+    const P0 = { x: W.sway * Math.sin(w + Math.PI / 2), z: walkDist(t, o) };
+    const dip = W.bob * bobShape(t, T, W.bobPh);
+    for (const [s, sd] of [
+      ["l", 1],
+      ["r", -1],
+    ] as const) {
+      const f = footAt(t, s, o);
+      if (f.planted) H = Math.min(H, reachY(f.ankle, P0, sd, maxLeg, M) + dip);
+    }
+  }
+  H -= 0.004; // cadangan kecil: lutut tidak pernah lurus terkunci
+  hipFit.set(key, H);
+  return H;
 };
 
 /**
@@ -157,15 +201,8 @@ export const walkGait = (t: number, o: { look?: number; arms?: boolean } & WalkO
   const fr = footAt(t, "r", o);
   // geser samping ke atas kaki tumpu (kiri tumpu di awal siklus)
   const sway = WALK.sway * Math.sin(w + Math.PI / 2);
-  // tinggi panggul: setinggi mungkin, dibatasi jangkauan kedua kaki (memberi naik-turun alami)
-  const maxLeg = (M.thigh + M.shin) * 0.997;
-  const P0 = { x: sway, z: zB };
-  // lutut selalu sedikit menekuk (tidak pernah lurus terkunci) → naik-turun panggul ±4 cm seperti jalan manusia
-  const nominal = WALK.ankleY + M.hipDown + maxLeg * 0.999;
-  // hanya kaki yang menapak yang membatasi tinggi panggul (kaki ayun bebas menekuk)
-  const yL = fl.planted ? reachY(fl.ankle, P0, 1, maxLeg, M) : 9;
-  const yR = fr.planted ? reachY(fr.ankle, P0, -1, maxLeg, M) : 9;
-  const Py = softMin(softMin(nominal, yL, 0.008), yR, 0.008);
+  // tinggi panggul: kurva halus analitik (tanpa kunci ulang per langkah), puncaknya dipas agar kaki tumpu terjangkau
+  const Py = fitHipTop(o, M) - WALK.bob * bobShape(t, T, WALK.bobPh);
   const P = v3(sway, Py, zB);
   // putaran panggul: sisi kaki depan ikut maju; panggul sisi kaki ayun sedikit turun
   const yaw = 0.07 * Math.cos(w);
@@ -190,8 +227,9 @@ export const walkGait = (t: number, o: { look?: number; arms?: boolean } & WalkO
   const arm = (s: "l" | "r"): ArmT => {
     const sd = s === "l" ? 1 : -1;
     // lengan kiri maju saat kaki kanan maju (fase 0,5)
-    const a = swingOn ? -sd * WALK.armSwing * Math.cos(w) : 0;
-    const elbow = 0.22 + 0.18 * Math.max(0, a);
+    const a = swingOn ? -sd * WALK.armSwing * Math.cos(w - WALK.armLag) : 0;
+    // siku makin menekuk saat lengan di depan (halus, tanpa patahan di titik tengah)
+    const elbow = 0.2 + (swingOn ? 0.2 * (0.5 + (0.5 * a) / WALK.armSwing) : 0.1);
     const upper = v3(sd * WALK.armOut, -Math.cos(a), Math.sin(a)).normalize();
     const fore = v3(sd * WALK.foreOut, -Math.cos(a + elbow), Math.sin(a + elbow)).normalize();
     return {
@@ -214,6 +252,8 @@ export const walkGait = (t: number, o: { look?: number; arms?: boolean } & WalkO
     neck: v3(0, 1, 0.14 + 0.35 * look).normalize(),
     head: v3(-0.02 * Math.sin(w), 1, 0.04 + 0.6 * look).normalize(),
     headYaw: 0,
+    // bahu berputar berlawanan panggul (kepala tetap menghadap depan)
+    chestYaw: -WALK.chestCounter * yaw * 2,
     l: arm("l"),
     r: arm("r"),
     lLeg: legs.l,

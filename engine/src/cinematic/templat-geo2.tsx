@@ -37,7 +37,7 @@ import {
   type Sungai,
 } from "./geo.tsx";
 import { ramp } from "./look.ts";
-import { Mannequin } from "./manekin.tsx";
+import { TokohUtama } from "./kapsul.tsx";
 import { GridWall, useSec, type CamKey, type V3 } from "./stage.tsx";
 import { GeoPanggung, palOf, wajib } from "./templat-geo.tsx";
 import { pose, type Aksi } from "./templat-manekin.tsx";
@@ -332,7 +332,7 @@ export const ManekinSkala: React.FC<CineProps> = ({ dur, params = {} }) => {
       {/* grid ukur tipis di atas peta (tema skala) */}
       <GridWall at={[geo.cx, 0.02, geo.cz]} rot={[-Math.PI / 2, 0, 0]} size={Math.max(geo.W, geo.H) * 3} color={PALETTES[pal].grid} />
       <group position={[geo.cx + off, 0.02, geo.cz + 0.15]} scale={s}>
-        <Mannequin at={{ x: 0, z: 0, yaw }} frame={f} />
+        <TokohUtama at={{ x: 0, z: 0, yaw }} frame={f} />
       </group>
     </GeoPanggung>
   );

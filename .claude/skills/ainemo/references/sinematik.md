@@ -341,6 +341,7 @@ Benda baru untuk topik lain (mis. ginjal, gigi, uang, gedung, satelit, DNA, viru
 (atau berkas baru) dari geometri gabungan + `makeOrgan`/`makeHolo`/MeshStandardMaterial — realistis-modern,
 bukan kartun. Bila dipakai di banyak topik, tambahkan juga ke `HEROES` di templates.tsx.
 
+- **kapsul.tsx** (2026-12-16, TOKOH UTAMA `TokohUtama`/`TOKOH_UTAMA` + KARAKTER TAMBAHAN; disetujui pemilik 2026-12-16): `Kapsul` props `{ at, frame, jenis: "bapak"|"ibu"|"cowok"|"cewek", baju?, celana?, kulit?, rambut?: "sanggul"|"panjang"|"kerudung", kerudung?, lengan?: "pendek"|"panjang", warnaRambut?, sepatu?, perut?, held? }` — cowok/cewek = anak muda ±24 th (kaos lengan pendek, jeans/kulot, sneakers putih); rangka = `solveMannequin`, jadi semua gerak di `gerak/*.ts` langsung dipakai. Klip uji: `scenes/uji-kapsul.tsx` (`uji-kapsul`, params view lebar|wajah, rambut, kelompok dewasa|muda).
 - **manekin.tsx** (2026-12-13, STANDAR KARAKTER): `Mannequin`, `MANNEQUIN`, `solveMannequin`, `manToWorld` — lihat "Karakter manekin".
 - **merangkak.ts** (2026-12-13, disetujui pemilik): `crawlGait(t)`, `crawlDist(t)`, `GAIT` — pola siklus prosedural untuk gerak baru.
 - **pribadi/asap2.tsx** (2026-12-13, bila ada): contoh video campuran M/POV/T (hook merangkak, POV bingung/dingin/dinding, termal pintu,
@@ -400,7 +401,13 @@ Disetujui pemilik setelah video "Cara Bertahan di Ruangan Penuh Asap" ("aku suka
 Renderpeople (`human.tsx`) + mocap (`actor.tsx`) DITOLAK dua kali (tangan terlipat/menembus badan, gaya kalajengking,
 kaki tidak melangkah) — jangan dipakai lagi kecuali pemilik memintanya.
 
-**0. Pemicu:** kata "Karakter 3D", "karakter", atau "orang" di Catatan pemilik/naskah SELALU berarti manekin ini.
+> **[2026-12-16] Tampilan manekin diganti tokoh utama kapsul.** Seluruh bagian ini (rangka, sendi, gerak prosedural, IK, QA) tetap berlaku;
+> yang berubah hanya tampilannya: pakai `<TokohUtama at frame held />` (kapsul.tsx) di tempat `<Mannequin />`, props sama.
+
+**0. Pemicu:** kata "Karakter 3D", "karakter", atau "orang" di Catatan pemilik/naskah berarti TOKOH UTAMA KAPSUL.
+**Karakter (keputusan pemilik 2026-12-16, menggantikan manekin kayu): TOKOH UTAMA = karakter kartun 3D kapsul `TokohUtama` (`engine/src/cinematic/kapsul.tsx`)** — cowok ±24 tahun, rambut textured crop + fade samping warna hitam kecokelatan (rujukan foto pemilik), kaos hitam lengan pendek, celana levis, sepatu hitam; tampilannya dikunci di `TOKOH_UTAMA` dan sama di semua video. Manekin kayu TIDAK dipakai lagi kecuali pemilik memintanya. **Karakter tambahan/lain** (ibu-ibu, bapak-bapak, warga, penjual, pembeli, petugas, pejabat, presiden, kerumunan, dll.) wajib dipisahkan dari tokoh utama dan memakai `Kapsul` jenis `bapak` / `ibu` / `cowok` / `cewek` (wajah kartun, tubuh kapsul berbaju, tangan bulat, tanpa papan nama bertulisan) sesuai gender & umur. Rangka & gerak keduanya = pustaka gerak yang sudah di-ACC (`gerak/*.ts`, rangka `solveMannequin`).
+Saat menyusun storyboard, tandai tiap tokoh: UTAMA (`TokohUtama`) atau TAMBAHAN (`Kapsul` bapak/ibu/cowok/cewek). Satu adegan berisi dua
+`TokohUtama` = hampir pasti melanggar (kecuali templat benar-vs-salah); periksa ulang.
 Setiap aksi dipecah jadi langkah nyata berurutan (raih → pegang → tarik/dorong → lepas; tumpuan diam, tidak meluncur, tidak
 menembus badan/benda). Contoh kabin mobil: tangan kanan meraih gesper → tekan tombol → sabuk ditarik ke samping → lengan
 meluncur keluar; meraih tombol kaca → tekan → kaca turun; pemecah kaca dipegang → diarahkan ke SUDUT kaca → hentak.
@@ -422,6 +429,7 @@ Duduk di kabin = pose duduk prosedural dengan panggul di jok, kaki di lantai mob
   tapak tumpu diam, transisi smoothstep, semua dari `t` (deterministik). Gabungan aksi tangan: `reach(frame, side, target, w,
   { palm, hand, pole, back })` dari `actor.tsx` (contoh: kain ke wajah = target `headC + fwd*0.13`, telapak menghadap −fwd).
 - Pose diam yang aman: berdiri `clipFrame("phone", 0.6, MANNEQUIN)`; berlutut meraih `clipFrame("kneelReach", …)` + `fitReach`.
+- **JALAN HALUS (ACC 2026-12-16, standar untuk semua topik berikutnya):** pinggul = kurva naik-turun analitik 3,2 cm (`bob`, `bobPh`, puncak dipas `fitHipTop` agar kaki tumpu terjangkau), kaki ayun mulai & mendarat dengan kecepatan nol, bahu berputar berlawanan panggul (`Frame.chestYaw`, dipakai `solveMannequin` & `qa.fk`), lengan terlambat `armLag`. Terukur: lompatan kecepatan pinggul 10,7 → 0,007 m/s, tapak 1,79 → 0,09 m/s; footSlip & checkMotion bersih (jalan, arms:false, langkah pendek, dorong, tarik). API sama.
 - **JALAN (ACC 2026-12-14)** — `walkGait(t, { look, arms, step, T })` + `walkDist(t)` dari `src/cinematic/gerak/jalan.ts`.
   Siklus 1,2 dtk, langkah 0,5 m (±0,83 m/dtk); tumit menapak → telapak rata (tapak diam) → tumit naik di jari → ayun;
   lengan berayun berlawanan (`arms:false` bila tangan memegang benda lewat `reach`). Jalan ke −x dunia: `yaw: -Math.PI/2`,

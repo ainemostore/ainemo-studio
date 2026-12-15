@@ -139,6 +139,8 @@ export type Frame = {
   neck: THREE.Vector3;
   head: THREE.Vector3;
   headYaw: number;
+  /** putaran dada/bahu terhadap panggul (rad, sumbu tulang punggung) — opsional, dipakai siklus jalan */
+  chestYaw?: number;
   l: ArmT;
   r: ArmT;
   lLeg: LegT;
@@ -399,6 +401,7 @@ export const mixFrame = (a: Frame, b: Frame, k: number): Frame => {
     torso: nlerp(a.torso, b.torso, k),
     neck: nlerp(a.neck, b.neck, k),
     head: nlerp(a.head, b.head, k),
+    chestYaw: (a.chestYaw ?? 0) + ((b.chestYaw ?? 0) - (a.chestYaw ?? 0)) * k,
     headYaw: a.headYaw + (b.headYaw - a.headYaw) * k,
     l: A(a.l, b.l),
     r: A(a.r, b.r),

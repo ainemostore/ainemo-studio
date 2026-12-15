@@ -1,4 +1,4 @@
-# ainemo Studio 1.0.2 — mulai di sini
+# ainemo Studio 1.0.3 — mulai di sini
 
 Pabrik video edukasi vertikal (9:16) bergaya **3D sinematik**. Kamu cukup menulis judul. Claude meriset dan menulis
 naskah; kamu merekam suaranya; lalu adegan 3D realistis, musik, efek suara, subtitle per kata, dan MP4 dibuat

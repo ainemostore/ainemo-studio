@@ -23,7 +23,7 @@ Bahasa kerja: balas pengguna dalam bahasa Indonesia.
 > style `sinematik-manekin`; untuk style lain, STYLE.md-nya yang menentukan.
 
 > **Wajib dibaca tiap video:** `references/hemat.md` (mode hemat token) dan bagian "Karakter manekin" di
-> `references/sinematik.md` (karakter = manekin kayu bergerak prosedural, campur mode M/POV/T, teks wajib `LabelColumn`).
+> `references/sinematik.md` (karakter = tokoh utama kapsul + karakter tambahan kapsul, bergerak prosedural dengan rangka manekin, campur mode M/POV/T, teks wajib `LabelColumn`).
 
 **Dijalankan dari ainemo studio** (UI localhost, `claude -p` tanpa chat): jangan bertanya, putuskan sendiri, pakai Bash
 (bukan PowerShell), dan akhiri dengan ringkasan singkat. Studio sudah menampilkan narasi + tombol salin + kotak unggah
@@ -55,8 +55,9 @@ Bila pengguna memanggil skill tanpa topik ("bikin video", "video baru"), tanyaka
 topik/judul apa yang mau dibuat (opsional sekalian durasi). Begitu topik ditulis, langsung lanjut.
 
 ### 1. Topik → keputusan awal
-> **Kata "Karakter 3D" / "karakter" / "orang" di Catatan atau naskah = MANEKIN KAYU** (`Mannequin`), selalu, tanpa ditanyakan
-> (keputusan pemilik 2026-12-13). Setiap aksinya (mis. melepas sabuk, membuka kaca, memecah sudut kaca, merangkak) dipecah menjadi
+> **Kata "Karakter 3D" / "karakter" / "orang" di Catatan atau naskah = TOKOH UTAMA KAPSUL** (`TokohUtama`), tanpa ditanyakan
+> (keputusan pemilik 2026-12-13). **Karakter (keputusan pemilik 2026-12-16, menggantikan manekin kayu): TOKOH UTAMA = karakter kartun 3D kapsul `TokohUtama` (`engine/src/cinematic/kapsul.tsx`)** — cowok ±24 tahun, rambut textured crop + fade samping warna hitam kecokelatan (rujukan foto pemilik), kaos hitam lengan pendek, celana levis, sepatu hitam; tampilannya dikunci di `TOKOH_UTAMA` dan sama di semua video. Manekin kayu TIDAK dipakai lagi kecuali pemilik memintanya. **Karakter tambahan/lain** (ibu-ibu, bapak-bapak, warga, penjual, pembeli, petugas, pejabat, presiden, kerumunan, dll.) wajib dipisahkan dari tokoh utama dan memakai `Kapsul` jenis `bapak` / `ibu` / `cowok` / `cewek` (wajah kartun, tubuh kapsul berbaju, tangan bulat, tanpa papan nama bertulisan) sesuai gender & umur. Rangka & gerak keduanya = pustaka gerak yang sudah di-ACC (`gerak/*.ts`, rangka `solveMannequin`).
+> Setiap aksinya (mis. melepas sabuk, membuka kaca, memecah sudut kaca, merangkak) dipecah menjadi
 > langkah nyata berurutan (raih → pegang → tarik/dorong → lepas, dengan tapak/tumpuan yang diam) dan dibuat sebagai gerak
 > prosedural seperti `crawlGait`; aksi yang belum ada di pustaka wajib lolos klip uji dulu. Lihat "Standar karakter & mode adegan".
 
@@ -139,7 +140,7 @@ checklist). Prinsip:
 - **Upgrade tiap video**: tambahkan minimal satu kemampuan baru ke pustaka sinematik dan catat di
   `references/sinematik.md` (bagian pustaka komponen).
 - Topik baru dengan banyak objek baru: kirim prototipe 2–3 adegan dulu bila ragu.
-- **Mode per adegan** (standar 2026-12-13): tulis tabel storyboard *adegan → mode (M manekin / POV / T tanpa tubuh) → isi*
+- **Mode per adegan** (standar 2026-12-13): tulis tabel storyboard *adegan → mode (M tokoh utama kapsul / POV / T tanpa tubuh) → isi*
   dan minta persetujuan pemilik sebelum membangun. Aksi tubuh yang belum ada di pustaka gerak manekin → buat siklus
   prosedural + klip uji ±4 dtk dulu (lihat "Karakter manekin" di `references/sinematik.md`).
 

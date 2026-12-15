@@ -28,7 +28,8 @@ import { crouchFrame } from "./gerak/lift.ts";
 import { pointAt, standFrame } from "./gerak/tunjuk.ts";
 import { LATAR_AREA, LATAR_IDS, Latar, type LatarId } from "./latar.tsx";
 import { ramp } from "./look.ts";
-import { Mannequin, manToWorld } from "./manekin.tsx";
+import { manToWorld } from "./manekin.tsx";
+import { TokohUtama } from "./kapsul.tsx";
 import { crawlGait } from "./merangkak.ts";
 import { Kardus, Kursi, Peti } from "./perabot.tsx";
 import { useSec, type CamKey, type V3 } from "./stage.tsx";
@@ -155,7 +156,7 @@ export const ManekinAksi: React.FC<CineProps> = ({ dur, params = {} }) => {
       {pt ? (
         <Peti c={manToWorld(pt.box.c, at)} yaw={at.yaw} w={pt.box.w} h={pt.box.h} d={pt.box.d} handle={pt.handle ? { y: pt.handle.c.y, standoff: pt.handle.standoff, len: pt.handle.len } : null} />
       ) : null}
-      <Mannequin at={at} frame={st.frame} />
+      <TokohUtama at={at} frame={st.frame} />
     </Latar>
   );
 };

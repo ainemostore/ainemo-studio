@@ -1,4 +1,4 @@
-# Style video: Sinematik · Manekin (`sinematik-manekin`)
+# Style video: Sinematik · Kapsul (id tetap `sinematik-manekin`)
 
 Style bawaan channel ainemo (sejak 2026-12-12, karakter manekin sejak 2026-12-13). Dipakai bila proyek mencatat
 `- Style video: sinematik-manekin` di kepala script.md (atau tidak mencatat style apa pun).
@@ -12,12 +12,12 @@ latar gelap tenang (gradien + grid pemindai + bokeh), kamera selalu bergerak; di
 dipakai bila pengguna memintanya secara eksplisit.
 
 ## Standar karakter & mode adegan (disetujui pemilik 2026-12-13, video "Cara Bertahan di Ruangan Penuh Asap"; berlaku semua topik)
-- **Karakter utama = manekin kayu artis** (`Mannequin`, `engine/src/cinematic/manekin.tsx`): ruas kaku + sendi bola, tangan
+- **[DIGANTI 2026-12-16] Karakter utama kini = tokoh utama kapsul `TokohUtama`, bukan manekin** (lihat bagian "Karakter 3D" di bawah). Catatan lama: (`Mannequin`, `engine/src/cinematic/manekin.tsx`): ruas kaku + sendi bola, tangan
   dayung tanpa jari, warna kayu (beda dari elemen teal). Renderpeople (`human.tsx`) TIDAK dipakai lagi; file model Renderpeople sudah dihapus (2026-12-15).
 - **Gerak manekin = siklus prosedural buatan sendiri** (contoh disetujui: `merangkak.ts` → `crawlGait(t)`): urutan langkah
   nyata, tapak tumpu DIAM di lantai, fase ayun terangkat, badan bergoyang kecil mengikuti langkah. DILARANG menempelkan
   rekaman mocap orang lain ke manekin (penyebab gagal v1 & pilot: tangan terlipat, gaya "kalajengking", kaki tidak melangkah).
-- **Campur tiga mode per adegan**: **M** = manekin (aksi seluruh tubuh), **POV** = kamera mata pelaku (orientasi, membuka,
+- **Campur tiga mode per adegan**: **M** = tokoh utama kapsul (aksi seluruh tubuh; dulu manekin), **POV** = kamera mata pelaku (orientasi, membuka,
   menyusuri), **T** = tanpa tubuh (detail benda, termal, angka, infografik). Teknik **lebar + sisipan**: shot lebar manekin,
   lalu potong ke close-up benda/tangan. Kamera POV wajib tetap di dalam set (tidak melihat ke luar potongan).
 - **Storyboard bermode wajib disetujui pemilik** sebelum dibangun (tabel: adegan → mode → isi visual).
@@ -30,7 +30,8 @@ dipakai bila pengguna memintanya secara eksplisit.
 - Pertahankan gaya video ini: latar gelap tenang + grid pemindai + bokeh, bingkai HUD tanpa tulisan, kamera selalu bergerak, objek nyata PBR.
 
 ## "Karakter 3D" di style ini
-Kata "Karakter 3D" / "karakter" / "orang" di Catatan pemilik atau naskah = **MANEKIN KAYU** (`Mannequin`), selalu.
+Kata "Karakter 3D" / "karakter" / "orang" di Catatan pemilik atau naskah = **TOKOH UTAMA KAPSUL** (`TokohUtama`).
+**Karakter (keputusan pemilik 2026-12-16, menggantikan manekin kayu): TOKOH UTAMA = karakter kartun 3D kapsul `TokohUtama` (`engine/src/cinematic/kapsul.tsx`)** — cowok ±24 tahun, rambut textured crop + fade samping warna hitam kecokelatan (rujukan foto pemilik), kaos hitam lengan pendek, celana levis, sepatu hitam; tampilannya dikunci di `TOKOH_UTAMA` dan sama di semua video. Manekin kayu TIDAK dipakai lagi kecuali pemilik memintanya. **Karakter tambahan/lain** (ibu-ibu, bapak-bapak, warga, penjual, pembeli, petugas, pejabat, presiden, kerumunan, dll.) wajib dipisahkan dari tokoh utama dan memakai `Kapsul` jenis `bapak` / `ibu` / `cowok` / `cewek` (wajah kartun, tubuh kapsul berbaju, tangan bulat, tanpa papan nama bertulisan) sesuai gender & umur. Rangka & gerak keduanya = pustaka gerak yang sudah di-ACC (`gerak/*.ts`, rangka `solveMannequin`).
 
 ## Kekuatan visual per kategori (style ini)
 | No | Kategori | Fokus pembahasan | Kekuatan visual 3D (tetap gaya sinematik) | Mood musik |
