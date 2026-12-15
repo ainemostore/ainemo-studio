@@ -46,7 +46,7 @@ rata-rata ±2,3 kata/detik.
 ## Struktur
 
 1. **Hook penahan scroll (0–3 dtk, paling lambat 5 dtk) — aturan pemilik 2026-12-13:** penonton harus berhenti scroll
-   di 3–5 detik pertama. Kalimat pertama 12–18 kata dalam 1 kalimat utuh (revisi pemilik 2026-12-15), langsung menempatkan PENONTON di
+   di 3–5 detik pertama. Kalimat pertama 12–18 kata dalam 1 kalimat utuh tanpa koma (revisi pemilik 2026-12-15), langsung menempatkan PENONTON di
    situasi/taruhan nyata ("Mobil lo nyemplung ke sungai pas hujan deras dan pintunya nggak bisa dibuka."). Kalimat kedua (selesai sebelum detik 5) menaikkan taruhan atau membuka rasa penasaran dengan
    fakta yang benar: angka mengejutkan, batas waktu, bahaya, atau "kebanyakan orang salah/nggak tahu…" (wajib bersumber).
    Tanpa salam, tanpa "di video ini", tanpa pengantar pelan. Visual frame 0 = aksi/subjek utama, kamera sudah bergerak.
@@ -120,20 +120,21 @@ Gaya dicatat di kepala script.md sebagai `- Gaya bahasa: formal|informal|kasar`.
    > Jangan memaksa atau dilarang memaksa kata-kata kasar yang terlalu dipaksakan.
    > Kata kasar wajib menyatu di dalam klausa argumentasi, penjelasan sebab-akibat, sanggahan, atau analisis kesalahan berpikir.
    > (Pemilik TIDAK suka pola: Jangan "bego/tolol/dungu/kampungan" … (kalimat lanjutan) — tidak nyambung & dipaksakan.)
-**Ritme kalimat & koma — SEMUA gaya, SEMUA alur (revisi pemilik 2026-12-15, menggantikan aturan "rangkaian 5–7 kata"):**
+**Ritme kalimat & koma — SEMUA gaya, SEMUA alur (revisi pemilik 2026-12-15; revisi koma 2026-12-15 malam: kalimat sampai 18 kata TANPA koma di seluruh narasi):**
 Tujuan: voiceover ElevenLabs mengalir seperti orang bercerita, tidak patah-patah, hook tidak terasa kepotong.
-- **Hook (kalimat pertama): WAJIB 12–18 kata dalam 1 kalimat utuh** (±3,5–5 dtk audio) — masalah + pemicunya tersampaikan
+- **Hook (kalimat pertama): WAJIB 12–18 kata dalam 1 kalimat utuh TANPA koma** (±3,5–5 dtk audio) — masalah + pemicunya tersampaikan
   dalam satu tarikan napas mulus.
 - **Kalimat isi: mayoritas 10–16 kata**, mengalir seperti obrolan santai.
 - **Kalimat pendek 5–8 kata HANYA sesekali** sebagai penekanan di momen kaget, twist, atau punchline akhir.
-- **Diet koma:** kalimat < 12 kata = 0 koma; kalimat 12–18 kata = maksimal 1 koma di jeda napas alami; DILARANG koma setelah
+- **Diet koma (seluruh narasi, bukan hanya hook):** kalimat sampai 18 kata = 0 koma — rangkaian 12–18 kata wajib mengalir tanpa
+  jeda koma; kalimat lebih dari 18 kata = maksimal 1 koma; DILARANG koma setelah
   kata sambung pembuka (Eh, Nah, Tapi, Terus, Lalu, Soalnya, Makanya, Awalnya, Akhirnya, Gara-gara itu) — tulis langsung
   mengalir ("Eh setengah jam kemudian kamar malah makin gerah.").
 - Tetap bersih TTS (tanpa tanda kutip, tanda seru, markdown, bintang, emoji).
 - Contoh salah: "Kamar lo gerah banget, jam dua siang. Lo buka pintu kulkas, lebar-lebar. Eh, lo malah kipasan."
-  Contoh benar: "Lagi kepanasan gara-gara AC kamar mati, lo malah nekat buka pintu kulkas lebar-lebar biar sekamar adem.
+  Contoh benar: "Lagi kepanasan gara-gara AC kamar mati lo malah nekat buka pintu kulkas lebar-lebar biar sekamar adem.
   Awalnya lo duduk santai sambil kipasan pakai tutup panci. Eh setengah jam kemudian kamar malah makin gerah."
-Perintah `naskah` MENOLAK: hook di luar 12–18 kata, koma pada kalimat < 12 kata, > 1 koma pada kalimat 12–18 kata, koma setelah
+Perintah `naskah` MENOLAK: hook di luar 12–18 kata, koma pada kalimat sampai 18 kata (termasuk hook), > 1 koma pada kalimat > 18 kata, koma setelah
 kata sambung pembuka. MEMPERINGATKAN: kalimat pendek (< 10 kata) lebih dari 25% naskah, kalimat > 22 kata. Aturan keras lain
 tetap (kata kasar hanya gaya 3, tidak di akhir kalimat, tanpa pola "Jangan <kata kasar>", akhir tuntas).
 

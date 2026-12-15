@@ -75,7 +75,7 @@ npm run ainemo -- new <slug> --title "Judul" --category "Sains & Alam" --duratio
 ### 2. Naskah → `script.md` + folder ElevenLabs
 > **Gaya bahasa = ATURAN MUTLAK** (CLAUDE.md "Gaya bahasa naskah"): tulis `- Gaya bahasa: formal|informal|kasar` di kepala
 > script.md (default formal), patuhi aturannya (kata kasar hanya gaya 3, menyatu di klausa argumentasi/sebab-akibat/
-> sanggahan, tidak dipaksakan, tidak di akhir kalimat; ritme & koma: hook 12–18 kata, isi mayoritas 10–16 kata, < 12 kata tanpa koma, 12–18 kata maks. 1 koma, tanpa koma setelah
+> sanggahan, tidak dipaksakan, tidak di akhir kalimat; ritme & koma: hook 12–18 kata, isi mayoritas 10–16 kata, kalimat sampai 18 kata tanpa koma & > 18 kata maks. 1 koma (seluruh narasi), tanpa koma setelah
 > kata sambung pembuka — revisi pemilik 2026-12-15).
 > `naskah` menolak pelanggaran keras.
 

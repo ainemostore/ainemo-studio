@@ -1,4 +1,4 @@
-# ainemo Studio 1.0.1 — pabrik video animasi 3D (Remotion + three.js)
+# ainemo Studio 1.0.2 — pabrik video animasi 3D (Remotion + three.js)
 
 Ini edisi jual ainemo Studio yang dipasang oleh pembeli. "Pemilik channel" / "pengguna" di bawah berarti pembeli ini.
 Baca seluruhnya sebelum bekerja di folder ini.
@@ -65,29 +65,31 @@ Gaya dicatat di kepala script.md sebagai `- Gaya bahasa: formal|informal|kasar`.
    > Jangan memaksa atau dilarang memaksa kata-kata kasar yang terlalu dipaksakan.
    > Kata kasar wajib menyatu di dalam klausa argumentasi, penjelasan sebab-akibat, sanggahan, atau analisis kesalahan berpikir.
    > (Pemilik TIDAK suka pola: Jangan "bego/tolol/dungu/kampungan" … (kalimat lanjutan) — tidak nyambung & dipaksakan.)
-**Ritme kalimat & koma — SEMUA gaya, SEMUA alur (revisi pemilik 2026-12-15, menggantikan aturan "rangkaian 5–7 kata"):**
+**Ritme kalimat & koma — SEMUA gaya, SEMUA alur (revisi pemilik 2026-12-15; revisi koma 2026-12-15 malam: kalimat sampai 18 kata TANPA koma di seluruh narasi):**
 Tujuan: voiceover ElevenLabs mengalir seperti orang bercerita, tidak patah-patah, hook tidak terasa kepotong.
-- **Hook (kalimat pertama): WAJIB 12–18 kata dalam 1 kalimat utuh** (±3,5–5 dtk audio) — masalah + pemicunya tersampaikan
+- **Hook (kalimat pertama): WAJIB 12–18 kata dalam 1 kalimat utuh TANPA koma** (±3,5–5 dtk audio) — masalah + pemicunya tersampaikan
   dalam satu tarikan napas mulus.
 - **Kalimat isi: mayoritas 10–16 kata**, mengalir seperti obrolan santai.
 - **Kalimat pendek 5–8 kata HANYA sesekali** sebagai penekanan di momen kaget, twist, atau punchline akhir.
-- **Diet koma:** kalimat < 12 kata = 0 koma; kalimat 12–18 kata = maksimal 1 koma di jeda napas alami; DILARANG koma setelah
+- **Diet koma (seluruh narasi, bukan hanya hook):** kalimat sampai 18 kata = 0 koma — rangkaian 12–18 kata wajib mengalir tanpa
+  jeda koma; kalimat lebih dari 18 kata = maksimal 1 koma; DILARANG koma setelah
   kata sambung pembuka (Eh, Nah, Tapi, Terus, Lalu, Soalnya, Makanya, Awalnya, Akhirnya, Gara-gara itu) — tulis langsung
   mengalir ("Eh setengah jam kemudian kamar malah makin gerah.").
 - Tetap bersih TTS (tanpa tanda kutip, tanda seru, markdown, bintang, emoji).
 - Contoh salah: "Kamar lo gerah banget, jam dua siang. Lo buka pintu kulkas, lebar-lebar. Eh, lo malah kipasan."
-  Contoh benar: "Lagi kepanasan gara-gara AC kamar mati, lo malah nekat buka pintu kulkas lebar-lebar biar sekamar adem.
+  Contoh benar: "Lagi kepanasan gara-gara AC kamar mati lo malah nekat buka pintu kulkas lebar-lebar biar sekamar adem.
   Awalnya lo duduk santai sambil kipasan pakai tutup panci. Eh setengah jam kemudian kamar malah makin gerah."
-Perintah `naskah` MENOLAK: hook di luar 12–18 kata, koma pada kalimat < 12 kata, > 1 koma pada kalimat 12–18 kata, koma setelah
+Perintah `naskah` MENOLAK: hook di luar 12–18 kata, koma pada kalimat sampai 18 kata (termasuk hook), > 1 koma pada kalimat > 18 kata, koma setelah
 kata sambung pembuka. MEMPERINGATKAN: kalimat pendek (< 10 kata) lebih dari 25% naskah, kalimat > 22 kata. Aturan keras lain
 tetap (kata kasar hanya gaya 3, tidak di akhir kalimat, tanpa pola "Jangan <kata kasar>", akhir tuntas).
 
 **Alur cerita (pemilik 2026-12-15):** pilihan "Alur cerita" di studio (chat: baris `Alur : beneran / absurd`, kosong = beneran),
 dicatat di kepala script.md `- Alur cerita: beneran|absurd`. Beneran = tanpa aturan tambahan. Absurd = WAJIB ikuti
-`.claude/skills/ainemo/references/alur-absurd.md` (prompt pemilik "ABSURD NGALIR + 1 FAKTA" v2: 5 babak sebab-akibat,
-kata sambung khas per gaya bahasa, "Anda" dilarang di semua gaya; disetujui 2026-12-15: kata kasar HANYA daftar lama
-bego/tolol/idiot/bodoh maks. 4 di kalimat berargumen — umpatan lain dilarang; ending Babak 5 kembali ke masalah awal dengan
-nasib konyol tapi wajib kalimat utuh yang tuntas).
+`.claude/skills/ainemo/references/alur-absurd.md` (revisi pemilik 2026-12-15 malam "TUTORIAL ABSURD BERANTAI" dari 5 video
+referensi: hook "Kalau…" + respons tenang, FULL ABSURD TANPA FAKTA, rantai langkah absurd sebab-akibat yang boleh
+banyak kejutan & pindah lokasi, nada serius/datar, detail lokal spesifik, callback; kata sambung khas per gaya bahasa, "Anda" dilarang di semua gaya; disetujui 2026-12-15: kata kasar HANYA daftar lama
+bego/tolol/idiot/bodoh maks. 4 di kalimat berargumen — umpatan lain dilarang; ending kembali ke masalah awal dengan
+nasib konyol lewat callback/twist, wajib kalimat utuh yang tuntas).
 Revisi naskah juga mengikuti alur yang tercatat di script.md.
 
 **Hook & akhir (aturan pemilik 2026-12-13):** hook wajib menahan scroll di 3–5 detik pertama (kalimat 1 = 12–18 kata, 1 kalimat utuh yang

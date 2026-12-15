@@ -59,7 +59,7 @@ export const checkGaya = (md: string) => {
   if (gaya !== "formal" && !/\b(lo|lu|gue|gua)\b/i.test(text)) warn.push(`gaya "${gaya}" tapi tidak ada sapaan lo/gue`);
   if (gaya === "formal" && /\b(lo|lu|gue|gua)\b/i.test(text)) warn.push(`gaya "formal" sebaiknya tanpa lo/gue — cek ulang`);
 
-  // ---------------- ritme kalimat & diet koma (revisi pemilik 2026-12-15, menggantikan aturan rangkaian 5–7 kata)
+  // ---------------- ritme kalimat & diet koma (revisi pemilik 2026-12-15; revisi koma malam: kalimat sampai 18 kata tanpa koma di seluruh narasi)
   const words = (x: string) => x.split(/\s+/).filter(Boolean).length;
   const firstWords = words(sentences[0] ?? "");
   if (firstWords < 12 || firstWords > 18) err.push(`hook (kalimat pertama) ${firstWords} kata — wajib 12–18 kata dalam 1 kalimat utuh`);
@@ -71,8 +71,8 @@ export const checkGaya = (md: string) => {
     const cut = `«${sent.slice(0, 60)}${sent.length > 60 ? "…" : ""}»`;
     if (n < 10) pendek++;
     if (PEMBUKA.test(sent)) err.push(`koma setelah kata sambung pembuka dilarang: ${cut}`);
-    else if (n < 12 && koma > 0) err.push(`kalimat ${n} kata wajib tanpa koma: ${cut}`);
-    else if (n >= 12 && n <= 18 && koma > 1) err.push(`kalimat ${n} kata maksimal 1 koma (ada ${koma}): ${cut}`);
+    else if (n <= 18 && koma > 0) err.push(`kalimat ${n} kata wajib tanpa koma (kalimat sampai 18 kata harus mengalir tanpa jeda koma): ${cut}`);
+    else if (n > 18 && koma > 1) err.push(`kalimat ${n} kata maksimal 1 koma (ada ${koma}): ${cut}`);
     if (n > 22) warn.push(`kalimat ${n} kata terlalu panjang untuk satu napas: ${cut}`);
   }
   if (sentences.length && pendek / sentences.length > 0.25) warn.push(`kalimat pendek (< 10 kata) ${pendek} dari ${sentences.length} — pakai hanya sesekali untuk penekanan`);
@@ -88,7 +88,7 @@ export const checkGaya = (md: string) => {
     if (n < lo || n > hi) err.push(`alur absurd ${dur} dtk wajib ${lo}–${hi} kata (sekarang ${n})`);
     if (/[!"“”*#]|\p{Extended_Pictographic}/u.test(text)) err.push("alur absurd wajib bersih untuk TTS: tanpa tanda seru, tanda kutip, bintang, emoji, atau simbol markdown");
     if (/^\s*(halo|hai)\b|tahukah kamu|halo guys/i.test(text)) err.push("alur absurd: dilarang salam pembuka / \"Tahukah kamu\"");
-    if (/selamat, (kamu|lo) (udah|sudah)|habis ini mau kita bongkar|like dan subscribe|subscribe/i.test(text)) err.push("alur absurd: dilarang penutup template / ajakan like & subscribe");
+    if (/selamat, (kamu|lo) (udah|sudah)|habis ini mau kita bongkar|like dan subscribe|subscribe|kolom komentar/i.test(text)) err.push("alur absurd: dilarang penutup template / ajakan like & subscribe");
     if (gaya === "kasar" && found.length > 4) err.push(`alur absurd gaya kasar: maksimal 4 kata kasar (sekarang ${found.length})`);
     if (/\bAnda\b/.test(text)) err.push("alur absurd: dilarang kata ganti \"Anda\" di gaya bahasa mana pun");
     // editor anti-ceramah (pemilik 2026-12-15): gaya guru les & angka teknis dilarang di alur absurd
