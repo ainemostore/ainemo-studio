@@ -15,6 +15,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { DEM_CREDIT } from "../../src/cinematic/geo-core.ts";
 import { ENGINE, PUBLIC, outDir } from "./paths.ts";
 
 const tags = z.array(z.string()).default([]);
@@ -66,6 +67,8 @@ export const readCredits = (slug: string, sceneJson: string) => {
     if (existsSync(sceneFile)) scan(readFileSync(sceneFile, "utf8"));
   }
   const credits: string[] = [];
+  // peta-negara memakai data ketinggian Terrain Tiles (AWS) → atribusi wajib
+  if (/"cinematic"\s*:\s*"(peta-negara|zoom-angkasa|manekin-skala)"/.test(sceneJson)) credits.push(DEM_CREDIT);
   for (const d of dirs) {
     const f = join(PUBLIC, "assets", "models", d, "LICENSE.json");
     if (!existsSync(f)) continue;
@@ -77,10 +80,14 @@ export const readCredits = (slug: string, sceneJson: string) => {
 
 const hashLine = (h: string[]) => h.map((x) => (x.startsWith("#") ? x : `#${x}`).replace(/\s+/g, "")).join(" ");
 
-export const buildTexts = (p: Paket, sources: string[], credits: string[]) => {
+export const buildTexts = (p: Paket, sources: string[], allCredits: string[]) => {
+  // kredit data ketinggian (peta-negara) berdiri sendiri; kredit model 3D tetap berlabel "Model 3D"
+  const dem = allCredits.filter((c) => c.startsWith("Data ketinggian"));
+  const credits = allCredits.filter((c) => !c.startsWith("Data ketinggian"));
+  const demTxt = dem.length ? `\n\n${dem.join("; ")}` : "";
   const src = sources.length ? `\n\nSumber:\n${sources.map((s) => `• ${s}`).join("\n")}` : "";
-  const cred = credits.length ? `\n\nModel 3D: ${credits.join("; ")}` : "";
-  const credShort = credits.length ? `\n\nModel 3D: ${credits.map((c) => c.replace(/\s+—\s+https?:\S+$/, "")).join("; ")}` : "";
+  const cred = (credits.length ? `\n\nModel 3D: ${credits.join("; ")}` : "") + demTxt;
+  const credShort = (credits.length ? `\n\nModel 3D: ${credits.map((c) => c.replace(/\s+—\s+https?:\S+$/, "")).join("; ")}` : "") + demTxt;
   const problems: string[] = [];
   const check = (name: keyof typeof LIMITS, text: string, h: string[]) => {
     const L = LIMITS[name];

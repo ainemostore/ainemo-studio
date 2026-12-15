@@ -15,6 +15,8 @@ import { CompareTemplate, CrowdRatio, CycleTemplate, HeroHeadline, ModelShowcase
 import { BenarSalah, CutawayModel, IkonKacaTemplate, KurvaData, XrayOrgan } from "./templat.tsx";
 import { UjiTemplat } from "./scenes/uji-templat.tsx";
 import { ManekinAksi } from "./templat-manekin.tsx";
+import { TemplatGlobe, TemplatPetaDunia, TemplatPetaNegara } from "./templat-geo.tsx";
+import { ManekinSkala, PetaData, Rute, UkuranAsli, ZoomAngkasa } from "./templat-geo2.tsx";
 
 /** templat umum — dipakai ulang di semua topik (diatur lewat `params`) */
 export const TEMPLATES: Record<string, React.FC<CineProps>> = {
@@ -32,6 +34,16 @@ export const TEMPLATES: Record<string, React.FC<CineProps>> = {
   "ikon-kaca": IkonKacaTemplate,
   // audit langkah 3 (2026-12-15): manekin beraksi di latar siap pakai (rumah/dapur/lorong/studio)
   "manekin-aksi": ManekinAksi,
+  // paket Geografi (2026-12-15): data Natural Earth di public/geo (npm run ainemo -- geo-data)
+  "peta-dunia": TemplatPetaDunia,
+  globe: TemplatGlobe,
+  "peta-negara": TemplatPetaNegara,
+  // ide Geografi 1–5 (2026-12-15)
+  "zoom-angkasa": ZoomAngkasa,
+  "ukuran-asli": UkuranAsli,
+  "manekin-skala": ManekinSkala,
+  rute: Rute,
+  "peta-data": PetaData,
 };
 
 /** adegan bespoke per topik + templat */

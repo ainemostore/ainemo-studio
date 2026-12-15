@@ -18,6 +18,7 @@ Remotion gratis untuk individu dan organisasi/tim hingga 3 orang, termasuk pemak
 - Font Plus Jakarta Sans & Inter — SIL Open Font License 1.1 (dimuat dari Google Fonts).
 - Model transkripsi Whisper (OpenAI) via Hugging Face Transformers — lisensi MIT / Apache-2.0, diunduh saat pertama dipakai.
 - Musik latar & efek suara dibuat secara prosedural oleh kode engine (bebas royalti).
+- Data peta (batas negara, sungai, danau, kota) dari Natural Earth — domain publik (https://www.naturalearthdata.com).
 
 ## Model 3D yang disertakan
 - Circuit Board — CC0 1.0 (domain publik, tanpa atribusi wajib) (https://polyhaven.com/a/circuit_board)

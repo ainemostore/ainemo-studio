@@ -1,0 +1,123 @@
+{
+ "title": "Uji paket geografi",
+ "slug": "uji-geo",
+ "category": "Geografi & Fakta Dunia",
+ "durationSec": 60,
+ "scenes": [
+  {
+   "id": "g00-peta-dunia",
+   "start": 0,
+   "cinematic": "peta-dunia",
+   "params": {
+    "sorot": [
+     "Jepang",
+     "Korea Selatan"
+    ],
+    "fokus": "Jepang"
+   },
+   "beats": {}
+  },
+  {
+   "id": "g01-peta-dunia",
+   "start": 6,
+   "cinematic": "peta-dunia",
+   "params": {
+    "sorot": [
+     "Brasil"
+    ],
+    "palet": "teal"
+   },
+   "beats": {}
+  },
+  {
+   "id": "g02-globe",
+   "start": 12,
+   "cinematic": "globe",
+   "params": {
+    "fokus": "Brasil",
+    "sorot": [
+     "Brasil"
+    ],
+    "ibukota": true
+   },
+   "beats": {}
+  },
+  {
+   "id": "g03-globe",
+   "start": 18,
+   "cinematic": "globe",
+   "params": {
+    "fokus": "Indonesia",
+    "sorot": [
+     "Indonesia"
+    ],
+    "titik": [
+     {
+      "lat": -6.2,
+      "lon": 106.8
+     }
+    ],
+    "palet": "amber"
+   },
+   "beats": {}
+  },
+  {
+   "id": "g04-peta-negara",
+   "start": 24,
+   "cinematic": "peta-negara",
+   "params": {
+    "negara": "Indonesia"
+   },
+   "beats": {}
+  },
+  {
+   "id": "g05-peta-negara",
+   "start": 30,
+   "cinematic": "peta-negara",
+   "params": {
+    "negara": "Jepang",
+    "relief": 0.9
+   },
+   "beats": {}
+  },
+  {
+   "id": "g06-peta-negara",
+   "start": 36,
+   "cinematic": "peta-negara",
+   "params": {
+    "negara": "Swiss",
+    "kamera": "rendah"
+   },
+   "beats": {}
+  },
+  {
+   "id": "g07-peta-negara",
+   "start": 42,
+   "cinematic": "peta-negara",
+   "params": {
+    "negara": "Mesir",
+    "palet": "amber"
+   },
+   "beats": {}
+  },
+  {
+   "id": "g08-peta-negara",
+   "start": 48,
+   "cinematic": "peta-negara",
+   "params": {
+    "negara": "Chili",
+    "kamera": "atas"
+   },
+   "beats": {}
+  },
+  {
+   "id": "g09-peta-negara",
+   "start": 54,
+   "cinematic": "peta-negara",
+   "params": {
+    "negara": "Vatikan"
+   },
+   "beats": {}
+  }
+ ]
+}

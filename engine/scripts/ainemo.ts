@@ -20,6 +20,7 @@ import { BRAND, ENGINE, PUBLIC, ROOT, findStrayVoice, findUserMusic, proj } from
 import { requireLicense } from "./lib/license.ts";
 import { BUNDLE_DIR, makeBundle, renderStills, renderVideo } from "./lib/render.ts";
 import { cekMesin } from "./lib/cek-mesin.ts";
+import { ensureDem, ensureGeoData, GEO_TEMPLATES } from "./lib/geo-data.ts";
 import { defaultConcurrency, glMode } from "./lib/mesin.ts";
 import { generateSfx } from "./lib/sfx.ts";
 import { validateFiles } from "./lib/validate.ts";
@@ -42,7 +43,7 @@ for (let i = 0; i < rest.length; i++) {
  */
 const activityFile = (() => {
   const slug = pos[0];
-  if (!slug || !/^[a-z0-9-]+$/.test(slug) || ["new", "catalog", "sfx", "music-test", "demo", "asset", "asset-search", "cek-mesin"].includes(cmd ?? "")) return null;
+  if (!slug || !/^[a-z0-9-]+$/.test(slug) || ["new", "catalog", "sfx", "music-test", "demo", "asset", "asset-search", "cek-mesin", "geo-data"].includes(cmd ?? "")) return null;
   return join(proj(slug).build, "activity.log");
 })();
 const activity = (line: string) => {
@@ -238,6 +239,13 @@ const LICENSED = new Set(["new", "paket", "asset-search", "asset", "naskah", "mu
 
 const main = async () => {
   if (cmd && LICENSED.has(cmd)) requireLicense(cmd);
+  if ((cmd === "still" || cmd === "render" || cmd === "studio") && pos[0]) {
+    const sj = proj(pos[0]).scene;
+    if (existsSync(sj) && GEO_TEMPLATES.some((k) => readFileSync(sj, "utf8").includes(`"${k}"`))) {
+      await ensureGeoData(log);
+      await ensureDem(sj, log);
+    }
+  }
   switch (cmd) {
     case "new": {
       const slug = need(pos[0], "slug");
@@ -556,6 +564,11 @@ const main = async () => {
       log(`✔ selesai dalam ${(res.seconds / 60).toFixed(1)} menit → ${p.outMp4} + ${p.outSrt}`);
       break;
     }
+    case "geo-data": {
+      await ensureGeoData(log, !!flags.force);
+      log("✔ data peta siap di engine/public/geo");
+      break;
+    }
     case "cek-mesin": {
       const pr = await cekMesin({ log, whisper: !flags["tanpa-whisper"], uji: !flags["tanpa-uji"] });
       if (!pr.items.find((i) => i.nama === "Mode render")?.ok && !flags["tanpa-uji"]) process.exit(1);
@@ -610,6 +623,7 @@ const main = async () => {
   still <slug> [--frames 0,90] [--style s] [--scale 0.5]
   demo [--style s] [--video]     uji engine dengan demo 4 gaya
   studio <slug> [--style s]
+  geo-data [--force]   (unduh data peta Natural Earth, domain publik → public/geo)
   cek-mesin [--tanpa-whisper] [--tanpa-uji]   (cek komputer, pilih mode GPU, render uji 3 dtk, unduh Whisper)
   render <slug> [--style s] [--concurrency 6] [--force]   (cek layar penuh dulu; --force melewati)
   clean <slug> --yes             hapus semua kecuali output/<slug>.mp4/.srt

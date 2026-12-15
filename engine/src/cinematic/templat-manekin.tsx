@@ -43,7 +43,7 @@ const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const TARGET_TUNJUK = v3(0.55, 1.75, 1.4);
 
 /** frame + benda pendamping aksi pada waktu u (detik sejak aksi mulai; boleh < 0) */
-const pose = (aksi: Aksi, u: number): { frame: Frame; box?: { c: THREE.Vector3; w: number; h: number; d: number }; peti?: ReturnType<typeof pushPull> } => {
+export const pose = (aksi: Aksi, u: number): { frame: Frame; box?: { c: THREE.Vector3; w: number; h: number; d: number }; peti?: ReturnType<typeof pushPull> } => {
   const uu = Math.max(0, u);
   switch (aksi) {
     case "tunjuk":

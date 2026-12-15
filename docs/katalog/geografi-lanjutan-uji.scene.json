@@ -1,0 +1,148 @@
+{
+ "title": "Uji geografi lanjutan",
+ "slug": "uji-geo2",
+ "category": "Geografi & Fakta Dunia",
+ "durationSec": 60,
+ "scenes": [
+  {
+   "id": "h00-zoom-angkasa",
+   "start": 0,
+   "cinematic": "zoom-angkasa",
+   "params": {
+    "negara": "Jepang",
+    "titik": "Tokyo",
+    "lamaGlobe": 5.0
+   },
+   "beats": {}
+  },
+  {
+   "id": "h01-zoom-angkasa",
+   "start": 6,
+   "cinematic": "zoom-angkasa",
+   "params": {
+    "negara": "Indonesia",
+    "titik": "Jakarta",
+    "palet": "amber",
+    "lamaGlobe": 3.9
+   },
+   "beats": {}
+  },
+  {
+   "id": "h02-ukuran-asli",
+   "start": 12,
+   "cinematic": "ukuran-asli",
+   "params": {
+    "negara": "Greenland",
+    "ke": "Afrika"
+   },
+   "beats": {}
+  },
+  {
+   "id": "h03-ukuran-asli",
+   "start": 18,
+   "cinematic": "ukuran-asli",
+   "params": {
+    "negara": "Indonesia",
+    "ke": "Eropa",
+    "palet": "teal"
+   },
+   "beats": {}
+  },
+  {
+   "id": "h04-manekin-skala",
+   "start": 24,
+   "cinematic": "manekin-skala",
+   "params": {
+    "negara": "Vatikan",
+    "aksi": "jalan"
+   },
+   "beats": {}
+  },
+  {
+   "id": "h05-manekin-skala",
+   "start": 30,
+   "cinematic": "manekin-skala",
+   "params": {
+    "negara": "Singapura",
+    "aksi": "berdiri",
+    "tinggi": 0.5
+   },
+   "beats": {}
+  },
+  {
+   "id": "h06-rute",
+   "start": 36,
+   "cinematic": "rute",
+   "params": {
+    "titik": [
+     "Jakarta",
+     "Tokyo",
+     "Sydney"
+    ],
+    "tampilan": "globe"
+   },
+   "beats": {}
+  },
+  {
+   "id": "h07-rute",
+   "start": 42,
+   "cinematic": "rute",
+   "params": {
+    "titik": [
+     "London",
+     "New York",
+     "Rio de Janeiro"
+    ],
+    "tampilan": "peta",
+    "palet": "amber"
+   },
+   "beats": {}
+  },
+  {
+   "id": "h08-peta-data",
+   "start": 48,
+   "cinematic": "peta-data",
+   "params": {
+    "data": {
+     "Indonesia": 278,
+     "Jepang": 125,
+     "Tiongkok": 1410,
+     "India": 1430,
+     "Filipina": 115,
+     "Vietnam": 99,
+     "Thailand": 72,
+     "Malaysia": 34,
+     "Korea Selatan": 52,
+     "Pakistan": 240,
+     "Bangladesh": 172
+    },
+    "tampilan": "peta",
+    "log": true
+   },
+   "beats": {}
+  },
+  {
+   "id": "h09-peta-data",
+   "start": 54,
+   "cinematic": "peta-data",
+   "params": {
+    "data": {
+     "Indonesia": 278,
+     "Jepang": 125,
+     "Tiongkok": 1410,
+     "India": 1430,
+     "Filipina": 115,
+     "Vietnam": 99,
+     "Thailand": 72,
+     "Malaysia": 34,
+     "Korea Selatan": 52,
+     "Pakistan": 240,
+     "Bangladesh": 172
+    },
+    "tampilan": "globe",
+    "palet": "violet"
+   },
+   "beats": {}
+  }
+ ]
+}
