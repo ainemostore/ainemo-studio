@@ -1,4 +1,4 @@
-# ainemo Studio 1.1.1 — mulai di sini
+# ainemo Studio 1.1.2 — mulai di sini
 
 Pabrik video edukasi vertikal (9:16) bergaya **3D sinematik**. Kamu cukup menulis judul. Claude meriset dan menulis
 naskah; kamu merekam suaranya; lalu adegan 3D realistis, musik, efek suara, subtitle per kata, dan MP4 dibuat
@@ -12,7 +12,7 @@ otomatis. Semua dikerjakan di komputermu sendiri lewat studio di browser.
   | Pilihan | Yang dibutuhkan | Biaya |
   |---|---|---|
   | **Akun Claude** | Langganan Claude Pro, Max, atau lebih tinggi | Termasuk langganan bulananmu (ada batas pemakaian per 5 jam & mingguan) |
-  | **API key Anthropic** | Key dari console.anthropic.com (diawali `sk-ant-`) | Ditagih per pemakaian; satu video bisa jauh lebih mahal daripada langganan |
+  | **API KEY pribadi** | API KEY dari **ainemo.store** (99 model: Claude, GPT, Gemini, DeepSeek, Qwen, …) atau API key Anthropic resmi | Ditagih per pemakaian (kredit); pilih model sendiri |
   | **Antigravity** | Akun Google + Antigravity CLI (dipasang dari Pengaturan awal) | Sesuai paket akun Google/Antigravity-mu |
 
   Satu video penuh bisa memakan 20–60 menit kerja AI. Semua pemakaian dihitung dari akunmu sendiri, bukan dari penjual.
@@ -48,12 +48,16 @@ Butuh bantuan? Kirim file **install-log.txt** (di folder aplikasi) ke penjual be
 1. **Lisensi**: tempel kunci lisensi → *Aktifkan*.
 2. **Cek sistem & mesin AI**: pastikan alat wajib bertanda ✔, lalu pilih **satu** mesin AI:
    - **Akun Claude** → *Buka jendela login Claude* → login → tutup jendelanya → *Cek ulang*.
-   - **API key Anthropic** → tempel key → *Simpan & cek key*. Key disimpan hanya di komputermu.
+   - **API KEY pribadi** → pilih penyedia (ainemo.store atau Anthropic) → tempel key → *Simpan & cek key*. Untuk
+     ainemo.store pilih **Model animasi & render** dan **Model naskah** (tanda ✔ = lolos uji studio; model lain tekan
+     *Uji model* dulu). Saat aktif, seluruh proses video memakai key & model itu. Key disimpan hanya di komputermu.
    - **Antigravity** → *Pasang Antigravity* (bila belum ada) → *Cek ulang* → *Login Antigravity* → pilih
      "Continue with Google" di browser → *Cek ulang*.
    Langkah ini selesai bila muncul **✔ Mesin AI siap dipakai**. Mesin bisa diganti kapan saja di ⚙ Pengaturan.
-3. **Brand**: isi nama channel dan unggah logo PNG (tampil di pojok kanan atas setiap video).
-4. **Opsional**: isi token Sketchfab. Tekan *Selesai*.
+3. **Brand**: ketik nama channel (tersimpan otomatis) dan unggah logo PNG (tampil di pojok kanan atas setiap video).
+4. **Opsional**: isi token Sketchfab.
+5. Lihat daftar periksa di bawah: bila Lisensi, Mesin AI, Nama channel, dan Logo sudah ✔, tekan **Selesai, mulai buat
+   video**. Studio membuka beranda dan langsung menawarkan **Buat proyek baru**.
 
 ## Tiga studio
 Aplikasi ini punya tiga studio gaya animasi. Semuanya memakai gaya sinematik modern yang sama (latar gelap, bokeh,
@@ -124,7 +128,9 @@ Aplikasi ini milikmu: kamu bebas mengubah skill, aturan, templat, engine, atau m
 |---|---|
 | Studio tidak terbuka / "Jalankan Install.cmd" | Jalankan **Install.cmd** lagi sampai semua [OK]. |
 | "Claude Code tidak ditemukan" | Tutup studio, jalankan Install.cmd lagi, buka studio. Atau pakai mesin Antigravity / API key di Pengaturan awal. |
-| API key ditolak | Salin ulang utuh dari console.anthropic.com (diawali `sk-ant-`), pastikan saldo/billing akun API aktif. |
+| API KEY ditolak | Salin ulang utuh dari Dasbor ainemo.store (diawali `sk-`) atau console.anthropic.com (`sk-ant-`); pastikan saldo & masa aktif key masih berlaku. |
+| Uji model gagal | Model itu tidak cocok untuk membuat animasi (tidak bisa menjalankan alat). Pilih model bertanda ✔. |
+| "Kredit API KEY pribadi habis" / "masa aktif habis" | Isi ulang atau perpanjang di Dasbor ainemo.store, lalu tekan tombolnya lagi. Sisa kredit terlihat di ⚙ Pengaturan → Mesin AI. |
 | Antigravity: tombol Login abu-abu | Tekan *Pasang Antigravity*, tunggu jendela installer selesai, lalu *Cek ulang*. |
 | Claude diam / gagal login | Pengaturan awal → *Buka jendela login Claude*. Pastikan paketmu mencakup Claude Code. |
 | "lisensi belum aktif" | Pengaturan awal → tempel ulang kunci lisensi (salin seluruhnya, termasuk awalan AINEMO-). |

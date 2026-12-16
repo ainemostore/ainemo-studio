@@ -11,7 +11,8 @@
  * Hanya mendengar di 127.0.0.1.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { appendFileSync, copyFileSync, createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, createWriteStream } from "node:fs";
+import { appendFileSync, copyFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, createWriteStream } from "node:fs";
+import { tmpdir } from "node:os";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { basename, extname, join, resolve, sep } from "node:path";
 import { CATEGORIES, CATEGORY_NAMES, SET_NAMES, STYLES, VIDEO } from "../src/scene/catalog.ts";
@@ -19,7 +20,7 @@ import { projectSchema, tailSec, type CaptionWord } from "../src/scene/schema.ts
 import { isStudio, STUDIOS, studioDariNaskah, tebakStudioJudul, type StudioId } from "../src/scene/studios.ts";
 import { resolveProject } from "../src/scene/timing.ts";
 import { narrationText, readNarration } from "./lib/captions.ts";
-import { anthropicKey, saveSecret, sketchfabToken } from "./lib/assets.ts";
+import { ainemoKey, anthropicKey, saveSecret, sketchfabToken } from "./lib/assets.ts";
 import { readMesin } from "./lib/mesin.ts";
 import { paketDir } from "./lib/paket.ts";
 import { BRAND, ENGINE, OUTPUT, PROJECTS, ROOT, findStrayVoice, findUserMusic, listOutput, proj } from "./lib/paths.ts";
@@ -196,6 +197,7 @@ const projectSummary = (slug: string) => {
     words,
     steps,
     updated: Math.max(...[p.script, p.voice, p.captions, p.scene, p.outMp4, join(p.build, "activity.log")].filter(existsSync).map((f) => statSync(f).mtimeMs), 0),
+    kredit: existsSync(join(p.build, "kredit.json")) ? kreditProyek(slug).total : null,
   };
 };
 
@@ -400,19 +402,120 @@ const redetectBins = () => {
 };
 
 type Engine = "claude" | "agy";
-type AiMode = "auto" | Engine;
+/** "api" = Claude Code memakai API KEY pribadi (ainemo.store atau Anthropic resmi), bukan login akun */
+type AiMode = "auto" | Engine | "api";
+type ApiPribadi = { penyedia: "ainemo" | "anthropic"; modelAnimasi: string; modelNaskah: string; lolos: string[] };
+/** gateway ainemo.store: Claude Code menambahkan /v1/messages sendiri (dokumentasi ainemo.store/instalasi) */
+// AINEMO_UJI_BASE: HANYA untuk uji tampilan sebelum rilis (kit/uji-tampilan.mjs) — server tiruan ainemo.store di komputer
+// sendiri, supaya uji tidak bergantung internet/key asli. Hanya alamat 127.0.0.1 yang diterima.
+const AINEMO_BASE = /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.AINEMO_UJI_BASE ?? "") ? String(process.env.AINEMO_UJI_BASE) : "https://ainemo.store";
+/** model yang LOLOS uji Claude Code sungguhan (tulis file + jalankan perintah) pada 2026-12-16 */
+const AINEMO_LOLOS = ["ainemo/claude-sonnet-5.5", "ainemo/deepseek-v4-pro", "ainemo/gemini-4-neon", "ainemo/gpt-6.2-sol"];
 const AI_NAME: Record<Engine, string> = { claude: "Claude", agy: "Antigravity" };
 /** pilihan mesin (berlaku untuk semua proyek, bisa diganti kapan saja dari studio) + catatan kuota Claude */
-type AiConf = { mode: AiMode; claudeQuotaUntil: string | null; claudeQuotaMsg: string | null; models: Record<Engine, string>; efforts: Record<Engine, string> };
+type AiConf = { mode: AiMode; claudeQuotaUntil: string | null; claudeQuotaMsg: string | null; models: Record<Engine, string>; efforts: Record<Engine, string>; api: ApiPribadi };
 const aiFile = join(ROOT, ".studio", "mesin-ai.json");
 const aiConf = (): AiConf => {
   const c = safeJson<Partial<AiConf>>(aiFile) ?? {};
   return {
-    mode: c.mode === "claude" || c.mode === "agy" ? c.mode : "auto",
+    mode: c.mode === "claude" || c.mode === "agy" || c.mode === "api" ? c.mode : "auto",
     claudeQuotaUntil: c.claudeQuotaUntil ?? null,
     claudeQuotaMsg: c.claudeQuotaMsg ?? null,
     models: { claude: c.models?.claude ?? "", agy: c.models?.agy ?? "" },
     efforts: { claude: c.efforts?.claude ?? "", agy: c.efforts?.agy ?? "" },
+    api: {
+      penyedia: c.api?.penyedia === "anthropic" ? "anthropic" : "ainemo",
+      modelAnimasi: c.api?.modelAnimasi || "ainemo/claude-sonnet-5.5",
+      modelNaskah: c.api?.modelNaskah || "ainemo/deepseek-v4-pro",
+      lolos: Array.isArray(c.api?.lolos) ? c.api.lolos : [],
+    },
+  };
+};
+/** key API pribadi untuk penyedia yang dipilih (null = belum diisi) */
+const apiKeyPribadi = (p: ApiPribadi["penyedia"] = aiConf().api.penyedia) => (p === "ainemo" ? ainemoKey() : anthropicKey());
+/** model per tugas saat memakai API KEY pribadi: naskah/suara/paket = model naskah; animasi, render, revisi = model animasi */
+const modelApiUntuk = (task: string) => {
+  const a = aiConf().api;
+  if (a.penyedia !== "ainemo") return "";
+  return ["naskah", "audio", "paket"].includes(task) ? a.modelNaskah : a.modelAnimasi;
+};
+/** saldo API KEY ainemo.store dalam KREDIT (1 USD gateway = 500.000 kredit, dicocokkan dengan Dasbor 2026-12-16) */
+type SaldoKredit = { batasKredit: number; terpakaiKredit: number; sisaKredit: number; berlakuSampai: string | null };
+const KREDIT_PER_USD = 500000;
+const bacaSaldoAinemo = async (): Promise<SaldoKredit> => {
+  const key = ainemoKey();
+  if (!key) throw new Error("isi API KEY ainemo.store dulu");
+  const get = async (p: string) => {
+    const r = await fetch(`${AINEMO_BASE}${p}`, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(20000) }).catch(() => null);
+    if (!r) throw new Error("tidak bisa menghubungi ainemo.store — periksa internet");
+    if (r.status === 401 || r.status === 403) throw new Error("API KEY ditolak (salah atau masa aktif habis) — cek Dasbor ainemo.store");
+    if (!r.ok) throw new Error(`ainemo.store menjawab HTTP ${r.status}`);
+    return (await r.json()) as Record<string, unknown>;
+  };
+  // gateway gaya New API: hard_limit_usd = batas, total_usage = terpakai dalam sen USD
+  const [sub, use] = await Promise.all([get("/v1/dashboard/billing/subscription"), get("/v1/dashboard/billing/usage")]);
+  const batas = Number(sub.hard_limit_usd ?? NaN);
+  const terpakai = Number(use.total_usage ?? NaN) / 100;
+  if (!Number.isFinite(batas) || !Number.isFinite(terpakai)) throw new Error("format saldo dari ainemo.store tidak dikenal");
+  const sampai = Number(sub.access_until ?? 0);
+  const batasK = Math.round(batas * KREDIT_PER_USD);
+  const terpakaiK = Math.round(terpakai * KREDIT_PER_USD);
+  return { batasKredit: batasK, terpakaiKredit: terpakaiK, sisaKredit: Math.max(0, batasK - terpakaiK), berlakuSampai: sampai > 0 ? new Date(sampai * 1000).toISOString() : null };
+};
+const pakaiKreditAinemo = () => {
+  const c = aiConf();
+  return c.mode === "api" && c.api.penyedia === "ainemo" && !!ainemoKey();
+};
+/** cek kredit SEBELUM tugas AI dimulai (keputusan pemilik 2026-12-16): null = boleh mulai; teks = alasan ditolak.
+ *  Gangguan jaringan tidak memblokir (Claude Code akan melaporkan galatnya sendiri). */
+const cekKreditSebelumMulai = async (): Promise<string | null> => {
+  if (!pakaiKreditAinemo()) return null;
+  try {
+    const s = await bacaSaldoAinemo();
+    if (s.berlakuSampai && Date.parse(s.berlakuSampai) < Date.now()) return "Masa aktif API KEY pribadi (ainemo.store) sudah habis — perpanjang di Dasbor ainemo.store, lalu coba lagi.";
+    if (s.sisaKredit <= 0) return "Kredit API KEY pribadi (ainemo.store) habis — isi ulang di Dasbor ainemo.store, lalu coba lagi.";
+    return null;
+  } catch (e) {
+    const m = (e as Error).message;
+    return /ditolak/.test(m) ? `API KEY pribadi: ${m}` : null;
+  }
+};
+/** catatan kredit per proyek (build/kredit.json): total & per tugas */
+type CatatanKredit = { total: number; tugas: { at: string; task: string; kredit: number }[] };
+const kreditFile = (slug: string) => join(proj(slug).build, "kredit.json");
+const kreditProyek = (slug: string): CatatanKredit => safeJson<CatatanKredit>(kreditFile(slug)) ?? { total: 0, tugas: [] };
+
+/** Batas panjang satu jawaban Claude Code saat memakai ainemo.store (pemilik 2026-12-16). Gateway menahan "jaminan"
+ * kredit sebelum menjawab sebesar (prompt + batas jawaban) × harga model; batas bawaan Claude Code sangat besar sehingga
+ * model mahal (Sonnet) bisa ditolak walau saldo cukup untuk pemakaian sebenarnya. 16.000 token tetap cukup untuk
+ * menulis satu file adegan. */
+const BATAS_JAWABAN_API = "16000";
+/** pesan jelas untuk penolakan jaminan gateway ("token quota is not enough … remain quota … need quota …") */
+const pesanJaminan = (teks: string): string | null => {
+  const m = /quota is not enough[^\d]*?remain quota:\s*Token\s*([\d.]+)[^\d]*?need quota:\s*Token\s*([\d.]+)/i.exec(teks);
+  if (!m) return /quota is not enough|insufficient (user )?quota|余额不足/i.test(teks) ? "Kredit tidak cukup untuk jaminan model ini. Beli isi ulang kredit di ainemo.store, atau pilih model yang lebih murah." : null;
+  const fmt = (x: string) => Math.round(Number(x)).toLocaleString("id-ID");
+  return `Kredit tidak cukup untuk jaminan model ini: ainemo.store menahan ±${fmt(m[2])} kredit sebelum AI menjawab, tersedia ±${fmt(m[1])} kredit. Beli isi ulang kredit di ainemo.store, atau pilih model yang lebih murah.`;
+};
+/** lingkungan Claude Code untuk API KEY pribadi (folder konfigurasi terpisah: login akun Claude tidak ikut terpakai) */
+const envApiPribadi = (task: string): Record<string, string> | null => {
+  const a = aiConf().api;
+  const key = apiKeyPribadi(a.penyedia);
+  if (!key) return null;
+  const conf = join(ROOT, ".studio", "claude-api");
+  mkdirSync(conf, { recursive: true });
+  if (a.penyedia === "anthropic") return { CLAUDE_CONFIG_DIR: conf, ANTHROPIC_API_KEY: key };
+  const model = modelApiUntuk(task) || a.modelAnimasi;
+  return {
+    CLAUDE_CONFIG_DIR: conf,
+    ANTHROPIC_BASE_URL: AINEMO_BASE,
+    ANTHROPIC_AUTH_TOKEN: key,
+    ANTHROPIC_MODEL: model,
+    ANTHROPIC_DEFAULT_SONNET_MODEL: model,
+    ANTHROPIC_DEFAULT_OPUS_MODEL: model,
+    ANTHROPIC_DEFAULT_HAIKU_MODEL: model,
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+    CLAUDE_CODE_MAX_OUTPUT_TOKENS: BATAS_JAWABAN_API,
   };
 };
 const saveAiConf = (patch: Partial<AiConf>) => {
@@ -454,6 +557,7 @@ const aiInfo = () => {
     claude: !!CLAUDE_BIN,
     agy: !!AGY_BIN,
     apiKey: anthropicKey() ? anthropicKey()!.slice(-4) : null,
+    api: { ...c.api, ainemo: ainemoKey() ? ainemoKey()!.slice(-4) : null, anthropic: anthropicKey() ? anthropicKey()!.slice(-4) : null, rekomendasi: AINEMO_LOLOS },
     claudeQuotaUntil: claudeQuotaActive() ? c.claudeQuotaUntil : null,
     claudeQuotaMsg: claudeQuotaActive() ? c.claudeQuotaMsg : null,
     next: pickEngine(),
@@ -465,6 +569,7 @@ const aiInfo = () => {
 /** mesin untuk percobaan pertama. Otomatis = Claude, kecuali kuotanya sedang habis → Antigravity. */
 function pickEngine(): Engine | null {
   const m = aiConf().mode;
+  if (m === "api") return CLAUDE_BIN && apiKeyPribadi() ? "claude" : null;
   if (m === "agy") return AGY_BIN ? "agy" : null;
   if (m === "claude") return CLAUDE_BIN ? "claude" : null;
   if (CLAUDE_BIN && !(claudeQuotaActive() && AGY_BIN)) return "claude";
@@ -474,6 +579,7 @@ const noEngineMsg = () => {
   const m = aiConf().mode;
   if (m === "agy") return "Antigravity CLI (agy) tidak ditemukan di komputer ini. Pasang & login dulu, atau pilih mesin Claude.";
   if (m === "claude") return "Claude Code tidak ditemukan di komputer ini (perintah `claude`). Pasang & login dulu (atau simpan API key Anthropic), atau pilih mesin Antigravity.";
+  if (m === "api") return CLAUDE_BIN ? "API KEY pribadi belum diisi — buka ⚙ Pengaturan → Mesin AI → API KEY pribadi." : "API KEY pribadi butuh Claude Code: jalankan Install.cmd lagi.";
   return "Tidak ada mesin AI di komputer ini: pasang & login Claude Code (`claude`) atau Antigravity CLI (`agy`).";
 };
 /** "You've hit your weekly limit · resets Dec 15, 4am (Asia/Jakarta)" → waktu pulih (jam lokal komputer ini) */
@@ -818,13 +924,18 @@ const startClaude = (task: string, slug: string, b: Record<string, unknown>, for
   // variabel sesi Claude lain (mis. bila studio dijalankan dari dalam Claude Code) jangan ikut diwariskan
   const env: NodeJS.ProcessEnv = { FORCE_COLOR: "0" };
   for (const [k, v] of Object.entries(process.env)) if (!/^CLAUDE/.test(k) || k === "CLAUDE_CONFIG_DIR") env[k] = v;
-  // API key Anthropic milik pengguna (Pengaturan awal → Mesin AI): dipakai Claude Code sebagai pengganti login akun
-  const apiKey = eng === "claude" ? anthropicKey() : null;
-  if (apiKey) env.ANTHROPIC_API_KEY = apiKey;
+  // API KEY pribadi (ainemo.store / Anthropic): Claude Code memakai key & model pilihan pembeli dari awal sampai selesai
+  const viaApi = eng === "claude" && aiConf().mode === "api";
+  if (viaApi) {
+    for (const k of Object.keys(env)) if (/^ANTHROPIC_/.test(k)) delete env[k];
+    Object.assign(env, envApiPribadi(baseTask) ?? {});
+  }
   const j: Job = { id: ++jobSeq, cmd: `claude:${task}`, slug, args: [], startedAt: Date.now(), endedAt: null, code: null, proc: null, tail: [], engine: eng };
   job = j;
   let quotaMsg: string | null = null;
+  let jaminanMsg: string | null = null;
   const act = (line: string) => {
+    if (viaApi && !jaminanMsg) jaminanMsg = pesanJaminan(line);
     if (eng === "claude" && !quotaMsg && QUOTA_RE.test(line) && /resets|limit/i.test(line)) quotaMsg = line.replace(/^\S+\s/, "").trim();
     j.tail.push(line);
     if (j.tail.length > 400) j.tail.splice(0, j.tail.length - 400);
@@ -842,12 +953,17 @@ const startClaude = (task: string, slug: string, b: Record<string, unknown>, for
   {
     const c = aiConf();
     const cap = cliCaps(eng);
-    const mdl = c.models[eng];
-    const eff = c.efforts[eng];
+    const mdl = viaApi ? "" : c.models[eng];
+    const eff = viaApi ? "" : c.efforts[eng];
     if (mdl && cap.model) args.push(cap.model, mdl);
     if (eff && cap.effort) args.push(cap.effort, eff);
-    act(`  ↳ model: ${mdl || "bawaan CLI"}${eff ? ` · tingkat berpikir ${eff}` : ""}${mdl && !cap.model ? " (CLI ini tidak punya --model; memakai model bawaan)" : ""}${eff && !cap.effort ? " (CLI ini tidak punya opsi tingkat berpikir)" : ""}`);
+    if (viaApi)
+      act(`  ↳ API KEY pribadi · ${c.api.penyedia === "ainemo" ? `ainemo.store · model ${modelApiUntuk(baseTask) || c.api.modelAnimasi}` : "Anthropic resmi"}`);
+    else
+      act(`  ↳ model: ${mdl || "bawaan CLI"}${eff ? ` · tingkat berpikir ${eff}` : ""}${mdl && !cap.model ? " (CLI ini tidak punya --model; memakai model bawaan)" : ""}${eff && !cap.effort ? " (CLI ini tidak punya opsi tingkat berpikir)" : ""}`);
   }
+  // pemakaian kredit per tugas (API KEY pribadi ainemo.store): saldo dicatat sebelum & sesudah tugas
+  const kreditAwal: Promise<number | null> = viaApi && pakaiKreditAinemo() ? bacaSaldoAinemo().then((s) => s.terpakaiKredit).catch(() => null) : Promise.resolve(null);
   const child = spawn(bin, args, { cwd: ROOT, env, shell: /\.cmd$/i.test(bin) });
   j.proc = child;
   const run: ClaudeRun = { at: new Date().toISOString(), task, ask: task === "ask" ? String(b.message ?? "") : null, ok: null, result: null, sec: null, engine: eng };
@@ -907,6 +1023,7 @@ const startClaude = (task: string, slug: string, b: Record<string, unknown>, for
       run.ok = m.subtype === "success" && !m.is_error;
       run.result = typeof m.result === "string" ? m.result : null;
       if (run.result && !quotaMsg && QUOTA_RE.test(run.result)) quotaMsg = run.result.trim();
+      if (viaApi && run.result && !jaminanMsg) jaminanMsg = pesanJaminan(run.result);
     }
   };
   // Antigravity stream-json: {"event":"init"|"step_update"|"result", "conversation_id"?, "<event>": {...}} (isi juga bisa datar)
@@ -970,6 +1087,11 @@ const startClaude = (task: string, slug: string, b: Record<string, unknown>, for
   child.on("close", (code) => {
     flushText();
     if (run.ok === null) run.ok = code === 0;
+    if (jaminanMsg) {
+      run.ok = false;
+      run.result = jaminanMsg;
+      act(`✖ ${jaminanMsg}`);
+    }
     if (quotaMsg) {
       run.ok = false;
       const until = quotaResetAt(quotaMsg);
@@ -998,6 +1120,22 @@ const startClaude = (task: string, slug: string, b: Record<string, unknown>, for
       };
     saveClaude(slug, now);
     act(`■ [${stamp()}] ${name} ${run.ok ? "selesai" : "gagal"} · ${Math.floor(run.sec / 60)} mnt ${run.sec % 60} dtk`);
+    void kreditAwal.then(async (awal) => {
+      if (awal === null) return;
+      try {
+        const s = await bacaSaldoAinemo();
+        const pakai = Math.max(0, s.terpakaiKredit - awal);
+        const ck = kreditProyek(slug);
+        ck.total += pakai;
+        ck.tugas.push({ at: new Date().toISOString(), task: baseTask, kredit: pakai });
+        ck.tugas = ck.tugas.slice(-100);
+        mkdirSync(proj(slug).build, { recursive: true });
+        writeFileSync(kreditFile(slug), JSON.stringify(ck, null, 2), "utf8");
+        act(`💰 Tugas ini memakai ±${pakai.toLocaleString("id-ID")} kredit · total proyek ±${ck.total.toLocaleString("id-ID")} kredit · sisa ${s.sisaKredit.toLocaleString("id-ID")} kredit`);
+      } catch {
+        /* saldo tidak terbaca: abaikan (tidak memengaruhi video) */
+      }
+    });
     // alur "Sudah punya MP3": naskah dari suara selesai → beri nama folder dari judul → langsung animasi & render
     if (baseTask === "audio" && run.ok && !quotaMsg) {
       try {
@@ -1134,16 +1272,17 @@ let mesinCache: { at: number; v: MesinSetup } | null = null;
 type MesinSetup = {
   pilihan: "akun" | "api" | "agy" | null;
   claude: { terpasang: boolean; akun: string | null };
-  api: { tersimpan: boolean; akhir: string | null };
+  api: { tersimpan: boolean; akhir: string | null; penyedia: "ainemo" | "anthropic"; modelAnimasi: string; modelNaskah: string };
   agy: { terpasang: boolean; login: boolean };
   siap: boolean;
 };
 const mesinSetup = (fresh = false): MesinSetup => {
   if (mesinCache && !fresh && Date.now() - mesinCache.at < 30000) return mesinCache.v;
   if (fresh) redetectBins();
-  const key = anthropicKey();
-  const akun = CLAUDE_BIN && !key ? claudeAccount() : null;
-  const mode = aiConf().mode;
+  const c0 = aiConf();
+  const key = apiKeyPribadi(c0.api.penyedia);
+  const akun = CLAUDE_BIN ? claudeAccount() : null;
+  const mode = c0.mode;
   // `agy login --status`: keluar 0 bila sudah masuk (dokumentasi resmi Antigravity CLI)
   let agyLogin = false;
   if (AGY_BIN) {
@@ -1153,11 +1292,11 @@ const mesinSetup = (fresh = false): MesinSetup => {
       agyLogin = false;
     }
   }
-  const pilihan: MesinSetup["pilihan"] = mode === "agy" ? "agy" : key ? "api" : mode === "claude" || akun ? "akun" : AGY_BIN && !CLAUDE_BIN ? "agy" : null;
+  const pilihan: MesinSetup["pilihan"] = mode === "agy" ? "agy" : mode === "api" ? "api" : mode === "claude" || akun ? "akun" : AGY_BIN && !CLAUDE_BIN ? "agy" : null;
   const v: MesinSetup = {
     pilihan,
     claude: { terpasang: !!CLAUDE_BIN, akun },
-    api: { tersimpan: !!key, akhir: key ? key.slice(-4) : null },
+    api: { tersimpan: !!key, akhir: key ? key.slice(-4) : null, penyedia: c0.api.penyedia, modelAnimasi: c0.api.modelAnimasi, modelNaskah: c0.api.modelNaskah },
     agy: { terpasang: !!AGY_BIN, login: agyLogin },
     // siap = minimal satu mesin bisa dipakai: Claude (login akun atau API key) atau Antigravity yang sudah login
     siap: (!!CLAUDE_BIN && (!!key || !!akun)) || (!!AGY_BIN && agyLogin),
@@ -1298,10 +1437,8 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
   if (method === "POST" && path === "/api/setup/mesin") {
     const b = JSON.parse((await readBody(req)) || "{}") as { pilihan?: string };
     if (b.pilihan === "agy") saveAiConf({ mode: "agy" });
-    else if (b.pilihan === "akun") {
-      saveSecret("anthropic", null); // pindah ke login akun: API key tidak dipakai lagi
-      saveAiConf({ mode: "claude" });
-    } else if (b.pilihan === "api") saveAiConf({ mode: "claude" });
+    else if (b.pilihan === "akun") saveAiConf({ mode: "claude" });
+    else if (b.pilihan === "api") saveAiConf({ mode: "api" });
     else return fail(res, 400, "pilihan mesin tidak dikenal");
     mesinCache = null;
     return send(res, 200, { mesin: mesinSetup() });
@@ -1318,9 +1455,113 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
     const cek = await cekAnthropicKey(key);
     if (cek && cek !== "offline") return fail(res, 400, cek);
     saveSecret("anthropic", key);
-    saveAiConf({ mode: "claude" });
+    saveAiConf({ mode: "api", api: { ...aiConf().api, penyedia: "anthropic" } });
     mesinCache = null;
     return send(res, 200, { mesin: mesinSetup(), pesan: cek === "offline" ? "API key disimpan (belum bisa dicek karena tidak tersambung ke internet)" : "API key sah dan disimpan" });
+  }
+  // --- API KEY pribadi (ainemo.store 99 model / Anthropic resmi): simpan & cek key, pilih model per tugas, uji model
+  if (method === "POST" && path === "/api/setup/api-pribadi") {
+    const b = JSON.parse((await readBody(req)) || "{}") as { penyedia?: string; key?: string | null; modelAnimasi?: string; modelNaskah?: string; aktifkan?: boolean };
+    const c = aiConf();
+    const penyedia: ApiPribadi["penyedia"] = b.penyedia === "anthropic" ? "anthropic" : b.penyedia === "ainemo" ? "ainemo" : c.api.penyedia;
+    let pesan = "Pengaturan API KEY pribadi disimpan";
+    if (b.key === null) {
+      saveSecret(penyedia === "ainemo" ? "ainemo" : "anthropic", null);
+      pesan = "API KEY dihapus dari komputer ini";
+    } else if (typeof b.key === "string" && b.key.trim()) {
+      const key = b.key.replace(/\s+/g, "");
+      if (penyedia === "ainemo") {
+        if (!/^sk-[A-Za-z0-9_-]{16,}$/.test(key)) return fail(res, 400, "format API KEY tidak dikenal — salin utuh dari Dasbor ainemo.store (diawali sk-)");
+        const r = await fetch(`${AINEMO_BASE}/v1/models`, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(20000) }).catch(() => null);
+        if (r && (r.status === 401 || r.status === 403)) return fail(res, 400, "API KEY ditolak ainemo.store (salah, belum aktif, atau masa aktif 28 hari sudah habis). Cek di Dasbor ainemo.store.");
+        saveSecret("ainemo", key);
+        pesan = r?.ok ? "API KEY ainemo.store sah dan disimpan" : "API KEY disimpan (belum bisa dicek karena tidak tersambung ke ainemo.store)";
+      } else {
+        if (!/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(key)) return fail(res, 400, "format API key Anthropic tidak dikenal — salin utuh dari console.anthropic.com (diawali sk-ant-)");
+        const cek = await cekAnthropicKey(key);
+        if (cek && cek !== "offline") return fail(res, 400, cek);
+        saveSecret("anthropic", key);
+        pesan = cek === "offline" ? "API key disimpan (belum bisa dicek)" : "API key Anthropic sah dan disimpan";
+      }
+    }
+    const okModel = (v: unknown) => typeof v === "string" && /^[\w./:-]{3,80}$/.test(v);
+    saveAiConf({
+      api: {
+        ...c.api,
+        penyedia,
+        modelAnimasi: okModel(b.modelAnimasi) ? String(b.modelAnimasi) : c.api.modelAnimasi,
+        modelNaskah: okModel(b.modelNaskah) ? String(b.modelNaskah) : c.api.modelNaskah,
+      },
+      ...(b.aktifkan !== false && apiKeyPribadi(penyedia) ? { mode: "api" as AiMode } : {}),
+    });
+    mesinCache = null;
+    return send(res, 200, { mesin: mesinSetup(), ai: aiInfo(), pesan });
+  }
+  if (method === "GET" && path === "/api/setup/api-pribadi/models") {
+    const key = ainemoKey();
+    if (!key) return fail(res, 400, "isi API KEY ainemo.store dulu");
+    const r = await fetch(`${AINEMO_BASE}/v1/models`, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(20000) }).catch(() => null);
+    if (!r) return fail(res, 502, "tidak bisa menghubungi ainemo.store — periksa internet");
+    if (!r.ok) return fail(res, 400, `ainemo.store menolak (HTTP ${r.status}) — cek API KEY / masa aktif di Dasbor`);
+    const j = (await r.json().catch(() => ({}))) as { data?: { id: string }[] };
+    const lolos = new Set([...AINEMO_LOLOS, ...aiConf().api.lolos]);
+    const ids = (j.data ?? []).map((x) => String(x.id)).filter(Boolean);
+    return send(res, 200, { models: ids.map((id) => ({ id, lolos: lolos.has(id), rekomendasi: AINEMO_LOLOS.includes(id) })) });
+  }
+  // sisa saldo API KEY ainemo.store dalam KREDIT (yang dijual ainemo.store). Gateway gaya New API: hard_limit_usd = batas,
+  // total_usage = terpakai dalam sen USD; 1 USD = 500.000 kredit (dicocokkan pemilik dengan Dasbor 2026-12-16: sisa 18.443.469)
+  if (method === "GET" && path === "/api/setup/api-pribadi/saldo") {
+    try {
+      return send(res, 200, await bacaSaldoAinemo());
+    } catch (e) {
+      return fail(res, 502, (e as Error).message);
+    }
+  }
+  if (method === "POST" && path === "/api/setup/api-pribadi/uji") {
+    // uji kecocokan model: Claude Code sungguhan menulis file + menjalankan perintah (seperti saat membuat video)
+    const b = JSON.parse((await readBody(req)) || "{}") as { model?: string };
+    const model = String(b.model ?? "");
+    if (!/^[\w./:-]{3,80}$/.test(model)) return fail(res, 400, "model tidak dikenal");
+    const key = ainemoKey();
+    if (!key) return fail(res, 400, "isi API KEY ainemo.store dulu");
+    if (!CLAUDE_BIN) return fail(res, 400, "Claude Code belum terpasang — jalankan Install.cmd lagi");
+    const kerja = mkdtempSync(join(tmpdir(), "ainemo-uji-"));
+    const conf = mkdtempSync(join(tmpdir(), "ainemo-ujiconf-"));
+    const env: NodeJS.ProcessEnv = {};
+    for (const [k, v] of Object.entries(process.env)) if (!/^(CLAUDE|ANTHROPIC)/.test(k)) env[k] = v;
+    Object.assign(env, { CLAUDE_CONFIG_DIR: conf, ANTHROPIC_BASE_URL: AINEMO_BASE, ANTHROPIC_AUTH_TOKEN: key, ANTHROPIC_MODEL: model, ANTHROPIC_DEFAULT_SONNET_MODEL: model, ANTHROPIC_DEFAULT_OPUS_MODEL: model, ANTHROPIC_DEFAULT_HAIKU_MODEL: model, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", CLAUDE_CODE_MAX_OUTPUT_TOKENS: BATAS_JAWABAN_API });
+    const t0 = Date.now();
+    const out = await new Promise<{ code: number | null; stdout: string }>((done) => {
+      const ch = spawn(CLAUDE_BIN!, ["-p", 'Buat file hasil.txt berisi kata BERHASIL memakai tool Write. Lalu jalankan perintah: node -e "console.log(6*7)" dengan tool Bash. Akhiri dengan menyebut angka hasil perintah itu.', "--output-format", "json", "--allowedTools", "Write", "Bash(node:*)"], { cwd: kerja, env, windowsHide: true, shell: /\.cmd$/i.test(CLAUDE_BIN!) });
+      let so = "";
+      ch.stdout?.on("data", (d) => (so += String(d)));
+      const timer = setTimeout(() => ch.kill(), 240000);
+      ch.on("close", (code) => (clearTimeout(timer), done({ code, stdout: so })));
+      ch.on("error", () => (clearTimeout(timer), done({ code: -1, stdout: so })));
+    });
+    let r: { result?: string; is_error?: boolean } = {};
+    try {
+      r = JSON.parse(out.stdout || "{}");
+    } catch {
+      r = {};
+    }
+    const fileOk = existsSync(join(kerja, "hasil.txt")) && /BERHASIL/.test(readFileSync(join(kerja, "hasil.txt"), "utf8"));
+    const ok = fileOk && /42/.test(String(r.result ?? "")) && !r.is_error;
+    try {
+      rmSync(kerja, { recursive: true, force: true });
+      rmSync(conf, { recursive: true, force: true });
+    } catch {
+      /* abaikan */
+    }
+    if (ok) saveAiConf({ api: { ...aiConf().api, lolos: [...new Set([...aiConf().api.lolos, model])] } });
+    const detik = Math.round((Date.now() - t0) / 1000);
+    return send(res, 200, {
+      ok,
+      detik,
+      pesan: ok
+        ? `✔ ${model} cocok untuk studio (menulis file & menjalankan perintah, ${detik} dtk)`
+        : `✖ ${model} gagal uji${fileOk ? " (file tertulis, tetapi perintah tidak dijalankan dengan benar)" : ""}. ${pesanJaminan(`${r.result ?? ""} ${out.stdout}`) ?? (String(r.result ?? "").slice(0, 200) || "Tidak ada jawaban — model mungkin tidak mendukung tool calling, atau saldo/masa aktif key habis.")}`,
+    });
   }
   if (method === "POST" && path === "/api/setup/agy-install") {
     if (process.platform !== "win32") return fail(res, 400, "buka terminal lalu jalankan: curl -fsSL https://antigravity.google/cli/install.sh | bash");
@@ -1417,7 +1658,7 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
   if (method === "POST" && path === "/api/ai") {
     const b = JSON.parse((await readBody(req)) || "{}") as { mode?: string; clearQuota?: boolean };
     if (b.mode !== undefined) {
-      if (!["auto", "claude", "agy"].includes(String(b.mode))) return fail(res, 400, "mesin tidak dikenal");
+      if (!["auto", "claude", "agy", "api"].includes(String(b.mode))) return fail(res, 400, "mesin tidak dikenal");
       saveAiConf({ mode: b.mode as AiMode });
     }
     if (b.clearQuota) saveAiConf({ claudeQuotaUntil: null, claudeQuotaMsg: null });
@@ -1596,6 +1837,10 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
     if (title.length < 3) return fail(res, 400, "judul minimal 3 huruf");
     if (!pickEngine()) return fail(res, 400, noEngineMsg());
     if (job && job.endedAt === null) return fail(res, 409, `tunggu dulu: ${job.cmd} ${job.slug} masih berjalan`);
+    {
+      const kurangKredit = await cekKreditSebelumMulai();
+      if (kurangKredit) return fail(res, 400, kurangKredit);
+    }
     const duration = Number(b.duration) || 80;
     const auto = !b.category || b.category === "auto";
     // studio (2026-12-16): judul milik studio lain → proyek TIDAK dibuat, studio menawarkan pindah studio
@@ -1627,6 +1872,10 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
     if (!AUDIO_EXT.test(name)) return fail(res, 400, "format audio tidak didukung (mp3, wav, m4a, aac, ogg, flac)");
     if (!pickEngine()) return fail(res, 400, noEngineMsg());
     if (job && job.endedAt === null) return fail(res, 409, `tunggu dulu: ${job.cmd} ${job.slug} masih berjalan`);
+    {
+      const kurangKredit = await cekKreditSebelumMulai();
+      if (kurangKredit) return fail(res, 400, kurangKredit);
+    }
     const d = new Date();
     const pad = (n: number) => String(n).padStart(2, "0");
     const slug = uniqueSlug(`suara-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`);
@@ -1705,6 +1954,8 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
       const b = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
       const task = String(b.task ?? "");
       if (!["naskah", "video", "ask", "paket", "lanjut"].includes(task)) return fail(res, 400, "tugas tidak dikenal");
+      const kurangKredit = await cekKreditSebelumMulai();
+      if (kurangKredit) return fail(res, 400, kurangKredit);
       if (task === "lanjut") {
         const pend = pendingOf(slug);
         if (!pend) return fail(res, 400, "tidak ada pekerjaan yang terhenti di proyek ini");

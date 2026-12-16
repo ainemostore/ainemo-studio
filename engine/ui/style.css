@@ -402,3 +402,22 @@ video { width: 100%; aspect-ratio: 9/16; background: #000; border-radius: 18px; 
 .ok-txt { color: var(--green); font-weight: 700; }
 @media (max-width: 900px) { .mp-grid { grid-template-columns: 1fr; } }
 .ver-badge { display: inline-block; margin-left: 4px; padding: 1px 7px; border-radius: 99px; font: 600 10.5px var(--mono); letter-spacing: 0; color: var(--ink2); background: var(--bg2); border: 1px solid var(--line2); vertical-align: 2px; }
+/* kartu mesin AI yang berhasil login / tersimpan: tanda hijau (2026-12-16) */
+.mp-card { position: relative; }
+.mp-card.ready { border-color: var(--green); background: linear-gradient(0deg, var(--green-bg), var(--surface) 70%); }
+.mp-card.ready.on { box-shadow: 0 0 0 3px rgba(18, 135, 90, 0.18); }
+.mp-ok { position: absolute; top: 10px; right: 10px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--green); color: #fff; font-weight: 800; font-size: 13px; }
+.mp-card em.ok { color: var(--green); }
+/* daftar periksa di atas tombol Selesai (Pengaturan awal) */
+.syarat { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 18px; }
+.syarat li { color: var(--muted); font-weight: 600; }
+.syarat li.ok { color: var(--green); }
+.syarat small { font-weight: 500; color: var(--dim); }
+/* API KEY pribadi (ainemo.store / Anthropic) */
+.api-pribadi .apip-peny { gap: 18px; flex-wrap: wrap; }
+.api-pribadi .apip-peny label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.api-pribadi select { width: 100%; margin-top: 4px; }
+.apip-saldo { margin: 10px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--green-bg); border: 1px solid #b9e3cf; font-size: 13px; }
+.apip-saldo.warn { background: var(--amber-bg); border-color: #f0d08a; }
+.apip-saldo.bad { background: var(--red-bg); border-color: #f5b5bd; }
+p.apip-saldo { background: none; border: 0; padding: 0; }

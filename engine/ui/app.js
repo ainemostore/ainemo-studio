@@ -42,6 +42,7 @@ const AI_MODES = [
   ["auto", "Otomatis: Claude, pindah ke Antigravity bila kuota habis"],
   ["claude", "Claude saja"],
   ["agy", "Antigravity saja"],
+  ["api", "API KEY pribadi (ainemo.store / Anthropic)"],
 ];
 // pilihan model per mesin ("" = bawaan CLI). ID Antigravity dicocokkan dengan `agy --help` (lihat /api/ai/help).
 const MODELS = {
@@ -73,10 +74,13 @@ const loadAgyModels = async () => {
   }
 };
 const modelLabel = (eng) => {
+  const ai = S.meta?.ai;
+  if (ai?.mode === "api" && eng === "claude") return ai.api?.penyedia === "ainemo" ? String(ai.api.modelAnimasi ?? "").replace(/^ainemo\//, "") : "Anthropic";
   const v = S.meta?.ai?.models?.[eng] ?? "";
   return v ? (MODELS[eng].find(([id]) => id === v)?.[1] ?? v) : "";
 };
 const modelPicker = (a) => {
+  if (a.mode === "api") return `<div style="margin-top:10px">${apiPribadiHtml(a.api)}</div>`;
   if (a.agy && !S.agyModels) loadAgyModels();
   const engs = a.mode === "auto" ? ["claude", "agy"].filter((e) => a[e]) : [a.mode];
   return engs
@@ -91,10 +95,193 @@ const modelPicker = (a) => {
     })
     .join("");
 };
-const aiName = () => ({ claude: "Claude", agy: "Antigravity" })[S.meta?.ai?.next] ?? "Claude";
+const aiName = () => (S.meta?.ai?.mode === "api" ? "API pribadi" : ({ claude: "Claude", agy: "Antigravity" })[S.meta?.ai?.next] ?? "Claude");
+// ---------------------------------------------------------------- API KEY pribadi (ainemo.store 99 model / Anthropic resmi)
+const loadApiModels = async (force = false) => {
+  if (S.apipLoading || (S.apipModels && !force)) return;
+  S.apipLoading = true;
+  try {
+    S.apipModels = (await api("/api/setup/api-pribadi/models")).models;
+    S.apipErr = null;
+  } catch (err) {
+    S.apipErr = err.message;
+  } finally {
+    S.apipLoading = false;
+    repaintApi();
+  }
+};
+const loadApiSaldo = async (force = false) => {
+  if (S.apipSaldoLoading || (S.apipSaldo && !force)) return;
+  S.apipSaldoLoading = true;
+  try {
+    S.apipSaldo = await api("/api/setup/api-pribadi/saldo");
+  } catch (err) {
+    S.apipSaldo = { galat: err.message };
+  } finally {
+    S.apipSaldoLoading = false;
+    repaintApi();
+  }
+};
+const kredit = (n) => Number(n).toLocaleString("id-ID");
+/** 52.500.000 → "52,5M" (sama dengan penulisan paket di ainemo.store) */
+const kreditM = (n) => `${(Number(n) / 1e6).toLocaleString("id-ID", { maximumFractionDigits: 1 })}M`;
+const saldoHtml = () => {
+  const s = S.apipSaldo;
+  if (!s) return `<p class="hint apip-saldo">💰 Memuat sisa saldo…</p>`;
+  if (s.galat) return `<p class="hint apip-saldo">💰 Saldo belum bisa dibaca: ${esc(s.galat)} <a href="#" data-apip-saldo>Coba lagi</a></p>`;
+  const habis = s.berlakuSampai && Date.parse(s.berlakuSampai) < Date.now();
+  const tipis = s.sisaKredit < 1000000;
+  return `<div class="apip-saldo ${habis || s.sisaKredit <= 0 ? "bad" : tipis ? "warn" : ""}">💰 <b>Sisa ${kredit(s.sisaKredit)} kredit</b> <span class="muted">(±${kreditM(s.sisaKredit)}) · terpakai ${kredit(s.terpakaiKredit)} dari ${kreditM(s.batasKredit)} kredit${s.berlakuSampai ? ` · berlaku sampai ${esc(new Date(s.berlakuSampai).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }))}` : ""}</span> <a href="#" data-apip-saldo title="Perbarui">↻</a>${habis ? `<br><b>Masa aktif key sudah habis</b> — isi ulang di Dasbor ainemo.store.` : s.sisaKredit <= 0 ? `<br><b>Kredit habis</b> — isi ulang di Dasbor ainemo.store sebelum membuat video.` : tipis ? `<br>Kredit menipis (di bawah 1 juta) — satu video bisa membutuhkan lebih dari sisa ini.` : ""}</div>`;
+};
+const repaintApi = async () => {
+  paintSettingsAI();
+  if (location.hash === "#/setup" && S.setup) {
+    const st = await api("/api/setup").catch(() => null);
+    if (st) S.setup = st;
+    renderSetup();
+  }
+};
+const apiPribadiHtml = (a) => {
+  a = a ?? {};
+  const peny = a.penyedia === "anthropic" ? "anthropic" : "ainemo";
+  const akhir = peny === "ainemo" ? a.ainemo : a.anthropic;
+  if (peny === "ainemo" && akhir && !S.apipModels && !S.apipErr) loadApiModels();
+  if (peny === "ainemo" && akhir && !S.apipSaldo) loadApiSaldo();
+  const opsi = (cur) => {
+    const list = S.apipModels ?? [];
+    const rek = list.filter((m) => m.lolos);
+    const lain = list.filter((m) => !m.lolos);
+    const o = (m) => `<option value="${esc(m.id)}"${m.id === cur ? " selected" : ""}>${m.lolos ? "✔ " : ""}${esc(m.id.replace(/^ainemo\//, ""))}</option>`;
+    const ada = list.some((m) => m.id === cur);
+    return `${!ada && cur ? `<option value="${esc(cur)}" selected>${esc(cur.replace(/^ainemo\//, ""))}</option>` : ""}${rek.length ? `<optgroup label="✔ Lolos uji studio">${rek.map(o).join("")}</optgroup>` : ""}${lain.length ? `<optgroup label="Belum diuji (tekan Uji model dulu)">${lain.map(o).join("")}</optgroup>` : ""}`;
+  };
+  return `<div class="api-pribadi keep-ai">
+    <div class="inline apip-peny">
+      <label><input type="radio" name="apip-peny" value="ainemo" ${peny === "ainemo" ? "checked" : ""} /> <b>ainemo.store</b> <small class="muted">(99 model: Claude, GPT, Gemini, DeepSeek, Qwen, …)</small></label>
+      <label><input type="radio" name="apip-peny" value="anthropic" ${peny === "anthropic" ? "checked" : ""} /> <b>Anthropic resmi</b> <small class="muted">(console.anthropic.com)</small></label>
+    </div>
+    <p class="hint" style="margin:6px 0 8px">${peny === "ainemo" ? `Tempel API KEY dari Dasbor <a href="https://ainemo.store" target="_blank" rel="noreferrer">ainemo.store</a> (diawali <code>sk-</code>). Saat aktif, seluruh proses video — naskah sampai render — memakai key & model pilihanmu.` : `Tempel API key Anthropic (diawali <code>sk-ant-</code>) dari <a href="https://console.anthropic.com" target="_blank" rel="noreferrer">console.anthropic.com</a>.`} Key disimpan hanya di komputer ini.</p>
+    <div class="callout" style="margin:0 0 8px"><b>Biaya per pemakaian.</b> Kredit berkurang setiap AI bekerja; satu video bisa memakan 20–60 menit kerja AI. Model besar lebih andal tetapi lebih mahal — pantau saldo di Dasbor penyedia.</div>
+    <div id="f-apip" class="inline"><input id="apip-key" type="password" autocomplete="off" placeholder="${akhir ? `tersimpan …${esc(akhir)} — tempel key baru untuk mengganti` : peny === "ainemo" ? "sk-…" : "sk-ant-…"}" style="flex:1;min-width:240px" /><button type="button" class="btn primary" id="apip-simpan">Simpan & cek key</button>${akhir ? `<button type="button" class="btn ghost" id="apip-del">Hapus key</button>` : ""}</div>
+    <span class="err" id="apip-err">${esc(S.apipErr ?? "")}</span>
+    ${
+      peny === "ainemo" && akhir
+        ? `${saldoHtml()}<div class="row2" style="margin-top:10px">
+        <label class="muted" style="font-size:12px">Model animasi & render (dan revisi)<select id="apip-anim">${opsi(a.modelAnimasi)}</select></label>
+        <label class="muted" style="font-size:12px">Model naskah (dan paket unggah)<select id="apip-nas">${opsi(a.modelNaskah)}</select></label>
+      </div>
+      ${S.apipLoading ? `<p class="hint">Memuat daftar 99 model…</p>` : ""}
+      <div class="inline" style="margin-top:8px"><button type="button" class="btn" id="apip-uji">🧪 Uji model animasi</button><span class="hint" id="apip-uji-hasil">${esc(S.apipUji ?? "")}</span></div>
+      <p class="hint">✔ = lolos uji studio (bisa menulis file & menjalankan perintah, syarat membuat animasi). Model lain: tekan <b>Uji model</b> dulu sebelum dipakai. Tips hemat: model naskah boleh lebih murah, model animasi sebaiknya yang kuat.</p>`
+        : ""
+    }
+  </div>`;
+};
+const apipPost = async (body) => {
+  const r = await api("/api/setup/api-pribadi", { method: "POST", body: JSON.stringify(body) });
+  if (r.ai && S.meta) S.meta.ai = r.ai;
+  if (S.setup && r.mesin) S.setup.mesin = r.mesin;
+  return r;
+};
+document.addEventListener("change", async (e) => {
+  const t = e.target;
+  try {
+    if (t.name === "apip-peny") {
+      S.apipModels = null;
+      S.apipErr = null;
+      await apipPost({ penyedia: t.value, aktifkan: false });
+      repaintApi();
+    } else if (t.id === "apip-anim" || t.id === "apip-nas") {
+      await apipPost(t.id === "apip-anim" ? { modelAnimasi: t.value, aktifkan: false } : { modelNaskah: t.value, aktifkan: false });
+      S.apipUji = null;
+      toast("Model disimpan");
+      repaintApi();
+    }
+  } catch (err) {
+    toast(err.message, true);
+  }
+});
+// kotak API KEY pribadi TIDAK memakai <form>: di jendela ⚙ Pengaturan ia berada di dalam form lain (form bersarang diabaikan browser)
+// Panel ini bisa tampil di dua tempat sekaligus (Pengaturan awal + jendela ⚙ Pengaturan): semua elemen dicari di
+// dalam panel tempat tombol ditekan, bukan lewat id global (id kembar → yang terambil bisa panel yang salah).
+const panelApi = (el) => el?.closest?.(".api-pribadi") ?? document.querySelector("dialog[open] .api-pribadi") ?? document.querySelector(".api-pribadi");
+const penyediaDi = (w) => w?.querySelector('input[name="apip-peny"]:checked')?.value ?? "ainemo";
+const simpanApiKey = async (asal) => {
+  const w = panelApi(asal);
+  const inp = w?.querySelector("#apip-key");
+  const err = w?.querySelector("#apip-err");
+  if (!inp) return;
+  const key = inp.value.trim();
+  if (!key) {
+    if (err) err.textContent = "Tempel API KEY dulu.";
+    return;
+  }
+  const peny = penyediaDi(w);
+  if (err) err.textContent = "Memeriksa key…";
+  const btn = w.querySelector("#apip-simpan");
+  if (btn) btn.disabled = true;
+  try {
+    const r = await apipPost({ penyedia: peny, key });
+    S.apipModels = null;
+    S.apipErr = null;
+    S.apipSaldo = null;
+    toast(r.pesan);
+    repaintApi();
+  } catch (e2) {
+    if (err) err.textContent = e2.message;
+    if (btn) btn.disabled = false;
+  }
+};
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("#apip-simpan");
+  if (b) {
+    e.preventDefault();
+    simpanApiKey(b);
+  }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.target.id === "apip-key" && e.key === "Enter") {
+    e.preventDefault();
+    simpanApiKey(e.target);
+  }
+});
+
+document.addEventListener("click", async (e) => {
+  if (e.target.closest("[data-apip-saldo]")) {
+    e.preventDefault();
+    S.apipSaldo = null;
+    loadApiSaldo(true);
+    return;
+  }
+  if (e.target.closest("#apip-del")) {
+    const peny = penyediaDi(panelApi(e.target));
+    const r = await apipPost({ penyedia: peny, key: null, aktifkan: false }).catch((err) => toast(err.message, true));
+    if (r) toast(r.pesan);
+    S.apipModels = null;
+    repaintApi();
+  } else if (e.target.closest("#apip-uji")) {
+    const w = panelApi(e.target);
+    const model = w?.querySelector("#apip-anim")?.value;
+    if (!model) return;
+    const out = w.querySelector("#apip-uji-hasil");
+    S.apipUji = `⏳ Menguji ${model.replace(/^ainemo\//, "")}… (±10–60 detik, memakai sedikit kredit)`;
+    if (out) out.textContent = S.apipUji;
+    try {
+      const r = await api("/api/setup/api-pribadi/uji", { method: "POST", body: JSON.stringify({ model }) });
+      S.apipUji = r.pesan;
+      toast(r.ok ? "Model cocok untuk studio" : "Model gagal uji", !r.ok);
+      if (r.ok) S.apipModels = null;
+    } catch (err) {
+      S.apipUji = err.message;
+    }
+    repaintApi();
+  }
+});
+
 const aiStatus = () => {
   const a = S.meta?.ai;
   if (!a) return S.meta?.claude ? "✔ Claude tersambung" : "✖ Claude tidak ditemukan";
+  if (!a.next && a.mode === "api") return a.claude ? "✖ API KEY pribadi belum diisi — tempel key di atas lalu tekan Simpan & cek key" : "✖ API KEY pribadi butuh Claude Code — jalankan Install.cmd lagi";
   if (!a.next) return "✖ Mesin AI tidak ditemukan";
   return `✔ Mesin AI: ${aiName()}${a.claudeQuotaUntil ? " (kuota Claude habis)" : ""}`;
 };
@@ -105,11 +292,11 @@ const aiPicker = () => {
     ? `<p class="hint" style="margin:8px 0 0">⚠ Kuota Claude habis sampai <b>${esc(fmtDate(a.claudeQuotaUntil))}</b>. ${a.agy ? "Mode Otomatis memakai Antigravity sampai saat itu." : "Pasang Antigravity CLI sebagai cadangan."} <a href="#" data-ai-clear>Coba Claude lagi</a></p>`
     : "";
   return `<div class="keep-ai" style="margin-top:10px"><label class="muted" style="font-size:12px">Mesin AI (berlaku untuk tugas berikutnya)</label>
-    <select id="ai-mode" style="width:100%;margin-top:4px">${AI_MODES.map(([v, l]) => `<option value="${v}"${a.mode === v ? " selected" : ""}${(v === "claude" && !a.claude) || (v === "agy" && !a.agy) ? " disabled" : ""}>${esc(l)}${(v === "claude" && !a.claude) || (v === "agy" && !a.agy) ? " (tidak terpasang)" : ""}</option>`).join("")}</select>
+    <select id="ai-mode" style="width:100%;margin-top:4px">${AI_MODES.map(([v, l]) => `<option value="${v}"${a.mode === v ? " selected" : ""}${((v === "claude" || v === "api") && !a.claude) || (v === "agy" && !a.agy) ? " disabled" : ""}>${esc(l)}${((v === "claude" || v === "api") && !a.claude) || (v === "agy" && !a.agy) ? " (tidak terpasang)" : ""}</option>`).join("")}</select>
     ${modelPicker(a)}
-    ${a.claude && a.mode !== "agy" ? `<div class="acct"><div class="inline" style="justify-content:space-between"><b>Akun Claude</b><span class="inline"><button type="button" class="btn sm" data-claude-usage>↻ Cek akun & kuota</button><button type="button" class="btn sm" data-claude-quota>📊 Lihat sisa kuota</button><button type="button" class="btn sm" data-claude-login>🔁 Ganti akun</button></span></div>
+    ${a.claude && a.mode !== "agy" && a.mode !== "api" ? `<div class="acct"><div class="inline" style="justify-content:space-between"><b>Akun Claude</b><span class="inline"><button type="button" class="btn sm" data-claude-usage>↻ Cek akun & kuota</button><button type="button" class="btn sm" data-claude-quota>📊 Lihat sisa kuota</button><button type="button" class="btn sm" data-claude-login>🔁 Ganti akun</button></span></div>
       <pre class="usage" id="claude-usage">${esc(S.claudeUsage ?? "Tekan “Cek akun & kuota” untuk melihat akun Claude yang login.")}</pre></div>` : ""}
-    ${a.agy && a.mode !== "claude" ? `<div class="acct"><div class="inline" style="justify-content:space-between"><b>Akun Antigravity</b><span class="inline"><button type="button" class="btn sm" data-agy-usage>↻ Cek akun & kuota</button><button type="button" class="btn sm" data-agy-login>🔁 Ganti akun</button></span></div>
+    ${a.agy && a.mode !== "claude" && a.mode !== "api" ? `<div class="acct"><div class="inline" style="justify-content:space-between"><b>Akun Antigravity</b><span class="inline"><button type="button" class="btn sm" data-agy-usage>↻ Cek akun & kuota</button><button type="button" class="btn sm" data-agy-login>🔁 Ganti akun</button></span></div>
       <pre class="usage" id="agy-usage">${esc(S.agyUsage ?? "Tekan “Cek akun & kuota” untuk melihat akun yang login dan sisa kuotanya.")}</pre></div>` : ""}
     ${a.apiKey ? `<p class="hint" style="margin:6px 0 0">Claude memakai <b>API key Anthropic</b> (…${esc(a.apiKey)}), ditagih per pemakaian. Ganti atau hapus lewat 🧭 Pengaturan awal → langkah 2.</p>` : ""}
     <p class="hint" style="margin:6px 0 0">Claude: ${a.claude ? "✔ terpasang" : "✖ tidak ada"} · Antigravity: ${a.agy ? "✔ terpasang" : "✖ tidak ada"} · Tugas berikutnya: <b>${esc(aiName())}${modelLabel(a.next) ? ` · ${esc(modelLabel(a.next))}` : ""}</b></p>${quota}</div>`;
@@ -242,7 +429,7 @@ const renderHome = () => {
           <div class="chips" style="margin-top:8px"><span class="chip studio" style="--sp-acc:${esc(studioOf(p.studio ?? "sinematik-manekin").tema.aksen ?? "#ff5a1f")}">${studioOf(p.studio ?? "sinematik-manekin").ikon} ${esc(studioOf(p.studio ?? "sinematik-manekin").nama)}</span>${p.bahasa ? `<span class="chip lang">🗣 ${GAYA_TXT[p.bahasa] ?? esc(p.bahasa)}</span>` : ""}<span class="chip ${p.alur === "absurd" ? "warn" : ""}">${ALUR_TXT[p.alur ?? "beneran"]}</span></div>
           <h3>${esc(p.title)}</h3>
           <div class="segs">${p.steps.map((s) => `<i class="${s.state}" title="${esc(s.label)}"></i>`).join("")}</div>
-          <div class="pc-meta"><span>${done}/${p.steps.length} langkah</span><span>${p.duration ?? "?"} dtk</span></div>
+          <div class="pc-meta"><span>${done}/${p.steps.length} langkah</span><span>${p.kredit != null ? `💰 ±${kreditM(p.kredit)} · ` : ""}${p.duration ?? "?"} dtk</span></div>
         </a>
         <div class="pc-actions"><a class="btn sm" href="#/p/${p.slug}">Buka →</a>${cleanBtn(p.slug, p.title)}</div>
       </article>`;
@@ -459,6 +646,7 @@ const renderProject = () => {
         ${(() => { const st = styleOf(/^-\s*Style video:\s*([\w-]+)/im.exec(d.script?.md ?? "")?.[1] ?? S.styles?.default ?? "sinematik-manekin"); return `<span class="chip accent">${esc(st.icon ?? "🎞")} ${esc(st.name)}</span>`; })()}
         ${g ? `<span class="chip lang">🗣 ${GAYA_TXT[g] ?? g}</span>` : ""}
         <span class="chip ${alurOf(d.script?.md) === "absurd" ? "warn" : ""}">${ALUR_TXT[alurOf(d.script?.md)]}</span>
+        ${d.kredit != null ? `<span class="chip" title="Kredit API KEY pribadi (ainemo.store) yang dipakai proyek ini">💰 ±${esc(kredit(d.kredit))} kredit</span>` : ""}
         ${d.meta.mood ? `<span class="chip">🎵 ${esc(d.meta.mood)}</span>` : ""}
         <span class="chip">⏱ ${d.duration ?? "?"} dtk · ${alurOf(d.script?.md) === "absurd" ? `${ABSURD_KATA[d.duration] ?? "±" + d.meta.target}` : `±${d.meta.target}`} kata</span>
       </div>
@@ -1465,38 +1653,61 @@ const refreshAiMeta = async () => {
 // ---------------------------------------------------------------- Pengaturan awal · pilih mesin AI (akun Claude / API key / Antigravity)
 const MESIN_OPSI = [
   ["akun", "🔑", "Akun Claude", "Langganan Claude Pro, Max, atau lebih tinggi"],
-  ["api", "🗝", "API key Anthropic", "Bayar per pemakaian dari console.anthropic.com"],
+  ["api", "🗝", "API KEY pribadi", "ainemo.store (99 model) atau Anthropic"],
   ["agy", "🪐", "Antigravity", "Akun Google (Antigravity CLI)"],
 ];
 const mesinPicker = (ms) => {
   const pil = S.mesinPilih ?? ms.pilihan ?? "akun";
   const status = {
     akun: ms.claude.akun ? `✔ login sebagai ${ms.claude.akun}` : ms.claude.terpasang ? "belum login" : "Claude Code belum terpasang",
-    api: ms.api.tersimpan ? `✔ tersimpan (…${ms.api.akhir})` : "belum diisi",
+    api: ms.api.tersimpan ? `✔ ${ms.api.penyedia === "anthropic" ? "Anthropic" : "ainemo.store"} (…${ms.api.akhir})` : "belum diisi",
     agy: ms.agy.login ? "✔ sudah login" : ms.agy.terpasang ? "terpasang, belum login" : "belum terpasang",
   };
+  // tanda hijau: kartu yang berhasil login / tersimpan (diperbarui otomatis setelah tombol login ditekan)
+  const siapKartu = { akun: !!ms.claude.akun, api: !!ms.api.tersimpan, agy: !!ms.agy.login };
   const cards = MESIN_OPSI.map(
-    ([id, ic, nama, sub]) => `<button type="button" class="mp-card ${pil === id ? "on" : ""}" data-mesin="${id}"><span class="mp-ic">${ic}</span><b>${nama}</b><small>${sub}</small><em>${esc(status[id])}</em></button>`,
+    ([id, ic, nama, sub]) =>
+      `<button type="button" class="mp-card ${pil === id ? "on" : ""} ${siapKartu[id] ? "ready" : ""}" data-mesin="${id}">${siapKartu[id] ? `<span class="mp-ok" title="Berhasil">✓</span>` : ""}<span class="mp-ic">${ic}</span><b>${nama}</b><small>${sub}</small><em class="${siapKartu[id] ? "ok" : ""}">${esc(status[id])}</em></button>`,
   ).join("");
   const detail = {
-    akun: `<p>Studio memakai <b>Claude Code</b> dengan akun Claude milikmu. Pemakaian dihitung dari langgananmu sendiri, bukan dari penjual. Login cukup sekali: tekan tombol di bawah, ikuti petunjuk di jendela yang terbuka, lalu tekan <b>Cek ulang</b>.</p>
-      <div class="inline"><button class="btn" id="btn-claude-login" ${ms.claude.terpasang ? "" : "disabled"}>🔑 Buka jendela login Claude</button></div>
+    akun: `<p>Studio memakai <b>Claude Code</b> dengan akun Claude milikmu. Pemakaian dihitung dari langgananmu sendiri, bukan dari penjual. Login cukup sekali: tekan tombol di bawah dan ikuti petunjuk di jendela yang terbuka. Tanda hijau muncul sendiri begitu login berhasil.</p>
+      <div class="inline"><button class="btn" id="btn-claude-login" ${ms.claude.terpasang ? "" : "disabled"}>${ms.claude.akun ? "🔁 Login dengan akun lain" : "🔑 Buka jendela login Claude"}</button></div>
       ${ms.claude.terpasang ? "" : `<p class="hint">Claude Code belum terpasang: jalankan <code>Install.cmd</code> lagi.</p>`}`,
-    api: `<p>Tempel <b>API key Anthropic</b> milikmu (dibuat di <a href="https://console.anthropic.com" target="_blank" rel="noreferrer">console.anthropic.com</a>, diawali <code>sk-ant-</code>). Key disimpan hanya di komputer ini dan dipakai Claude Code sebagai pengganti login akun.</p>
-      <div class="callout" style="margin:8px 0"><b>Biaya per pemakaian.</b> API key ditagih per token, bukan langganan bulanan. Satu video bisa memakan 20–60 menit kerja AI, jadi biayanya bisa jauh lebih mahal daripada langganan Pro/Max. Pantau tagihan di console.anthropic.com.</div>
-      ${ms.claude.terpasang ? "" : `<p class="hint">Claude Code belum terpasang: jalankan <code>Install.cmd</code> lagi (API key tetap memakai Claude Code).</p>`}
-      <form id="f-apikey" class="inline" style="margin-top:6px"><input name="key" type="password" autocomplete="off" placeholder="${ms.api.tersimpan ? `tersimpan …${esc(ms.api.akhir)} — tempel key baru untuk mengganti` : "sk-ant-…"}" style="flex:1;min-width:260px" /><button class="btn">Simpan & cek key</button>${ms.api.tersimpan ? `<button type="button" class="btn ghost" id="btn-apikey-del">Hapus key</button>` : ""}</form>
-      <span class="err" id="apikey-err"></span>`,
+    api: `${ms.claude.terpasang ? "" : `<p class="hint">Claude Code belum terpasang: jalankan <code>Install.cmd</code> lagi (API KEY pribadi tetap dijalankan lewat Claude Code).</p>`}${apiPribadiHtml(S.meta?.ai?.api)}`,
     agy: `<p>Studio memakai <b>Antigravity CLI</b> dengan akun Google milikmu. Aturan kerja yang sama dibaca lewat <code>AGENTS.md</code>; hasil bisa sedikit berbeda dari Claude tergantung modelnya.</p>
-      <div class="inline">${ms.agy.terpasang ? "" : `<button class="btn" id="btn-agy-install">⬇ Pasang Antigravity</button>`}<button class="btn" id="btn-agy-login" ${ms.agy.terpasang ? "" : "disabled"}>🔑 Login Antigravity</button></div>
-      <p class="hint">${ms.agy.terpasang ? "Tekan Login, pilih “Continue with Google” di browser, lalu tekan Cek ulang." : "Pasang membuka jendela installer resmi Google. Setelah selesai tekan Cek ulang, lalu Login."}</p>`,
+      <div class="inline">${ms.agy.terpasang ? "" : `<button class="btn" id="btn-agy-install">⬇ Pasang Antigravity</button>`}<button class="btn" id="btn-agy-login" ${ms.agy.terpasang ? "" : "disabled"}>${ms.agy.login ? "🔁 Login dengan akun lain" : "🔑 Login Antigravity"}</button></div>
+      <p class="hint">${ms.agy.terpasang ? "Tekan Login, lalu pilih “Continue with Google” di browser. Tanda hijau muncul sendiri begitu login berhasil." : "Pasang membuka jendela installer resmi Google. Tombol Login aktif sendiri begitu pemasangan selesai."}</p>`,
   }[pil];
   return `<div class="keep-ai mesin-pick">
     <b>Pilih mesin AI (cukup salah satu)</b>
     <div class="mp-grid">${cards}</div>
     <div class="mp-detail">${detail}</div>
-    <div class="inline" style="margin-top:10px;justify-content:space-between"><span class="${ms.siap ? "ok-txt" : "muted"}">${ms.siap ? "✔ Mesin AI siap dipakai" : "Belum ada mesin AI yang siap"}</span><button class="btn ghost" id="btn-recheck">↻ Cek ulang</button></div>
+    <div class="inline" style="margin-top:10px;justify-content:space-between"><span class="${ms.siap ? "ok-txt" : "muted"}">${S.mesinPantau ? "⏳ Menunggu login selesai… status diperbarui otomatis" : ms.siap ? "✔ Mesin AI siap dipakai" : "Belum ada mesin AI yang siap"}</span><button class="btn ghost" id="btn-recheck" title="Periksa ulang alat & status login sekarang (biasanya tidak perlu: status diperbarui otomatis)">↻ Periksa status</button></div>
   </div>`;
+};
+
+/** setelah tombol login/pasang ditekan: periksa status tiap 5 detik (maks. 5 menit) sampai kartu berubah hijau */
+const pantauMesin = (jenis, lama = null) => {
+  clearInterval(S.mesinPantau);
+  const awal = Date.now();
+  // ganti akun: Claude = email harus berubah; Antigravity (tanpa email) = beri jeda 20 dtk agar logout sempat terjadi
+  const sudah = (m) =>
+    jenis === "akun" ? !!m?.claude?.akun && m.claude.akun !== lama : jenis === "agy-pasang" ? !!m?.agy?.terpasang : !!m?.agy?.login && (lama !== "ulang" || Date.now() - awal > 20000);
+  S.mesinPantau = setInterval(async () => {
+    const st = await api("/api/setup?fresh=1").catch(() => null);
+    if (st) S.setup = st;
+    const beres = st && sudah(st.mesin);
+    if (beres || Date.now() - awal > 5 * 60000) {
+      clearInterval(S.mesinPantau);
+      S.mesinPantau = null;
+      if (beres) {
+        toast(jenis === "agy-pasang" ? "✔ Antigravity terpasang — sekarang tekan Login Antigravity" : "✔ Login berhasil — mesin AI siap dipakai");
+        await refreshAiMeta();
+      }
+    }
+    if (location.hash === "#/setup") renderSetup();
+  }, 5000);
+  renderSetup();
 };
 
 const renderSetup = () => {
@@ -1517,7 +1728,14 @@ const renderSetup = () => {
   ];
   const ms = st.mesin ?? { pilihan: null, claude: { terpasang: !!sys.claude, akun: null }, api: { tersimpan: false, akhir: null }, agy: { terpasang: !!sys.agy, login: false }, siap: false };
   const ready = lic.ok && st.brand.channelName && st.brand.logo && ms.siap;
-  $("#view").innerHTML = `
+  // daftar periksa di atas tombol Selesai: pembeli selalu tahu apa yang masih kurang
+  const syarat = [
+    ["Lisensi aktif", lic.ok, "langkah 1"],
+    ["Mesin AI siap (salah satu kartu hijau)", ms.siap, "langkah 2"],
+    ["Nama channel tersimpan", !!st.brand.channelName, "langkah 3"],
+    ["Logo diunggah", !!st.brand.logo, "langkah 3"],
+  ];
+  $("#view").innerHTML = `<div class="keep-ai">
   <div class="card">
     <div class="card-head"><h2>🧭 Pengaturan awal · ${esc(st.product)} <span class="chip">v${esc(st.version)}</span></h2></div>
     <p class="muted">Empat langkah, cukup sekali. Setelah selesai kamu bisa langsung membuat video dari satu judul.</p>
@@ -1553,7 +1771,7 @@ const renderSetup = () => {
         <label>Nama channel<input name="channelName" required minlength="2" maxlength="60" value="${esc(st.brand.channelName)}" placeholder="mis. Sains Kilat" /></label>
         <label>Handle / situs (opsional)<input name="handle" maxlength="40" value="${esc(st.brand.handle)}" placeholder="mis. @sainskilat" /></label>
       </div>
-      <div class="inline" style="margin-top:8px"><button class="btn">Simpan nama</button><span class="err" id="brand-err"></span></div>
+      <div class="inline" style="margin-top:8px"><button class="btn primary">💾 Simpan nama</button><span class="ok-txt" id="nama-ok">${st.brand.channelName ? "✔ tersimpan" : ""}</span><span class="err" id="brand-err"></span></div>
     </form>
     <div class="inline" style="margin-top:14px;align-items:center;gap:14px">
       <div style="width:120px;height:120px;border-radius:14px;background:#1b1d2e;display:grid;place-items:center;overflow:hidden">${st.brand.logo ? `<img src="/logo.png?v=${Date.now()}" style="max-width:100%;max-height:100%" alt="logo" />` : `<span class="muted" style="color:#9a9cb5">belum ada logo</span>`}</div>
@@ -1569,9 +1787,11 @@ const renderSetup = () => {
   </div>
 
   <div class="card">
-    <div class="inline"><button class="btn primary" id="btn-setup-done" ${ready ? "" : "disabled"}>✔ Selesai, mulai buat video</button><span class="err" id="done-err"></span></div>
+    <ul class="syarat">${syarat.map(([k, ok, w]) => `<li class="${ok ? "ok" : ""}">${ok ? "✔" : "○"} ${esc(k)}${ok ? "" : ` <small>(${w})</small>`}</li>`).join("")}</ul>
+    <div class="inline"><button class="btn primary" id="btn-setup-done">✔ Selesai, mulai buat video</button><span class="err" id="done-err"></span></div>
+    ${ready ? "" : `<p class="hint">Tombol bisa ditekan kapan saja: bila masih ada yang kurang, studio menunjukkan langkahnya.</p>`}
     ${st.support ? `<p class="hint" style="margin-top:8px">Butuh bantuan? ${esc(st.support)}</p>` : ""}
-  </div>`;
+  </div></div>`;
 
   const f = $("#f-lic");
   if (f)
@@ -1588,17 +1808,44 @@ const renderSetup = () => {
         $("#lic-err").textContent = err.message;
       }
     };
-  $("#f-brand").onsubmit = async (e) => {
-    e.preventDefault();
-    const b = e.currentTarget;
+  // nama channel tersimpan OTOMATIS saat diketik (tidak wajib menekan "Simpan nama")
+  const fb = $("#f-brand");
+  // kolom diambil lewat querySelector (bukan fb.channelName) agar pasti jalan di semua browser
+  const fNama = fb.querySelector('[name="channelName"]');
+  const fHandle = fb.querySelector('[name="handle"]');
+  const simpanNama = async (diam = false) => {
+    const nama = fNama.value.trim();
+    if (nama.length < 2) return false;
+    if (nama === (S.setup.brand.channelName ?? "") && fHandle.value.trim() === (S.setup.brand.handle ?? "")) return true;
     try {
-      S.setup = { ...(await api("/api/setup/brand", { method: "POST", body: JSON.stringify({ channelName: b.channelName.value, handle: b.handle.value }) })), system: S.setup.system };
-      toast("Nama channel disimpan");
-      renderSetup();
+      const r = await api("/api/setup/brand", { method: "POST", body: JSON.stringify({ channelName: nama, handle: fHandle.value }) });
+      S.setup = { ...S.setup, ...r, system: S.setup.system, mesin: r.mesin ?? S.setup.mesin };
+      $("#brand-err").textContent = "";
+      if (!diam) toast("Nama channel disimpan");
+      return true;
     } catch (err) {
       $("#brand-err").textContent = err.message;
+      return false;
     }
   };
+  S.simpanNama = simpanNama;
+  fb.onsubmit = async (e) => {
+    e.preventDefault();
+    if (await simpanNama()) renderSetup();
+  };
+  for (const inp of [fNama, fHandle]) {
+    inp.oninput = () => {
+      clearTimeout(S.namaT);
+      $("#brand-err").textContent = "";
+      S.namaT = setTimeout(async () => {
+        if (await simpanNama(true)) {
+          const tag = $("#nama-ok");
+          if (tag) tag.textContent = "✔ tersimpan otomatis";
+        }
+      }, 900);
+    };
+    inp.onchange = () => simpanNama(true).then((ok) => ok && renderSetup());
+  }
   $("#logo-file").onchange = async (e) => {
     const file = e.currentTarget.files[0];
     if (!file) return;
@@ -1618,6 +1865,12 @@ const renderSetup = () => {
     (b) =>
       (b.onclick = async () => {
         S.mesinPilih = b.dataset.mesin;
+        // kartu yang sudah hijau langsung dijadikan mesin aktif (berlaku untuk tugas berikutnya)
+        if (b.classList.contains("ready")) {
+          await api("/api/setup/mesin", { method: "POST", body: JSON.stringify({ pilihan: b.dataset.mesin }) }).catch(() => null);
+          await refreshAiMeta();
+          toast(`Mesin AI aktif: ${b.querySelector("b")?.textContent ?? ""}`);
+        }
         renderSetup();
       }),
   );
@@ -1651,7 +1904,8 @@ const renderSetup = () => {
     agyI.onclick = async () => {
       try {
         await api("/api/setup/agy-install", { method: "POST", body: "{}" });
-        toast("Jendela installer Antigravity dibuka — setelah selesai, tekan Cek ulang");
+        toast("Jendela installer Antigravity dibuka — tunggu sampai selesai");
+        pantauMesin("agy-pasang");
       } catch (err) {
         toast(err.message, true);
       }
@@ -1660,9 +1914,11 @@ const renderSetup = () => {
   if (agyL)
     agyL.onclick = async () => {
       try {
-        await api("/api/setup/agy-login", { method: "POST", body: "{}" });
-        toast("Jendela login Antigravity dibuka — selesaikan di browser, lalu tekan Cek ulang");
+        const ulang = !!S.setup?.mesin?.agy?.login;
+        await api(ulang ? "/api/ai/agy-login" : "/api/setup/agy-login", { method: "POST", body: "{}" });
+        toast("Jendela login Antigravity dibuka — selesaikan di browser");
         await refreshAiMeta();
+        pantauMesin("agy", ulang ? "ulang" : null);
       } catch (err) {
         toast(err.message, true);
       }
@@ -1671,9 +1927,12 @@ const renderSetup = () => {
   if (cl)
   cl.onclick = async () => {
     try {
+      const lama = S.setup?.mesin?.claude?.akun ?? null;
       await api("/api/setup/mesin", { method: "POST", body: JSON.stringify({ pilihan: "akun" }) });
-      await api("/api/setup/claude-login", { method: "POST", body: "{}" });
-      toast("Jendela login Claude dibuka — ikuti petunjuknya, lalu tutup jendela itu");
+      // sudah login → ganti akun (logout lalu login resmi); belum → jendela login Claude
+      await api(lama ? "/api/ai/claude-login" : "/api/setup/claude-login", { method: "POST", body: "{}" });
+      toast("Jendela login Claude dibuka — ikuti petunjuknya");
+      pantauMesin("akun", lama);
     } catch (err) {
       toast(err.message, true);
     }
@@ -1685,14 +1944,33 @@ const renderSetup = () => {
   };
   $("#btn-skf").onclick = () => openSettings();
   $("#btn-setup-done").onclick = async () => {
+    $("#done-err").textContent = "";
+    if (S.simpanNama) await S.simpanNama(true);
+    const st2 = await api("/api/setup?fresh=1").catch(() => S.setup);
+    S.setup = st2;
+    const kurang = [
+      !st2.license?.ok && "aktifkan lisensi (langkah 1)",
+      !st2.mesin?.siap && "siapkan satu mesin AI sampai kartunya hijau (langkah 2)",
+      !st2.brand?.channelName && "isi nama channel (langkah 3)",
+      !st2.brand?.logo && "unggah logo PNG (langkah 3)",
+    ].filter(Boolean);
+    if (kurang.length) {
+      renderSetup();
+      $("#done-err").textContent = `Belum bisa: ${kurang.join(", ")}.`;
+      return;
+    }
     try {
-      S.setup = { ...(await api("/api/setup/done", { method: "POST", body: "{}" })), system: S.setup.system };
-      toast("Siap! Tulis judul video pertamamu");
+      S.setup = { ...(await api("/api/setup/done", { method: "POST", body: "{}" })), system: st2.system, mesin: st2.mesin };
+      S.styles = await api("/api/styles").catch(() => S.styles);
+      paintStudioTheme();
+      toast("Siap! Pilih studio, lalu buat video pertamamu");
+      S.bukaProyekBaru = true; // beranda langsung menawarkan "Buat proyek baru"
       location.hash = "#/";
     } catch (err) {
       $("#done-err").textContent = err.message;
     }
   };
+
 };
 
 const route = async () => {
@@ -1735,6 +2013,10 @@ const route = async () => {
     if (!S.es || S.es.url.includes("slug=")) connect(null);
     await loadList();
     renderHome();
+    if (S.bukaProyekBaru) {
+      S.bukaProyekBaru = false;
+      setTimeout(() => openNew(), 400);
+    }
   }
   renderSide();
 };
