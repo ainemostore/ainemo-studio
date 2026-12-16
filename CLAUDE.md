@@ -1,4 +1,4 @@
-# ainemo Studio 1.0.4 — pabrik video animasi 3D (Remotion + three.js)
+# ainemo Studio 1.1.0 — pabrik video animasi 3D (Remotion + three.js)
 
 Ini edisi jual ainemo Studio yang dipasang oleh pembeli. "Pemilik channel" / "pengguna" di bawah berarti pembeli ini.
 Baca seluruhnya sebelum bekerja di folder ini.
@@ -14,7 +14,8 @@ Baca seluruhnya sebelum bekerja di folder ini.
 - **Remotion**: gratis untuk individu & tim hingga 3 orang; organisasi 4 orang atau lebih wajib lisensi Remotion
   sendiri (lihat `LISENSI-PIHAK-KETIGA.md`).
 - **Render**: Windows dengan GPU NVIDIA bila ada (`--gl=angle`); tanpa GPU tetap jalan tetapi lebih lambat.
-- **MODE TEMPLAT HIBRIDA (edisi pembeli, 2026-12-15)**: susun adegan dari templat siap pakai di scene.json lebih dulu — `manekin-aksi` (params latar rumah|dapur|lorong|studio × aksi berdiri|tunjuk|jalan|lari|duduk|bangun|angkat|dorong|tarik|merangkak|jongkok, kamera lebar|dekat|samping|depan, mulai, arah, palet, asap, api, kulkas) dan templat infografik (stat-hero, model-showcase, crowd-ratio, compare-bars, cycle, hero-headline, xray-organ, benar-salah, cutaway-model, kurva-data, ikon-kaca). Kode adegan baru (engine/src/cinematic/pribadi/<slug>.tsx) HANYA untuk bagian cerita yang tidak bisa diwakili templat, MAKSIMAL 3 adegan per video, dan wajib lolos still (layar penuh + QA). Sebutkan di ringkasan adegan mana yang memakai kode baru beserta alasannya. Detail params: `.claude/skills/ainemo/references/sinematik.md` → "Templat manekin-aksi".
+- **MODE TEMPLAT HIBRIDA (edisi pembeli, 2026-12-15; per studio sejak 2026-12-16)**: susun adegan dari templat siap pakai MILIK STUDIO PROYEK di scene.json lebih dulu — studio Sinematik: `manekin-aksi` (params latar rumah|dapur|lorong|studio × aksi berdiri|tunjuk|jalan|lari|duduk|bangun|angkat|dorong|tarik|merangkak|jongkok, kamera lebar|dekat|samping|depan, mulai, arah, palet, asap, api, kulkas) dan templat infografik (stat-hero, crowd-ratio, compare-bars, cycle, hero-headline, xray-organ, benar-salah, kurva-data, ikon-kaca); studio Bedah Mekanisme: cutaway-model, model-showcase, bongkar-mesin, aliran-dalam (`styles/bedah-mekanisme/STYLE.md`); studio Geografi 3D: peta-dunia, globe, peta-negara, zoom-angkasa, ukuran-asli, manekin-skala, rute, peta-data (`.claude/skills/ainemo/references/geografi-3d.md`). Templat studio lain ditolak validator. Kode adegan baru (engine/src/cinematic/pribadi/<slug>.tsx) HANYA untuk bagian cerita yang tidak bisa diwakili templat, MAKSIMAL 3 adegan per video, dan wajib lolos still (layar penuh + QA). Sebutkan di ringkasan adegan mana yang memakai kode baru beserta alasannya. Detail params Sinematik: `.claude/skills/ainemo/references/sinematik.md` → "Templat manekin-aksi".
+- **Lisensi per studio**: studio yang tidak termasuk lisensi pengguna terkunci; perintah engine untuk proyek studio itu berhenti dengan pesan lisensi. Jangan mencoba melewatinya — sarankan pengguna menghubungi penjual.
 
 
 
@@ -32,7 +33,7 @@ Kategori : <salah satu dari 12 kategori di bawah> atau "otomatis"   (kosong = ot
 Catatan  : <opsional: sudut pandang, fakta yang wajib masuk, gaya seri mis. "Membedah">
 Bahasa   : formal / informal (lo-gue) / kasar (lo-gue + kata kasar)   (kosong = formal)
 Alur     : beneran / absurd   (kosong = beneran)
-Style    : <id style dari styles/styles.json>   (kosong = sinematik-manekin)
+Style    : sinematik-manekin / bedah-mekanisme / geografi-3d   (kosong = sinematik-manekin; lihat "Tiga studio gaya")
 ```
 Hanya **Judul** yang wajib. Claude yang menentukan slug, mood musik, palet, naskah, dan seluruh adegan.
 **Kata "Karakter 3D" / "karakter" / "orang" di Catatan atau naskah = tokoh utama resmi style proyek** (style
@@ -101,7 +102,7 @@ menggantung yang disambung ke awal video (aturan loop naskah lama dihapus). Deta
 Kategori menentukan mood musik dan palet, jadi tidak boleh meleset. Selalu cocokkan judul dengan pedoman di bawah,
 **termasuk saat pemilik sudah memilih kategori**. Bila pilihan pemilik tidak cocok dengan isi judul, pakai kategori yang
 benar, lalu sebutkan perubahan beserta alasannya dalam satu kalimat (di chat, atau di ringkasan studio).
-Bila Kategori "otomatis" atau kosong, Claude WAJIB memilih sendiri dari 12 kategori di bawah sesuai judul.
+Bila Kategori "otomatis" atau kosong, Claude WAJIB memilih sendiri sesuai judul — hanya dari kategori milik studio proyek (lihat "Tiga studio gaya").
 Urutan cek (pakai yang pertama cocok):
 1. **Mitos vs Fakta**: judul menguji kebenaran klaim ("Benarkah…", "Mitos…", "Apakah benar…", "…atau hoaks?", "Fakta atau mitos").
 2. **Simulasi "What If"**: skenario pengandaian/mustahil ("Bagaimana jika…", "Apa yang terjadi kalau…", "What if…").
@@ -155,13 +156,26 @@ pemilik menyetujui (tombol Final/clean di studio, atau jawaban di chat).
 - Subtitle: **tanpa kotak/blok latar**, hanya teks (beri outline/bayangan agar terbaca), disinkronkan **per kata**
   dengan voice-over (timestamp kata dari Whisper), kata yang sedang diucapkan disorot.
 
-## Style video: HANYA `sinematik-manekin` (keputusan pemilik 2026-12-14)
-Channel memakai **satu style saja: `sinematik-manekin`** (3D Cinematic Explainer; karakter kartun kapsul sejak 2026-12-16, dulu manekin kayu).
-Aturan visualnya: `styles/sinematik-manekin/STYLE.md` — **baca dan ikuti seluruhnya sebelum menulis storyboard/adegan.**
-Aturan di CLAUDE.md ini (format perintah, gaya bahasa, hook & akhir, kategori, spesifikasi, teknis, audio, pembersihan,
-lisensi) tetap berlaku. Semua pengembangan diarahkan ke style ini. Style lain tidak dibuat kecuali
-pemilik memintanya secara eksplisit. Kepala script.md tetap mencatat
-`- Style video: sinematik-manekin`.
+## Tiga studio gaya (keputusan pemilik 2026-12-16, menggantikan "HANYA sinematik-manekin" 2026-12-14)
+Aplikasi = **satu mesin bersama + tiga studio gaya**. Studio proyek dicatat di kepala script.md `- Style video: <id>` (kosong =
+`sinematik-manekin`). **Sebelum naskah/storyboard/adegan, baca dan ikuti `styles/<id>/STYLE.md` studio proyek seluruhnya.**
+Daftar resmi kategori & templat per studio: `engine/src/scene/studios.ts` (dipakai validator & studio).
+
+| Studio (id) | Kategori (DIKUNCI, pembeli hanya melihat ini) | Tokoh | Latar/palet | Templat milik studio |
+|---|---|---|---|---|
+| 🎬 Sinematik (`sinematik-manekin`) | How to & Survival, Simulasi "What If", Tubuh & Medis (X-Ray), Mitos vs Fakta, Sains & Alam, Sejarah & Rekonstruksi, Psikologi & Kebiasaan, Makanan & Gizi, Uang & Ekonomi | TokohUtama kapsul + Kapsul tambahan | DNA sinematik + grid pemindai, palet per kategori | manekin-aksi, benar-salah, xray-organ, kurva-data, ikon-kaca, stat-hero, crowd-ratio, compare-bars, cycle, hero-headline |
+| ⚙️ Bedah Mekanisme (`bedah-mekanisme`) | Cara Kerja & Mekanisme, Teknologi & Inovasi | TANPA tokoh (fokus mesin) | DNA sinematik + biru-baja/oranye, landasan logam, rak komponen `PanggungBengkel` | cutaway-model, model-showcase, bongkar-mesin, aliran-dalam (+ Bongkar/Cutaway, pustaka kulkas/mobil/lift/jam/chip) |
+| 🌍 Geografi 3D Maps (`geografi-3d`) | Geografi & Fakta Dunia | TokohUtama HANYA untuk skala (`manekin-skala`) | DNA sinematik + biru laut/emas, bintang, garis lintang-bujur `PanggungAtlas` | peta-dunia, globe, peta-negara, zoom-angkasa, ukuran-asli, manekin-skala, rute, peta-data |
+
+- **DNA SINEMATIK MODERN wajib di ketiga studio** (pemilik 2026-12-16): latar gelap bergradien + bokeh/debu, kamera selalu
+  bergerak + getar genggam, depth of field, bloom, vignette, bingkai HUD tipis tanpa tulisan, benda 3D realistis, di layar hanya
+  logo + subtitle. Pembeda studio HANYA warna & elemen set (`engine/src/cinematic/latar-studio.tsx`). Templat studio lain DITOLAK validator; kategori di
+  luar studio DITOLAK validator.
+- **Judul milik studio lain** (studio, tanpa chat): proyek TIDAK dibuat; studio menampilkan "Judul ini cocok untuk studio …" dengan
+  tombol pindah studio (tebakan `tebakStudioJudul`, hanya bila jelas). Di chat: berhenti, beri tahu studio yang cocok.
+- Pedoman "Kategori WAJIB cocok dengan judul" tetap berlaku, tetapi pilihan kategori hanya dari kategori milik studio proyek.
+- Aturan di CLAUDE.md ini (format perintah, gaya bahasa, hook & akhir, spesifikasi, teknis, QA, audio, pembersihan, lisensi)
+  berlaku untuk ketiga studio.
 
 ## Mode hemat token (permintaan pemilik 2026-12-12)
 Ikuti `.claude/skills/ainemo/references/hemat.md` di setiap video.
@@ -202,8 +216,7 @@ Gaya lama (hanya bila pemilik memintanya eksplisit): Gaya: `lowpoly` (flatShadin
   video yang melanggar. Transisi `fade` berupa kilatan terang, bukan layar putih.
 - **Pemeriksa QA otomatis (sejak 2026-12-14)**: `still` & `render` mencatat `✖ [QA]` untuk karakter (kapsul/manekin) tembus, kepala/leher lepas,
   dan teks bertabrakan (`qa.json`); gerbang render menolak bila still cek punya temuan. Wajib diperbaiki, bukan di-`--force`.
-- **Aturan adegan, karakter, dan gerak ditentukan STYLE.md style proyek** (lihat "Style video"). Untuk `sinematik-manekin`:
-  `styles/sinematik-manekin/STYLE.md`.
+- **Aturan adegan, karakter, dan gerak ditentukan STYLE.md studio proyek** (lihat "Tiga studio gaya"): `styles/<id>/STYLE.md`.
 
 ## Audio
 - Voice-over direkam pengguna di ElevenLabs → `projects/<slug>/audio/voice.mp3` (wajib ada sebelum render).

@@ -39,7 +39,6 @@ import { Headline, Hud, Stat } from "./labels.tsx";
 import { clamp01, easeInOut, glowTex, ramp, rnd } from "./look.ts";
 import { manToWorld } from "./manekin.tsx";
 import { TokohUtama } from "./kapsul.tsx";
-import { Model } from "./model.tsx";
 import { Kardus, Kursi, Peti } from "./perabot.tsx";
 import { Backdrop, Bokeh, Camera, CineCanvas, Glow, GridWall, useSec, type CamKey, type V3 } from "./stage.tsx";
 import { PALETTES, type CineProps, type PaletteName } from "./templates.tsx";
@@ -551,39 +550,6 @@ export const BenarSalah: React.FC<CineProps> = ({ beats, dur, params }) => {
       {pB.benda}
       {pS.kursi ? <Kursi at={manToWorld(new THREE.Vector3(chairAt().x, 0, chairAt().z), atS)} yaw={atS.yaw} seatH={chairAt().seatH} /> : null}
       {pB.kursi ? <Kursi at={manToWorld(new THREE.Vector3(chairAt().x, 0, chairAt().z), atB)} yaw={atB.yaw} seatH={chairAt().seatH} /> : null}
-    </Panggung>
-  );
-};
-
-// =====================================================================================================
-// TEMPLAT: cutaway-model (GLB)
-// =====================================================================================================
-export const CutawayModel: React.FC<CineProps> = ({ beats, dur, params }) => {
-  const t = useSec();
-  const p = pal(params);
-  const src = str(params, "src");
-  if (!src) throw new Error('cutaway-model butuh params.src (jalankan "npm run ainemo -- asset <id>")');
-  const size = num(params, "size", 2);
-  const normal = (Array.isArray(params?.normal) ? (params.normal as number[]) : [0, 0, 1]) as V3;
-  const cutAt = bt(beats, "cut", dur * 0.3);
-  const amount = ramp(t, cutAt, cutAt + 1.4) * (beats.uncut === undefined ? 1 : 1 - ramp(t, beats.uncut, beats.uncut + 1.2));
-  const shots = useMemo<CamKey[][]>(
-    () => [
-      [
-        { t: 0, pos: [size * 1.6, size * 0.5, size * 3.2], look: [0, 0, 0], fov: 32 },
-        { t: dur, pos: [size * 0.6, size * 0.7, size * 3.4], look: [0, 0, 0], fov: 32 },
-      ],
-    ],
-    [dur, size],
-  );
-  return (
-    <Panggung p={p} shots={shots} overlay={str(params, "headline") ? <Headline at={0.15} until={dur + 1} text={str(params, "headline")} accent={str(params, "accent") || undefined} color={p.accent} /> : null}>
-      <group rotation={[0, t * num(params, "spin", 0.15), 0]}>
-        <Cutaway amount={amount} normal={normal} size={size * 0.75} offset={num(params, "offset", 0)} edge={p.accent}>
-          <Model src={src} size={size} anchor="center" />
-        </Cutaway>
-      </group>
-      <Glow at={[0, 0, -1.5]} size={size * 2} color={p.accent} opacity={0.12} />
     </Panggung>
   );
 };

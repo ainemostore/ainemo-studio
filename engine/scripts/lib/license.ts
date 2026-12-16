@@ -3,7 +3,8 @@
  * (disimpan di folder kit/ milik penjual, TIDAK ikut paket); paket hanya membawa kunci publik untuk memverifikasi.
  *
  * Format kunci:  <PREFIX>-<base64url(JSON data)>.<base64url(tanda tangan)>
- * Data: { v:1, id, name, email, tier, issued, exp? }   — exp kosong = selamanya.
+ * Data: { v:1, id, name, email, tier, issued, exp?, studio? }   — exp kosong = selamanya; studio = daftar id studio yang
+ * dibeli (sejak 2026-12-16, tiga studio). Kunci lama tanpa `studio` = SEMUA studio (pembeli lama tidak dirugikan).
  *
  * Catatan jujur: verifikasi offline mencegah orang membuat kunci palsu, tetapi tidak mencegah kunci asli dibagikan.
  * Nama & email pembeli selalu tampil di studio sebagai pencegah. Edisi pribadi tidak pernah memeriksa lisensi.
@@ -13,8 +14,9 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { edition } from "./edition.ts";
 import { ROOT } from "./paths.ts";
+import { isStudio, STUDIO_IDS, STUDIOS, type StudioId } from "../../src/scene/studios.ts";
 
-export type LicenseData = { v: 1; id: string; name: string; email: string; tier: string; issued: string; exp?: string | null };
+export type LicenseData = { v: 1; id: string; name: string; email: string; tier: string; issued: string; exp?: string | null; studio?: string[] | null };
 export type LicenseStatus =
   | { required: false; ok: true }
   | { required: true; ok: true; data: LicenseData }
@@ -79,5 +81,22 @@ export const requireLicense = (cmd: string) => {
   const st = licenseStatus();
   if (st.ok) return;
   console.error(`✖ ${edition().product}: ${st.error}. Buka studio (Buka Studio.vbs) → Pengaturan awal → Lisensi. (perintah: ${cmd})`);
+  process.exit(3);
+};
+
+/** studio yang boleh dipakai: edisi pribadi = semua; edisi jual = sesuai lisensi (kunci lama tanpa daftar = semua) */
+export const studioBerlisensi = (): StudioId[] => {
+  const st = licenseStatus();
+  if (!st.required) return [...STUDIO_IDS];
+  if (!st.ok) return [];
+  const own = st.data.studio;
+  if (!Array.isArray(own)) return [...STUDIO_IDS];
+  return STUDIO_IDS.filter((id) => own.includes(id));
+};
+
+/** untuk CLI: hentikan perintah bila studio proyek tidak termasuk lisensi */
+export const requireStudio = (id: string, cmd: string) => {
+  if (!isStudio(id) || studioBerlisensi().includes(id)) return;
+  console.error(`✖ ${edition().product}: studio ${STUDIOS[id].nama} tidak termasuk lisensimu. Hubungi penjual untuk menambah studio ini. (perintah: ${cmd})`);
   process.exit(3);
 };

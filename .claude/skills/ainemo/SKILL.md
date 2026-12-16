@@ -18,9 +18,11 @@ npm run ainemo -- status <slug>                 # selalu tahu langkah berikutnya
 
 Bahasa kerja: balas pengguna dalam bahasa Indonesia.
 
-> **Style video (multi-style, 2026-12-14):** baca dulu `- Style video:` di kepala script.md (kosong = `sinematik-manekin`),
-> lalu baca dan ikuti `styles/<id>/STYLE.md`. Semua uraian visual di skill ini (sinematik, manekin, M/POV/T) adalah milik
-> style `sinematik-manekin`; untuk style lain, STYLE.md-nya yang menentukan.
+> **Tiga studio (2026-12-16):** baca dulu `- Style video:` di kepala script.md (kosong = `sinematik-manekin`), lalu baca dan
+> ikuti `styles/<id>/STYLE.md`: `sinematik-manekin` (Sinematik), `bedah-mekanisme` (Bedah Mekanisme, tanpa tokoh, latar
+> `PanggungBengkel`), `geografi-3d` (Geografi 3D Maps, latar `PanggungAtlas`, panduan templat `references/geografi-3d.md`).
+> Kategori & templat dikunci per studio (`engine/src/scene/studios.ts`, ditolak validator bila salah). Semua uraian visual di
+> skill ini (sinematik, manekin, M/POV/T) milik studio `sinematik-manekin` kecuali disebut lain.
 
 > **Wajib dibaca tiap video:** `references/hemat.md` (mode hemat token) dan bagian "Karakter manekin" di
 > `references/sinematik.md` (karakter = tokoh utama kapsul + karakter tambahan kapsul, bergerak prosedural dengan rangka manekin, campur mode M/POV/T, teks wajib `LabelColumn`).

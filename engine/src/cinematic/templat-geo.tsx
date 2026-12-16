@@ -9,13 +9,13 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { cancelRender, continueRender, delayRender } from "remotion";
 import { cariNegara, GlobeNegara, load, loadDem, PetaDunia, PetaNegara, projNegara, useGeo, worldXZ, type Danau, type Dem, type Kota, type Negara, type Sungai } from "./geo.tsx";
-import { Hud } from "./labels.tsx";
 import { ramp } from "./look.ts";
-import { Backdrop, Bokeh, Camera, CineCanvas, GridWall, useSec, type CamKey, type V3 } from "./stage.tsx";
+import { PanggungAtlas } from "./latar-studio.tsx";
+import { useSec, type CamKey, type V3 } from "./stage.tsx";
 import { PALETTES, type CineProps } from "./templates.tsx";
 
 type Pal = keyof typeof PALETTES;
-export const palOf = (v: unknown): Pal => (Object.keys(PALETTES).includes(String(v)) ? (v as Pal) : "blue");
+export const palOf = (v: unknown): Pal => (Object.keys(PALETTES).includes(String(v)) ? (v as Pal) : "atlas");
 export const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : typeof v === "string" && v ? [v] : []);
 export const wajib = (all: Negara[], q: string) => {
   const x = cariNegara(all, q);
@@ -23,23 +23,12 @@ export const wajib = (all: Negara[], q: string) => {
   return x;
 };
 
-export const GeoPanggung: React.FC<{ shots: CamKey[][]; pal: Pal; children: React.ReactNode; floor?: number; extra?: React.ReactNode }> = ({ shots, pal, children, floor, extra }) => {
-  const p = PALETTES[pal];
-  return (
-    <CineCanvas bg="#03060d" exposure={1.05} overlay={<><Hud opacity={0.3} color={p.hud} />{extra}</>}>
-      <Camera shots={shots} shake={0.4} />
-      <ambientLight intensity={0.5} />
-      <hemisphereLight args={["#bfe3ff", "#0a1424", 0.45]} />
-      <directionalLight position={[4, 8, 5]} intensity={2.1} color="#fff4e8" castShadow />
-      <directionalLight position={[-5, 3, -4]} intensity={1.0} color={p.accent} />
-      <Backdrop top={p.top} bottom={p.bottom} glow={p.glow} />
-      <GridWall at={[0, 3, -12]} size={40} color={p.grid} />
-      {floor !== undefined ? <GridWall at={[0, floor, 0]} rot={[-Math.PI / 2, 0, 0]} size={40} color={p.grid} /> : null}
-      <Bokeh color={p.bokeh} center={[0, 3, -9]} radius={5} count={420} alpha={0.42} size={0.13} />
-      {children}
-    </CineCanvas>
-  );
-};
+/** Panggung semua templat geografi = latar studio Geografi 3D "angkasa & atlas" (keputusan pemilik 2026-12-16). */
+export const GeoPanggung: React.FC<{ shots: CamKey[][]; pal: Pal; children: React.ReactNode; floor?: number; extra?: React.ReactNode }> = ({ shots, children, floor, extra }) => (
+  <PanggungAtlas shots={shots} floor={floor} extra={extra} awan={floor !== undefined && floor > -1 ? floor + 1.5 : undefined}>
+    {children}
+  </PanggungAtlas>
+);
 
 // ------------------------------------------------------------------ peta-dunia
 export const TemplatPetaDunia: React.FC<CineProps> = ({ dur, params = {} }) => {

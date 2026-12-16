@@ -16,6 +16,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { basename, extname, join, resolve, sep } from "node:path";
 import { CATEGORIES, CATEGORY_NAMES, SET_NAMES, STYLES, VIDEO } from "../src/scene/catalog.ts";
 import { projectSchema, tailSec, type CaptionWord } from "../src/scene/schema.ts";
+import { isStudio, STUDIOS, studioDariNaskah, tebakStudioJudul, type StudioId } from "../src/scene/studios.ts";
 import { resolveProject } from "../src/scene/timing.ts";
 import { narrationText, readNarration } from "./lib/captions.ts";
 import { saveSecret, sketchfabToken } from "./lib/assets.ts";
@@ -23,7 +24,7 @@ import { readMesin } from "./lib/mesin.ts";
 import { paketDir } from "./lib/paket.ts";
 import { BRAND, ENGINE, OUTPUT, PROJECTS, ROOT, findStrayVoice, findUserMusic, listOutput, proj } from "./lib/paths.ts";
 import { edition, isKit, readConfig, writeConfig } from "./lib/edition.ts";
-import { activateLicense, licenseStatus } from "./lib/license.ts";
+import { activateLicense, licenseStatus, studioBerlisensi } from "./lib/license.ts";
 
 const args = process.argv.slice(2);
 const PORT = Number(args[args.indexOf("--port") + 1]) || 4800;
@@ -188,6 +189,7 @@ const projectSummary = (slug: string) => {
     slug,
     title: scene?.title ?? meta.title ?? slug,
     category: scene?.category ?? meta.category,
+    studio: studioDariNaskah(md),
     duration: scene?.durationSec ?? meta.duration,
     bahasa: meta.bahasa,
     alur: meta.alur,
@@ -420,8 +422,12 @@ const aiAvailable = () => !!(CLAUDE_BIN || AGY_BIN);
 type StyleDef = { id: string; name: string; icon?: string; desc?: string; status?: string };
 const stylesInfo = () => {
   const j = safeJson<{ default?: string; styles?: StyleDef[] }>(join(ROOT, "styles", "styles.json")) ?? {};
-  const list = (j.styles ?? []).filter((x) => /^[a-z0-9-]{2,40}$/.test(x.id) && existsSync(join(ROOT, "styles", x.id, "STYLE.md")));
-  const ready = list.filter((x) => x.status !== "draft");
+  // edisi jual: studio di luar lisensi ditandai "terkunci" (tampil, tetapi tidak bisa dipakai)
+  const boleh = studioBerlisensi() as string[];
+  const list = (j.styles ?? [])
+    .filter((x) => /^[a-z0-9-]{2,40}$/.test(x.id) && existsSync(join(ROOT, "styles", x.id, "STYLE.md")))
+    .map((x) => (!x.status && isStudio(x.id) && !boleh.includes(x.id) ? { ...x, status: "terkunci" } : x));
+  const ready = list.filter((x) => !x.status);
   return { default: ready.find((x) => x.id === j.default)?.id ?? ready[0]?.id ?? "sinematik-manekin", styles: list };
 };
 /** kemampuan CLI dibaca dari `--help` (sekali per sesi studio): opsi model & tingkat berpikir hanya dikirim bila CLI-nya punya */
@@ -497,7 +503,7 @@ const CLAUDE_TOOLS = [
   "TodoWrite",
   ...["npm run", "npx tsc", "npx eslint", "node", "ffmpeg", "ffprobe", "python", "ls", "cat", "head", "tail", "grep", "sed", "wc", "sort", "find", "mkdir", "cp", "mv", "cd", "echo", "pwd", "test", "diff"].map((c) => `Bash(${c}:*)`),
 ];
-const MODE_TEMPLAT = "MODE TEMPLAT HIBRIDA (edisi pembeli, 2026-12-15): susun adegan dari templat siap pakai di scene.json lebih dulu — `manekin-aksi` (params latar rumah|dapur|lorong|studio × aksi berdiri|tunjuk|jalan|lari|duduk|bangun|angkat|dorong|tarik|merangkak|jongkok, kamera lebar|dekat|samping|depan, mulai, arah, palet, asap, api, kulkas) dan templat infografik (stat-hero, model-showcase, crowd-ratio, compare-bars, cycle, hero-headline, xray-organ, benar-salah, cutaway-model, kurva-data, ikon-kaca). Kode adegan baru (engine/src/cinematic/pribadi/<slug>.tsx) HANYA untuk bagian cerita yang tidak bisa diwakili templat, MAKSIMAL 3 adegan per video, dan wajib lolos still (layar penuh + QA). Sebutkan di ringkasan adegan mana yang memakai kode baru beserta alasannya.";
+const MODE_TEMPLAT = "MODE TEMPLAT HIBRIDA (edisi pembeli, 2026-12-15; per studio sejak 2026-12-16): susun adegan dari templat siap pakai MILIK STUDIO PROYEK di scene.json lebih dulu — studio Sinematik: `manekin-aksi` (params latar rumah|dapur|lorong|studio × aksi berdiri|tunjuk|jalan|lari|duduk|bangun|angkat|dorong|tarik|merangkak|jongkok, kamera lebar|dekat|samping|depan, mulai, arah, palet, asap, api, kulkas) dan templat infografik (stat-hero, crowd-ratio, compare-bars, cycle, hero-headline, xray-organ, benar-salah, kurva-data, ikon-kaca); studio Bedah Mekanisme: cutaway-model, model-showcase, bongkar-mesin, aliran-dalam; studio Geografi 3D: peta-dunia, globe, peta-negara, zoom-angkasa, ukuran-asli, manekin-skala, rute, peta-data. Templat studio lain ditolak validator. Kode adegan baru (engine/src/cinematic/pribadi/<slug>.tsx) HANYA untuk bagian cerita yang tidak bisa diwakili templat, MAKSIMAL 3 adegan per video, dan wajib lolos still (layar penuh + QA). Sebutkan di ringkasan adegan mana yang memakai kode baru beserta alasannya.";
 const SYSTEM_BASE = [
   "Kamu dijalankan otomatis dari ainemo studio (UI localhost) atas permintaan pemilik channel. Tidak ada chat langsung:",
   "jangan bertanya dan jangan menunggu jawaban; ambil keputusan terbaik sendiri sesuai CLAUDE.md, skill ainemo, dan",
@@ -656,11 +662,19 @@ const ownerSettings = (slug: string, b: Record<string, unknown>) => {
     `durasi ${String(b.duration ?? m?.duration ?? 80)} detik;`,
     `kategori ${b.category && b.category !== "auto" ? `"${String(b.category)}"` : m?.category && !(b.category === "auto") ? `"${m.category}"` : "otomatis (dipilih AI sesuai judul)"};`,
     `gaya bahasa ${gaya};`,
+    studioLine(isStudio(b.style) ? (b.style as StudioId) : studioDariNaskah(existsSync(p.script) ? readFileSync(p.script, "utf8") : null)),
     alur === "absurd"
       ? `alur cerita ABSURD — naskah, revisi naskah, dan adegan/visualnya WAJIB mengikuti .claude/skills/ainemo/references/alur-absurd.md (TUTORIAL ABSURD BERANTAI: hook "Kalau…" + respons tenang, FULL ABSURD tanpa fakta/riset/sumber, rantai langkah absurd sebab-akibat yang boleh banyak kejutan & pindah lokasi, nada serius/datar, detail lokal spesifik, callback, tanpa gaya ceramah, ending balik ke masalah awal yang tuntas; kalimat sampai 18 kata tanpa koma; tidak memakai riset luas/bedah mekanisme milik cerita beneran).${catatanAbsurd(slug) ? ` Kerangka terkunci dari Catatan pemilik: «${catatanAbsurd(slug)}» — revisi tidak boleh menghapus urutan, kejutan, atau punchline-nya.` : ""}`
       : "alur cerita BENERAN — tanpa aturan alur tambahan.",
     "Semua pengaturan ini juga tercatat di kepala script.md; jangan diubah kecuali kategori otomatis.",
   ].join(" ");
+};
+
+/** aturan studio proyek (keputusan pemilik 2026-12-16): kategori & templat dikunci per studio */
+const studioLine = (id: StudioId) => {
+  const S = STUDIOS[id];
+  const lain = (Object.values(STUDIOS) as (typeof S)[]).filter((x) => x.id !== id);
+  return `STUDIO ${S.nama.toUpperCase()} (id ${id}) — baca styles/${id}/STYLE.md sebelum naskah/adegan; kategori HANYA dari: ${S.kategori.join(" | ")}; templat scene.json milik studio ini: ${S.templat.join(", ")}; templat studio lain (${lain.map((x) => `${x.nama}: ${x.templat.join(", ")}`).join("; ")}) DILARANG dan ditolak validator;${id === "bedah-mekanisme" ? " TANPA tokoh/karakter (fokus mesin), latar PanggungBengkel dari src/cinematic/latar-studio.tsx untuk adegan kode baru;" : id === "geografi-3d" ? " tokoh utama HANYA lewat templat manekin-skala (perbandingan skala), latar PanggungAtlas dari src/cinematic/latar-studio.tsx untuk adegan kode baru;" : ""} bila judul/isi suara jelas milik studio lain, jangan memaksakan: sebutkan di ringkasan studio yang cocok.`;
 };
 
 /** kerangka cerita dari "Catatan (opsional)" pemilik — KHUSUS alur absurd (disimpan saat proyek dibuat) */
@@ -711,7 +725,7 @@ const claudePrompt0 = (task: string, slug: string, b: Record<string, unknown>) =
       `Pakai skill ainemo. Video baru berjudul "${String(b.title)}", slug ${slug}, durasi ${String(b.duration ?? 80)} detik.`,
       `Folder proyek sudah dibuat (${p.dir}) dengan perintah new.`,
       auto
-        ? `Kategori belum dipilih (sementara "${String(b.placeholder)}"): tentukan kategori yang cocok dengan judul memakai pedoman "Kategori WAJIB cocok dengan judul" di CLAUDE.md, lalu perbarui baris "- Kategori:" dan "- Mood musik:" di kepala script.md.`
+        ? `Kategori belum dipilih (sementara "${String(b.placeholder)}"): tentukan kategori yang cocok dengan judul memakai pedoman "Kategori WAJIB cocok dengan judul" di CLAUDE.md — HANYA dari kategori milik studio proyek (lihat baris STUDIO di atas) — lalu perbarui baris "- Kategori:" dan "- Mood musik:" di kepala script.md.`
         : `Kategori pilihan pemilik: ${String(b.category)}. WAJIB cek kecocokannya dengan judul memakai pedoman "Kategori WAJIB cocok dengan judul" di CLAUDE.md; bila tidak cocok, ganti baris "- Kategori:" dan "- Mood musik:" di script.md dengan yang benar dan sebutkan perubahan + alasannya di ringkasan.`,
       "Sebutkan kategori final (dan alasannya bila berubah) di awal ringkasan.",
       `Style video proyek: "${String(b.style ?? "sinematik-manekin")}" (baris "- Style video:" sudah ada di script.md) — baca styles/${String(b.style ?? "sinematik-manekin")}/STYLE.md; Catatan visual naskah wajib sesuai style ini.`,
@@ -1149,7 +1163,7 @@ const setupState = () => {
     support: ed.support,
     license: lic.ok
       ? lic.required
-        ? { required: true, ok: true, name: lic.data.name, email: lic.data.email, tier: lic.data.tier, exp: lic.data.exp ?? null, id: lic.data.id }
+        ? { required: true, ok: true, name: lic.data.name, email: lic.data.email, tier: lic.data.tier, exp: lic.data.exp ?? null, id: lic.data.id, studio: studioBerlisensi().map((x) => STUDIOS[x].nama) }
         : { required: false, ok: true }
       : { required: true, ok: false, error: lic.error },
     brand: { channelName: cfg.channelName, handle: cfg.handle, logo: !!logoFile() },
@@ -1266,6 +1280,7 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
   if (method === "GET" && path === "/api/meta") {
     return send(res, 200, {
       categories: CATEGORY_NAMES.map((c) => ({ name: c, ...CATEGORIES[c as keyof typeof CATEGORIES] })),
+      studios: Object.values(STUDIOS),
       styles: STYLES,
       sets: SET_NAMES,
       durations: VIDEO.durations,
@@ -1465,14 +1480,21 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
     if (job && job.endedAt === null) return fail(res, 409, `tunggu dulu: ${job.cmd} ${job.slug} masih berjalan`);
     const duration = Number(b.duration) || 80;
     const auto = !b.category || b.category === "auto";
-    const category = auto ? "Sains & Alam" : String(b.category);
+    // studio (2026-12-16): judul milik studio lain → proyek TIDAK dibuat, studio menawarkan pindah studio
+    const si0 = stylesInfo();
+    if (isStudio(b.style) && si0.styles.some((x) => x.id === b.style && x.status === "terkunci")) return fail(res, 403, `studio ${STUDIOS[b.style].nama} tidak termasuk lisensimu`);
+    const studio: StudioId = isStudio(b.style) && si0.styles.some((x) => x.id === b.style && !x.status) ? b.style : (si0.default as StudioId);
+    const cocok = tebakStudioJudul(title);
+    if (cocok && cocok !== studio && si0.styles.some((x) => x.id === cocok && !x.status))
+      return send(res, 409, { error: `Judul ini cocok untuk studio ${STUDIOS[cocok].nama}`, salahStudio: cocok, studio });
+    if (!auto && !(STUDIOS[studio].kategori as string[]).includes(String(b.category))) return fail(res, 400, `kategori "${String(b.category)}" bukan milik studio ${STUDIOS[studio].nama}`);
+    const category = auto ? STUDIOS[studio].kategori[0] : String(b.category);
     const slug = uniqueSlug(title);
     const r = spawnSync(process.execPath, ["scripts/ainemo.ts", "new", slug, "--title", title, "--category", category, "--duration", String(duration)], { cwd: ENGINE, encoding: "utf8" });
     if (r.status !== 0) return fail(res, 400, (r.stderr || r.stdout).trim());
     const bahasa = ["formal", "informal", "kasar"].includes(String(b.bahasa)) ? String(b.bahasa) : "formal";
     const alur = String(b.alur) === "absurd" ? "absurd" : "beneran";
-    const si = stylesInfo();
-    const style = si.styles.some((x) => x.id === b.style && x.status !== "draft") ? String(b.style) : si.default;
+    const style = studio;
     const sp = proj(slug).script;
     if (existsSync(sp)) writeFileSync(sp, readFileSync(sp, "utf8").replace(/^- Gaya: .*\n/m, "").replace(/^(- Durasi:.*)$/m, `$1\n- Style video: ${style}\n- Gaya bahasa: ${bahasa}\n- Alur cerita: ${alur}`), "utf8");
     const notesTxt = String(b.notes ?? "").trim().slice(0, 600);
@@ -1490,7 +1512,9 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
     const d = new Date();
     const pad = (n: number) => String(n).padStart(2, "0");
     const slug = uniqueSlug(`suara-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`);
-    const r = spawnSync(process.execPath, ["scripts/ainemo.ts", "new", slug, "--title", "Narasi dari suara (sedang ditranskripsi)", "--category", "Sains & Alam", "--duration", "80"], { cwd: ENGINE, encoding: "utf8" });
+    const qs0 = url.searchParams.get("style") ?? "";
+    const studioA: StudioId = isStudio(qs0) && stylesInfo().styles.some((x) => x.id === qs0 && !x.status) ? qs0 : (stylesInfo().default as StudioId);
+    const r = spawnSync(process.execPath, ["scripts/ainemo.ts", "new", slug, "--title", "Narasi dari suara (sedang ditranskripsi)", "--category", STUDIOS[studioA].kategori[0], "--duration", "80"], { cwd: ENGINE, encoding: "utf8" });
     if (r.status !== 0) return fail(res, 400, (r.stderr || r.stdout).trim());
     const p = proj(slug);
     try {
@@ -1501,9 +1525,7 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
     durCache.delete(p.voice);
     const sec = mediaDuration(p.voice) ?? 80;
     const dur = DUR_BUCKET(sec);
-    const si = stylesInfo();
-    const qs = url.searchParams.get("style") ?? "";
-    const style = si.styles.some((x) => x.id === qs && x.status !== "draft") ? qs : si.default;
+    const style = studioA;
     writeFileSync(
       p.script,
       readFileSync(p.script, "utf8")

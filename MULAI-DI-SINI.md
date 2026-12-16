@@ -1,4 +1,4 @@
-# ainemo Studio 1.0.4 — mulai di sini
+# ainemo Studio 1.1.0 — mulai di sini
 
 Pabrik video edukasi vertikal (9:16) bergaya **3D sinematik**. Kamu cukup menulis judul. Claude meriset dan menulis
 naskah; kamu merekam suaranya; lalu adegan 3D realistis, musik, efek suara, subtitle per kata, dan MP4 dibuat
@@ -29,15 +29,29 @@ otomatis. Semua dikerjakan di komputermu sendiri lewat studio di browser.
 3. **Brand**: isi nama channel dan unggah logo PNG (tampil di pojok kanan atas setiap video).
 4. **Opsional**: isi token Sketchfab. Tekan *Selesai*.
 
+## Tiga studio
+Aplikasi ini punya tiga studio gaya animasi. Semuanya memakai gaya sinematik modern yang sama (latar gelap, bokeh,
+kamera bergerak, depth of field, bingkai HUD tipis); yang berbeda warna, elemen latar, kategori, dan templatnya.
+
+| Studio | Untuk video tentang | Kategori |
+|---|---|---|
+| 🎬 **Sinematik** | cerita dengan tokoh utama 3D: survival, tubuh, mitos, sains, sejarah, psikologi, makanan, uang | How to & Survival · Simulasi "What If" · Tubuh & Medis (X-Ray) · Mitos vs Fakta · Sains & Alam · Sejarah & Rekonstruksi · Psikologi & Kebiasaan · Makanan & Gizi · Uang & Ekonomi |
+| ⚙️ **Bedah Mekanisme** | membongkar mesin & teknologi (tanpa tokoh): cutaway, exploded view, aliran di dalam komponen | Cara Kerja & Mekanisme · Teknologi & Inovasi |
+| 🌍 **Geografi 3D Maps** | globe, peta berelief asli, rute, peta data, perbandingan skala negara | Geografi & Fakta Dunia |
+
+Pilih studio di beranda (bagian **Pilih studio**) sebelum membuat proyek. Studio yang tidak termasuk lisensimu tampil
+terkunci (🔒); untuk menambahnya, beli studio itu lalu tempel kunci baru di **Pengaturan awal → Lisensi**. Bila judulmu
+lebih cocok untuk studio lain, studio memberi tahu dan menawarkan tombol pindah studio.
+
 ## Membuat video
-Di beranda studio tekan **＋ Buat proyek baru**, lalu pilih salah satu:
+Di beranda studio pilih studio, tekan **＋ Buat proyek baru**, lalu pilih salah satu:
 
 **A. Belum punya naskah & suara** — isi formulir (format lengkap di `FORMAT-PERINTAH.md`):
 
 ```
 Judul       : Membedah Cara Kerja AC
 Durasi      : 60 / 80 / 100 / 120 detik   (kosong = 80)
-Kategori    : otomatis                    (AI memilih dari 12 kategori sesuai judul)
+Kategori    : otomatis                    (AI memilih dari kategori milik studio yang aktif)
 Gaya bahasa : formal / lo-gue / lo-gue + kata kasar
 Alur cerita : cerita beneran / cerita absurd
 Catatan     : (opsional; di alur absurd dipakai sebagai kerangka cerita yang dikunci)
@@ -60,7 +74,7 @@ Mesin AI (Claude atau Antigravity) dipilih di **⚙ Pengaturan**. Selama AI beke
 
 ## Menambah model 3D sendiri
 
-Karakter selalu manekin kayu. Untuk benda (mesin, kendaraan, gedung, alat), Claude bisa mencari model berlisensi bebas
+Tokoh utama (studio Sinematik) selalu karakter kartun 3D kapsul. Untuk benda (mesin, kendaraan, gedung, alat), Claude bisa mencari model berlisensi bebas
 secara otomatis, atau kamu bisa memasang file model milikmu sendiri. Panduan lengkap: **MENAMBAH-ASET-3D.md**.
 
 ## Pembaruan & mengembangkan sendiri

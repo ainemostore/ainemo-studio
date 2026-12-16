@@ -17,7 +17,8 @@ import { alignToScript, dedupeOverlaps, narrationText, readJson, readNarration, 
 import { generateMusic } from "./lib/music.ts";
 import { checkGaya, GAYA_LABEL } from "./lib/gaya-bahasa.ts";
 import { BRAND, ENGINE, PUBLIC, ROOT, findStrayVoice, findUserMusic, proj } from "./lib/paths.ts";
-import { requireLicense } from "./lib/license.ts";
+import { requireLicense, requireStudio } from "./lib/license.ts";
+import { studioDariNaskah } from "../src/scene/studios.ts";
 import { BUNDLE_DIR, makeBundle, renderStills, renderVideo } from "./lib/render.ts";
 import { cekMesin } from "./lib/cek-mesin.ts";
 import { ensureDem, ensureGeoData, GEO_TEMPLATES } from "./lib/geo-data.ts";
@@ -239,6 +240,8 @@ const LICENSED = new Set(["new", "paket", "asset-search", "asset", "naskah", "mu
 
 const main = async () => {
   if (cmd && LICENSED.has(cmd)) requireLicense(cmd);
+  // edisi jual: studio proyek wajib termasuk lisensi (tiga studio, 2026-12-16)
+  if (cmd && LICENSED.has(cmd) && cmd !== "new" && pos[0] && existsSync(proj(pos[0]).script)) requireStudio(studioDariNaskah(readFileSync(proj(pos[0]).script, "utf8")), cmd);
   if ((cmd === "still" || cmd === "render" || cmd === "studio") && pos[0]) {
     const sj = proj(pos[0]).scene;
     if (existsSync(sj) && GEO_TEMPLATES.some((k) => readFileSync(sj, "utf8").includes(`"${k}"`))) {

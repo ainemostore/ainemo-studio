@@ -5,7 +5,19 @@
       "id": "sinematik-manekin",
       "name": "Sinematik · Manekin",
       "icon": "🎬",
-      "desc": "3D Cinematic Explainer: latar gelap tenang, HUD data, manekin kayu bergerak prosedural, mode M/POV/T"
+      "desc": "Cerita sinematik dengan tokoh utama kapsul: survival, tubuh, mitos, sains, sejarah, psikologi, makanan, uang"
+    },
+    {
+      "id": "bedah-mekanisme",
+      "name": "Bedah Mekanisme",
+      "icon": "⚙️",
+      "desc": "Bongkar & potong mesin/teknologi: cutaway, exploded view, aliran di dalam komponen; tanpa tokoh; DNA sinematik + biru-baja/oranye"
+    },
+    {
+      "id": "geografi-3d",
+      "name": "Geografi 3D Maps",
+      "icon": "🌍",
+      "desc": "Globe, peta berelief asli, rute, peta data, perbandingan skala; tokoh hanya untuk skala; DNA sinematik + biru laut/emas"
     }
   ]
 }

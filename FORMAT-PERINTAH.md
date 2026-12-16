@@ -1,6 +1,6 @@
 # Format perintah video channel ini
 
-Di studio: tekan **＋ Buat proyek baru**, lalu pilih:
+Di studio: pilih studio di beranda (🎬 Sinematik · ⚙️ Bedah Mekanisme · 🌍 Geografi 3D Maps), tekan **＋ Buat proyek baru**, lalu pilih:
 - **Belum punya naskah & suara** → isi Judul, Durasi, Kategori, Gaya bahasa, Alur cerita, Catatan.
 - **Sudah punya MP3 suara** → unggah file suara; judul, kategori, dan nama folder dibuat otomatis dari isi suara.
 
@@ -9,7 +9,8 @@ Format yang sama bila dikirim lewat chat:
 ```
 Judul    : 
 Durasi   : 60 / 80 / 100 / 120 detik   (kosong = 80)
-Kategori : otomatis                    (atau salah satu dari 12 kategori di bawah)
+Studio   : sinematik / bedah-mekanisme / geografi-3d   (kosong = sinematik)
+Kategori : otomatis                    (atau salah satu kategori milik studio itu)
 Bahasa   : formal / informal (lo-gue) / kasar (lo-gue + kata kasar)   (kosong = formal)
 Alur     : beneran / absurd            (kosong = beneran)
 Catatan  :                             (opsional; di alur absurd = kerangka cerita yang dikunci)
@@ -24,15 +25,17 @@ Kategori : otomatis
 Catatan  : seri Membedah, sebutkan kenapa AC meneteskan air
 ```
 
-## 12 Kategori
-1. Cara Kerja & Mekanisme · 2. How to & Survival · 3. Simulasi "What If" · 4. Tubuh & Medis (X-Ray) ·
-5. Mitos vs Fakta · 6. Sains & Alam · 7. Teknologi & Inovasi · 8. Sejarah & Rekonstruksi ·
-9. Geografi & Fakta Dunia · 10. Psikologi & Kebiasaan · 11. Makanan & Gizi · 12. Uang & Ekonomi
+## 12 Kategori dibagi ke tiga studio
+- 🎬 **Sinematik**: How to & Survival · Simulasi "What If" · Tubuh & Medis (X-Ray) · Mitos vs Fakta · Sains & Alam ·
+  Sejarah & Rekonstruksi · Psikologi & Kebiasaan · Makanan & Gizi · Uang & Ekonomi
+- ⚙️ **Bedah Mekanisme**: Cara Kerja & Mekanisme · Teknologi & Inovasi
+- 🌍 **Geografi 3D Maps**: Geografi & Fakta Dunia
 
-Pilih "otomatis" dan Claude yang menentukan kategorinya dari judul. Kalau kamu memilih sendiri, Claude tetap
+Pilih "otomatis" dan Claude yang menentukan kategorinya dari judul (hanya dari kategori studio itu). Bila judul jelas
+milik studio lain, proyek tidak dibuat dan studio menawarkan pindah studio. Kalau kamu memilih sendiri, Claude tetap
 mengecek kecocokannya; kalau tidak cocok, Claude memakai kategori yang benar dan menjelaskan alasannya.
 Pedoman lengkapnya ada di CLAUDE.md, bagian "Kategori WAJIB cocok dengan judul".
-Kategori tidak mengubah gaya animasi: semua video tetap bergaya sinematik.
+Ketiga studio memakai gaya sinematik modern yang sama; yang berbeda warna, latar, kategori, dan templatnya.
 
 ## Alur
 1. Kirim format di atas → Claude riset dan menulis naskah.

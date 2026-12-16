@@ -20,6 +20,9 @@ export const PALETTES = {
   red: { accent: "#ff3b4f", top: "#2a0610", bottom: "#070103", glow: "#6b0d1e", grid: "#ff4d63", bokeh: "#ff8a96", hud: "#ffb0ba" },
   teal: { accent: "#2fe0c0", top: "#082424", bottom: "#010406", glow: "#0e5a50", grid: "#2fe0c0", bokeh: "#8ff5df", hud: "#8ff5df" },
   violet: { accent: "#a98bff", top: "#140f2e", bottom: "#030208", glow: "#3a2a7a", grid: "#8a72ff", bokeh: "#c6b8ff", hud: "#c6b8ff" },
+  // palet studio (2026-12-16): Geografi 3D "angkasa & atlas", Bedah Mekanisme "bengkel teknik" (lihat latar-studio.tsx)
+  atlas: { accent: "#e8b84a", top: "#0c2340", bottom: "#061226", glow: "#163a66", grid: "#e8b84a", bokeh: "#bcd7f5", hud: "#e8b84a" },
+  bengkel: { accent: "#ff7a1a", top: "#1b2e40", bottom: "#0b1622", glow: "#24435e", grid: "#2a4258", bokeh: "#8fb3cc", hud: "#8fb3cc" },
 } as const;
 export type PaletteName = keyof typeof PALETTES;
 const pal = (p: Record<string, unknown> | undefined) => PALETTES[(p?.palette as PaletteName) ?? "blue"] ?? PALETTES.blue;

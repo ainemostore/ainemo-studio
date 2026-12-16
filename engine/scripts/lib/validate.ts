@@ -5,6 +5,7 @@ import { CATEGORIES, FORBIDDEN_PRIMITIVES, PROPS, VIDEO } from "../../src/scene/
 import { projectSchema, type CaptionWord, type ProjectSpec } from "../../src/scene/schema.ts";
 import { resolveProject, resolveStyle } from "../../src/scene/timing.ts";
 import { countWords } from "./captions.ts";
+import { STUDIOS, studioDariKategori, studioDariNaskah, studioDariTemplat } from "../../src/scene/studios.ts";
 
 export type Report = { errors: string[]; warnings: string[]; info: string[]; project: ProjectSpec | null };
 
@@ -43,6 +44,21 @@ export const validateProject = (opts: {
     return { errors, warnings, info, project: null };
   }
   const p = parsed.data;
+
+  // studio (keputusan pemilik 2026-12-16): kategori & templat dikunci per studio
+  // proyek tanpa script.md (katalog/uji engine) tidak diperiksa studionya
+  const studio = studioDariNaskah(opts.scriptMd);
+  const S = STUDIOS[studio];
+  if (opts.scriptMd && !(S.kategori as string[]).includes(p.category)) {
+    const benar = studioDariKategori(p.category);
+    errors.push(`kategori "${p.category}" bukan milik studio ${S.nama} (${S.kategori.join(", ")})${benar ? ` — kategori ini milik studio ${STUDIOS[benar].nama}` : ""}`);
+  }
+  for (const s of opts.scriptMd ? p.scenes : []) {
+    if (!s.cinematic) continue;
+    const pemilik = studioDariTemplat(s.cinematic);
+    if (pemilik && pemilik !== studio) errors.push(`adegan "${s.id}": templat "${s.cinematic}" milik studio ${STUDIOS[pemilik].nama}, tidak boleh dipakai di studio ${S.nama}`);
+  }
+  info.push(`studio ${S.nama} (${studio})`);
 
   // lapisan & isi per adegan
   for (const s of p.scenes) {

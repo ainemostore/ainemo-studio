@@ -12,8 +12,9 @@ import { UjiLari } from "./scenes/uji-lari.tsx";
 import { UjiQa } from "./scenes/uji-qa.tsx";
 import { ManekinUji } from "./scenes/manekin-uji.tsx";
 import { PratinjauManekin, PratinjauPov, PratinjauTermal } from "./scenes/pratinjau.tsx";
-import { CompareTemplate, CrowdRatio, CycleTemplate, HeroHeadline, ModelShowcase, StatHero, type CineProps } from "./templates.tsx";
-import { BenarSalah, CutawayModel, IkonKacaTemplate, KurvaData, XrayOrgan } from "./templat.tsx";
+import { CompareTemplate, CrowdRatio, CycleTemplate, HeroHeadline, StatHero, type CineProps } from "./templates.tsx";
+import { AliranDalam, BongkarMesin, CutawayModel, ModelShowcase } from "./templat-mekanisme.tsx";
+import { BenarSalah, IkonKacaTemplate, KurvaData, XrayOrgan } from "./templat.tsx";
 import { UjiTemplat } from "./scenes/uji-templat.tsx";
 import { ManekinAksi } from "./templat-manekin.tsx";
 import { TemplatGlobe, TemplatPetaDunia, TemplatPetaNegara } from "./templat-geo.tsx";
@@ -33,6 +34,9 @@ export const TEMPLATES: Record<string, React.FC<CineProps>> = {
   "cutaway-model": CutawayModel,
   "kurva-data": KurvaData,
   "ikon-kaca": IkonKacaTemplate,
+  // studio Bedah Mekanisme (2026-12-16): latar bengkel teknik
+  "bongkar-mesin": BongkarMesin,
+  "aliran-dalam": AliranDalam,
   // audit langkah 3 (2026-12-15): manekin beraksi di latar siap pakai (rumah/dapur/lorong/studio)
   "manekin-aksi": ManekinAksi,
   // paket Geografi (2026-12-15): data Natural Earth di public/geo (npm run ainemo -- geo-data)
