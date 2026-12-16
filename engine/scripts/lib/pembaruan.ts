@@ -37,6 +37,7 @@ export const WILAYAH_PEMBELI = [
   "license.key",
   "engine/.secrets.json",
   "engine/.mesin.json",
+  "install-log.txt",
   "engine/src/cinematic/pribadi/",
   "engine/public/projects/",
   "engine/public/brand/",

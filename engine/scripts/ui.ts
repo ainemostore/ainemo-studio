@@ -19,7 +19,7 @@ import { projectSchema, tailSec, type CaptionWord } from "../src/scene/schema.ts
 import { isStudio, STUDIOS, studioDariNaskah, tebakStudioJudul, type StudioId } from "../src/scene/studios.ts";
 import { resolveProject } from "../src/scene/timing.ts";
 import { narrationText, readNarration } from "./lib/captions.ts";
-import { saveSecret, sketchfabToken } from "./lib/assets.ts";
+import { anthropicKey, saveSecret, sketchfabToken } from "./lib/assets.ts";
 import { readMesin } from "./lib/mesin.ts";
 import { paketDir } from "./lib/paket.ts";
 import { BRAND, ENGINE, OUTPUT, PROJECTS, ROOT, findStrayVoice, findUserMusic, listOutput, proj } from "./lib/paths.ts";
@@ -387,11 +387,17 @@ const findBin = (name: string, fallbacks: string[]): string | null => {
 };
 const HOME_DIR = process.env.USERPROFILE ?? process.env.HOME ?? "";
 const EXE = process.platform === "win32" ? ".exe" : "";
-const CLAUDE_BIN = findBin("claude", [join(HOME_DIR, ".local", "bin", `claude${EXE}`)]);
-const AGY_BIN = findBin("agy", [
-  join(process.env.LOCALAPPDATA ?? join(HOME_DIR, "AppData", "Local"), "agy", "bin", `agy${EXE}`),
-  join(HOME_DIR, ".local", "bin", `agy${EXE}`),
-]);
+const findClaude = () => findBin("claude", [join(HOME_DIR, ".local", "bin", `claude${EXE}`)]);
+const findAgy = () =>
+  findBin("agy", [join(process.env.LOCALAPPDATA ?? join(HOME_DIR, "AppData", "Local"), "agy", "bin", `agy${EXE}`), join(HOME_DIR, ".local", "bin", `agy${EXE}`)]);
+let CLAUDE_BIN = findClaude();
+let AGY_BIN = findAgy();
+/** cari ulang Claude Code & Antigravity CLI (mis. setelah dipasang dari Pengaturan awal tanpa memulai ulang studio) */
+const redetectBins = () => {
+  CLAUDE_BIN = findClaude();
+  AGY_BIN = findAgy();
+  mesinCache = null;
+};
 
 type Engine = "claude" | "agy";
 type AiMode = "auto" | Engine;
@@ -447,6 +453,7 @@ const aiInfo = () => {
     mode: c.mode,
     claude: !!CLAUDE_BIN,
     agy: !!AGY_BIN,
+    apiKey: anthropicKey() ? anthropicKey()!.slice(-4) : null,
     claudeQuotaUntil: claudeQuotaActive() ? c.claudeQuotaUntil : null,
     claudeQuotaMsg: claudeQuotaActive() ? c.claudeQuotaMsg : null,
     next: pickEngine(),
@@ -466,7 +473,7 @@ function pickEngine(): Engine | null {
 const noEngineMsg = () => {
   const m = aiConf().mode;
   if (m === "agy") return "Antigravity CLI (agy) tidak ditemukan di komputer ini. Pasang & login dulu, atau pilih mesin Claude.";
-  if (m === "claude") return "Claude Code tidak ditemukan di komputer ini (perintah `claude`). Pasang & login dulu, atau pilih mesin Antigravity.";
+  if (m === "claude") return "Claude Code tidak ditemukan di komputer ini (perintah `claude`). Pasang & login dulu (atau simpan API key Anthropic), atau pilih mesin Antigravity.";
   return "Tidak ada mesin AI di komputer ini: pasang & login Claude Code (`claude`) atau Antigravity CLI (`agy`).";
 };
 /** "You've hit your weekly limit · resets Dec 15, 4am (Asia/Jakarta)" → waktu pulih (jam lokal komputer ini) */
@@ -811,6 +818,9 @@ const startClaude = (task: string, slug: string, b: Record<string, unknown>, for
   // variabel sesi Claude lain (mis. bila studio dijalankan dari dalam Claude Code) jangan ikut diwariskan
   const env: NodeJS.ProcessEnv = { FORCE_COLOR: "0" };
   for (const [k, v] of Object.entries(process.env)) if (!/^CLAUDE/.test(k) || k === "CLAUDE_CONFIG_DIR") env[k] = v;
+  // API key Anthropic milik pengguna (Pengaturan awal → Mesin AI): dipakai Claude Code sebagai pengganti login akun
+  const apiKey = eng === "claude" ? anthropicKey() : null;
+  if (apiKey) env.ANTHROPIC_API_KEY = apiKey;
   const j: Job = { id: ++jobSeq, cmd: `claude:${task}`, slug, args: [], startedAt: Date.now(), endedAt: null, code: null, proc: null, tail: [], engine: eng };
   job = j;
   let quotaMsg: string | null = null;
@@ -1118,6 +1128,58 @@ const saveVoice = (req: IncomingMessage, slug: string, name: string) =>
     });
   });
 
+// ---------------------------------------------------------------- mesin AI di Pengaturan awal: akun Claude / API key Anthropic / Antigravity
+/** status ketiga pilihan mesin (cache 30 dtk karena cek akun Claude menjalankan `claude auth status`) */
+let mesinCache: { at: number; v: MesinSetup } | null = null;
+type MesinSetup = {
+  pilihan: "akun" | "api" | "agy" | null;
+  claude: { terpasang: boolean; akun: string | null };
+  api: { tersimpan: boolean; akhir: string | null };
+  agy: { terpasang: boolean; login: boolean };
+  siap: boolean;
+};
+const mesinSetup = (fresh = false): MesinSetup => {
+  if (mesinCache && !fresh && Date.now() - mesinCache.at < 30000) return mesinCache.v;
+  if (fresh) redetectBins();
+  const key = anthropicKey();
+  const akun = CLAUDE_BIN && !key ? claudeAccount() : null;
+  const mode = aiConf().mode;
+  // `agy login --status`: keluar 0 bila sudah masuk (dokumentasi resmi Antigravity CLI)
+  let agyLogin = false;
+  if (AGY_BIN) {
+    try {
+      agyLogin = spawnSync(AGY_BIN, ["login", "--status"], { encoding: "utf8", shell: /\.cmd$/i.test(AGY_BIN), timeout: 20000, windowsHide: true }).status === 0;
+    } catch {
+      agyLogin = false;
+    }
+  }
+  const pilihan: MesinSetup["pilihan"] = mode === "agy" ? "agy" : key ? "api" : mode === "claude" || akun ? "akun" : AGY_BIN && !CLAUDE_BIN ? "agy" : null;
+  const v: MesinSetup = {
+    pilihan,
+    claude: { terpasang: !!CLAUDE_BIN, akun },
+    api: { tersimpan: !!key, akhir: key ? key.slice(-4) : null },
+    agy: { terpasang: !!AGY_BIN, login: agyLogin },
+    // siap = minimal satu mesin bisa dipakai: Claude (login akun atau API key) atau Antigravity yang sudah login
+    siap: (!!CLAUDE_BIN && (!!key || !!akun)) || (!!AGY_BIN && agyLogin),
+  };
+  mesinCache = { at: Date.now(), v };
+  return v;
+};
+/** periksa API key ke server Anthropic (daftar model). null = sah; teks = alasan ditolak; "offline" = tidak bisa dicek */
+const cekAnthropicKey = async (key: string): Promise<string | null> => {
+  try {
+    const r = await fetch("https://api.anthropic.com/v1/models?limit=1", {
+      headers: { "x-api-key": key, "anthropic-version": "2023-06-01" },
+      signal: AbortSignal.timeout(15000),
+    });
+    if (r.ok) return null;
+    if (r.status === 401 || r.status === 403) return "API key ditolak Anthropic (salah, dicabut, atau tidak punya akses). Periksa lagi di console.anthropic.com.";
+    return null; // galat lain (mis. 429/5xx) bukan berarti key salah
+  } catch {
+    return "offline";
+  }
+};
+
 // ---------------------------------------------------------------- edisi, lisensi & pengaturan awal (onboarding)
 /** versi alat sistem; null bila tidak ada */
 const toolVersion = (bin: string, a: string[], re: RegExp) => {
@@ -1168,6 +1230,7 @@ const setupState = () => {
       : { required: true, ok: false, error: lic.error },
     brand: { channelName: cfg.channelName, handle: cfg.handle, logo: !!logoFile() },
     sketchfab: !!sketchfabToken(),
+    mesin: mesinSetup(),
     done: cfg.setupDone,
     root: ROOT,
   };
@@ -1227,7 +1290,58 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
   if (!OPEN_API.test(path) && !licenseStatus().ok) return fail(res, 402, `${edition().product}: lisensi belum aktif — buka Pengaturan awal`);
 
   // --- pengaturan awal (onboarding)
-  if (method === "GET" && path === "/api/setup") return send(res, 200, { ...setupState(), system: systemCheck(url.searchParams.has("fresh")) });
+  if (method === "GET" && path === "/api/setup") {
+    const fresh = url.searchParams.has("fresh");
+    return send(res, 200, { ...setupState(), mesin: mesinSetup(fresh), system: systemCheck(fresh) });
+  }
+  // --- mesin AI (Pengaturan awal langkah 2): pilih mesin, API key Anthropic, pasang & login Antigravity
+  if (method === "POST" && path === "/api/setup/mesin") {
+    const b = JSON.parse((await readBody(req)) || "{}") as { pilihan?: string };
+    if (b.pilihan === "agy") saveAiConf({ mode: "agy" });
+    else if (b.pilihan === "akun") {
+      saveSecret("anthropic", null); // pindah ke login akun: API key tidak dipakai lagi
+      saveAiConf({ mode: "claude" });
+    } else if (b.pilihan === "api") saveAiConf({ mode: "claude" });
+    else return fail(res, 400, "pilihan mesin tidak dikenal");
+    mesinCache = null;
+    return send(res, 200, { mesin: mesinSetup() });
+  }
+  if (method === "POST" && path === "/api/setup/anthropic-key") {
+    const b = JSON.parse((await readBody(req)) || "{}") as { key?: string | null };
+    if (b.key === null) {
+      saveSecret("anthropic", null);
+      mesinCache = null;
+      return send(res, 200, { mesin: mesinSetup(), pesan: "API key dihapus dari komputer ini" });
+    }
+    const key = String(b.key ?? "").replace(/\s+/g, "");
+    if (!/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(key)) return fail(res, 400, "format API key tidak dikenal — salin utuh dari console.anthropic.com (diawali sk-ant-)");
+    const cek = await cekAnthropicKey(key);
+    if (cek && cek !== "offline") return fail(res, 400, cek);
+    saveSecret("anthropic", key);
+    saveAiConf({ mode: "claude" });
+    mesinCache = null;
+    return send(res, 200, { mesin: mesinSetup(), pesan: cek === "offline" ? "API key disimpan (belum bisa dicek karena tidak tersambung ke internet)" : "API key sah dan disimpan" });
+  }
+  if (method === "POST" && path === "/api/setup/agy-install") {
+    if (process.platform !== "win32") return fail(res, 400, "buka terminal lalu jalankan: curl -fsSL https://antigravity.google/cli/install.sh | bash");
+    // installer resmi Google (PowerShell) di jendela baru; setelah selesai pengguna menekan "Cek ulang"
+    spawn(
+      `start "Pasang Antigravity CLI" powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://antigravity.google/cli/install.ps1 | iex; Write-Host ''; Write-Host 'Selesai. Tutup jendela ini lalu tekan Cek ulang di studio.'; Read-Host 'Tekan Enter'"`,
+      { shell: true, stdio: "ignore", detached: true },
+    ).unref();
+    return send(res, 200, { ok: true });
+  }
+  if (method === "POST" && path === "/api/setup/agy-login") {
+    if (!AGY_BIN) redetectBins();
+    if (!AGY_BIN) return fail(res, 400, "Antigravity CLI belum terpasang — tekan Pasang Antigravity dulu, lalu Cek ulang");
+    const q = `"${AGY_BIN}"`;
+    if (process.platform === "win32")
+      spawn(`start "Login Antigravity" cmd /c "${q} login & echo. & echo Selesai. Jendela ini boleh ditutup. & pause"`, { shell: true, stdio: "ignore", detached: true }).unref();
+    else spawn(`${q} login`, { shell: true, stdio: "ignore", detached: true }).unref();
+    saveAiConf({ mode: "agy" });
+    mesinCache = null;
+    return send(res, 200, { ok: true });
+  }
   if (method === "POST" && path === "/api/setup/license") {
     const b = JSON.parse((await readBody(req)) || "{}") as { key?: string };
     const st = activateLicense(String(b.key ?? ""));
@@ -1266,12 +1380,15 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
     if (process.platform !== "win32") return fail(res, 400, "buka terminal lalu jalankan: claude");
     // jendela terminal baru: pengguna login dengan akun Claude MILIKNYA sendiri lewat alur resmi Anthropic
     spawn("cmd.exe", ["/d", "/s", "/c", `start "" /D "${ROOT}" cmd /k "${CLAUDE_BIN}"`], { detached: true, stdio: "ignore", windowsVerbatimArguments: true }).unref();
+    saveAiConf({ mode: "claude" });
+    mesinCache = null;
     return send(res, 200, { ok: true });
   }
   if (method === "POST" && path === "/api/setup/done") {
     const st = setupState();
     if (!st.license.ok) return fail(res, 400, "aktifkan lisensi dulu");
     if (!st.brand.logo || !st.brand.channelName) return fail(res, 400, "isi nama channel dan unggah logo dulu");
+    if (!mesinSetup(true).siap) return fail(res, 400, "siapkan satu mesin AI dulu (langkah 2): login akun Claude, simpan API key Anthropic, atau pasang & login Antigravity");
     writeConfig({ setupDone: true });
     return send(res, 200, setupState());
   }
@@ -1290,6 +1407,7 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
       ai: aiInfo(),
       edition: edition().edition,
       product: edition().product,
+      version: edition().version,
       mesin: readMesin(),
     });
   }

@@ -111,6 +111,7 @@ const aiPicker = () => {
       <pre class="usage" id="claude-usage">${esc(S.claudeUsage ?? "Tekan “Cek akun & kuota” untuk melihat akun Claude yang login.")}</pre></div>` : ""}
     ${a.agy && a.mode !== "claude" ? `<div class="acct"><div class="inline" style="justify-content:space-between"><b>Akun Antigravity</b><span class="inline"><button type="button" class="btn sm" data-agy-usage>↻ Cek akun & kuota</button><button type="button" class="btn sm" data-agy-login>🔁 Ganti akun</button></span></div>
       <pre class="usage" id="agy-usage">${esc(S.agyUsage ?? "Tekan “Cek akun & kuota” untuk melihat akun yang login dan sisa kuotanya.")}</pre></div>` : ""}
+    ${a.apiKey ? `<p class="hint" style="margin:6px 0 0">Claude memakai <b>API key Anthropic</b> (…${esc(a.apiKey)}), ditagih per pemakaian. Ganti atau hapus lewat 🧭 Pengaturan awal → langkah 2.</p>` : ""}
     <p class="hint" style="margin:6px 0 0">Claude: ${a.claude ? "✔ terpasang" : "✖ tidak ada"} · Antigravity: ${a.agy ? "✔ terpasang" : "✖ tidak ada"} · Tugas berikutnya: <b>${esc(aiName())}${modelLabel(a.next) ? ` · ${esc(modelLabel(a.next))}` : ""}</b></p>${quota}</div>`;
 };
 
@@ -181,6 +182,9 @@ const renderSide = () => {
   const L = S.list;
   if (!L) return;
   $("#style-list").textContent = `${studioOf(curStyle()).ikon} ${studioOf(curStyle()).nama} · 9:16`;
+  // nomor versi selalu terlihat (edisi jual: v1.1.1; folder pemilik: "pribadi") — memudahkan uji & bantuan pembeli
+  const vb = $("#ver-badge");
+  if (vb && S.meta) vb.textContent = S.meta.edition === "kit" ? `v${S.meta.version}` : "pribadi";
   const j = S.job;
   $("#job-mini").innerHTML = j?.running
     ? `<a class="runchip" href="#/p/${esc(j.slug)}"><span class="live on"><i></i></span><span><b>${esc(jobLabel(j))}</b><small>${esc(j.slug)}</small></span></a>`
@@ -1452,6 +1456,48 @@ const connect = (slug) => {
 // ================================================================ pengaturan awal (onboarding edisi jual)
 const okMark = (ok, warn = false) => (ok ? `<span class="chip" style="background:#dff7ea;color:#16794a">✔</span>` : `<span class="chip" style="background:${warn ? "#fff3d6;color:#8a5a00" : "#ffe1e1;color:#a11d1d"}">${warn ? "!" : "✖"}</span>`);
 const loadSetup = async (fresh = false) => (S.setup = await api(`/api/setup${fresh ? "?fresh=1" : ""}`));
+/** mesin AI berubah (login / API key / Antigravity): perbarui info mesin di header & ⚙ Pengaturan */
+const refreshAiMeta = async () => {
+  const a = await api("/api/ai").catch(() => null);
+  if (a && S.meta) S.meta.ai = a;
+};
+
+// ---------------------------------------------------------------- Pengaturan awal · pilih mesin AI (akun Claude / API key / Antigravity)
+const MESIN_OPSI = [
+  ["akun", "🔑", "Akun Claude", "Langganan Claude Pro, Max, atau lebih tinggi"],
+  ["api", "🗝", "API key Anthropic", "Bayar per pemakaian dari console.anthropic.com"],
+  ["agy", "🪐", "Antigravity", "Akun Google (Antigravity CLI)"],
+];
+const mesinPicker = (ms) => {
+  const pil = S.mesinPilih ?? ms.pilihan ?? "akun";
+  const status = {
+    akun: ms.claude.akun ? `✔ login sebagai ${ms.claude.akun}` : ms.claude.terpasang ? "belum login" : "Claude Code belum terpasang",
+    api: ms.api.tersimpan ? `✔ tersimpan (…${ms.api.akhir})` : "belum diisi",
+    agy: ms.agy.login ? "✔ sudah login" : ms.agy.terpasang ? "terpasang, belum login" : "belum terpasang",
+  };
+  const cards = MESIN_OPSI.map(
+    ([id, ic, nama, sub]) => `<button type="button" class="mp-card ${pil === id ? "on" : ""}" data-mesin="${id}"><span class="mp-ic">${ic}</span><b>${nama}</b><small>${sub}</small><em>${esc(status[id])}</em></button>`,
+  ).join("");
+  const detail = {
+    akun: `<p>Studio memakai <b>Claude Code</b> dengan akun Claude milikmu. Pemakaian dihitung dari langgananmu sendiri, bukan dari penjual. Login cukup sekali: tekan tombol di bawah, ikuti petunjuk di jendela yang terbuka, lalu tekan <b>Cek ulang</b>.</p>
+      <div class="inline"><button class="btn" id="btn-claude-login" ${ms.claude.terpasang ? "" : "disabled"}>🔑 Buka jendela login Claude</button></div>
+      ${ms.claude.terpasang ? "" : `<p class="hint">Claude Code belum terpasang: jalankan <code>Install.cmd</code> lagi.</p>`}`,
+    api: `<p>Tempel <b>API key Anthropic</b> milikmu (dibuat di <a href="https://console.anthropic.com" target="_blank" rel="noreferrer">console.anthropic.com</a>, diawali <code>sk-ant-</code>). Key disimpan hanya di komputer ini dan dipakai Claude Code sebagai pengganti login akun.</p>
+      <div class="callout" style="margin:8px 0"><b>Biaya per pemakaian.</b> API key ditagih per token, bukan langganan bulanan. Satu video bisa memakan 20–60 menit kerja AI, jadi biayanya bisa jauh lebih mahal daripada langganan Pro/Max. Pantau tagihan di console.anthropic.com.</div>
+      ${ms.claude.terpasang ? "" : `<p class="hint">Claude Code belum terpasang: jalankan <code>Install.cmd</code> lagi (API key tetap memakai Claude Code).</p>`}
+      <form id="f-apikey" class="inline" style="margin-top:6px"><input name="key" type="password" autocomplete="off" placeholder="${ms.api.tersimpan ? `tersimpan …${esc(ms.api.akhir)} — tempel key baru untuk mengganti` : "sk-ant-…"}" style="flex:1;min-width:260px" /><button class="btn">Simpan & cek key</button>${ms.api.tersimpan ? `<button type="button" class="btn ghost" id="btn-apikey-del">Hapus key</button>` : ""}</form>
+      <span class="err" id="apikey-err"></span>`,
+    agy: `<p>Studio memakai <b>Antigravity CLI</b> dengan akun Google milikmu. Aturan kerja yang sama dibaca lewat <code>AGENTS.md</code>; hasil bisa sedikit berbeda dari Claude tergantung modelnya.</p>
+      <div class="inline">${ms.agy.terpasang ? "" : `<button class="btn" id="btn-agy-install">⬇ Pasang Antigravity</button>`}<button class="btn" id="btn-agy-login" ${ms.agy.terpasang ? "" : "disabled"}>🔑 Login Antigravity</button></div>
+      <p class="hint">${ms.agy.terpasang ? "Tekan Login, pilih “Continue with Google” di browser, lalu tekan Cek ulang." : "Pasang membuka jendela installer resmi Google. Setelah selesai tekan Cek ulang, lalu Login."}</p>`,
+  }[pil];
+  return `<div class="keep-ai mesin-pick">
+    <b>Pilih mesin AI (cukup salah satu)</b>
+    <div class="mp-grid">${cards}</div>
+    <div class="mp-detail">${detail}</div>
+    <div class="inline" style="margin-top:10px;justify-content:space-between"><span class="${ms.siap ? "ok-txt" : "muted"}">${ms.siap ? "✔ Mesin AI siap dipakai" : "Belum ada mesin AI yang siap"}</span><button class="btn ghost" id="btn-recheck">↻ Cek ulang</button></div>
+  </div>`;
+};
 
 const renderSetup = () => {
   const st = S.setup;
@@ -1465,10 +1511,12 @@ const renderSetup = () => {
     ["FFmpeg", !!sys.ffmpeg, false, sys.ffmpeg ?? "belum ada"],
     ["FFprobe", !!sys.ffprobe, false, sys.ffprobe ?? "belum ada"],
     ...(sys.os === "win32" ? [["Git for Windows (Bash untuk Claude)", !!sys.git, false, sys.git ?? "belum ada"]] : []),
-    ["Claude Code", !!sys.claude, false, sys.claude ?? "belum ada"],
+    ["Claude Code (mesin AI, salah satu)", !!sys.claude, true, sys.claude ?? "belum ada — tidak wajib bila memakai Antigravity"],
+    ["Antigravity CLI (mesin AI, salah satu)", !!sys.agy, true, sys.agy ?? "belum ada — tidak wajib bila memakai Claude"],
     ["GPU NVIDIA (disarankan)", !!sys.gpu, true, sys.gpu ?? "tidak terdeteksi — render tetap jalan, tapi lebih lambat"],
   ];
-  const ready = lic.ok && st.brand.channelName && st.brand.logo;
+  const ms = st.mesin ?? { pilihan: null, claude: { terpasang: !!sys.claude, akun: null }, api: { tersimpan: false, akhir: null }, agy: { terpasang: !!sys.agy, login: false }, siap: false };
+  const ready = lic.ok && st.brand.channelName && st.brand.logo && ms.siap;
   $("#view").innerHTML = `
   <div class="card">
     <div class="card-head"><h2>🧭 Pengaturan awal · ${esc(st.product)} <span class="chip">v${esc(st.version)}</span></h2></div>
@@ -1490,16 +1538,12 @@ const renderSetup = () => {
   </div>
 
   <div class="card">
-    <div class="card-head"><h2>2 · Cek sistem & akun Claude ${okMark(sysRows.filter((r) => !r[2]).every((r) => r[1]))}</h2></div>
+    <div class="card-head"><h2>2 · Cek sistem & mesin AI ${okMark(sysRows.filter((r) => !r[2]).every((r) => r[1]) && ms.siap)}</h2></div>
     <table class="tbl" style="width:100%;border-collapse:collapse">${sysRows
       .map(([k, ok, warn, v]) => `<tr><td style="padding:6px 0">${okMark(ok, warn && !ok)}</td><td>${esc(k)}</td><td class="muted">${esc(v)}</td></tr>`)
       .join("")}</table>
     <p class="hint">Yang belum ada: tutup studio, jalankan <code>Install.cmd</code> lagi, lalu buka studio kembali.</p>
-    <div class="callout blue" style="margin-top:10px">
-      <b>Login dengan akun Claude milikmu sendiri</b>
-      <p style="margin:6px 0 0">Studio memakai Claude Code di komputer ini. Butuh langganan Claude yang mencakup Claude Code (Pro, Max, atau lebih tinggi) atau API key Anthropic milikmu. Pemakaian dihitung dari akunmu sendiri, bukan dari penjual. Login cukup sekali: tekan tombol di bawah, lalu ikuti petunjuk di jendela yang terbuka.</p>
-      <div class="inline" style="margin-top:8px"><button class="btn" id="btn-claude-login" ${sys.claude ? "" : "disabled"}>🔑 Buka jendela login Claude</button><button class="btn ghost" id="btn-recheck">↻ Cek ulang</button></div>
-    </div>
+    ${mesinPicker(ms)}
   </div>
 
   <div class="card" ${locked ? 'style="opacity:.55;pointer-events:none"' : ""}>
@@ -1570,8 +1614,64 @@ const renderSetup = () => {
       $("#logo-err").textContent = err.message;
     }
   };
-  $("#btn-claude-login").onclick = async () => {
+  document.querySelectorAll("[data-mesin]").forEach(
+    (b) =>
+      (b.onclick = async () => {
+        S.mesinPilih = b.dataset.mesin;
+        renderSetup();
+      }),
+  );
+  const fk = $("#f-apikey");
+  if (fk)
+    fk.onsubmit = async (e) => {
+      e.preventDefault();
+      $("#apikey-err").textContent = "Memeriksa key…";
+      try {
+        const r = await api("/api/setup/anthropic-key", { method: "POST", body: JSON.stringify({ key: fk.key.value }) });
+        S.setup.mesin = r.mesin;
+        toast(r.pesan);
+        await refreshAiMeta();
+        renderSetup();
+      } catch (err) {
+        $("#apikey-err").textContent = err.message;
+      }
+    };
+  const del = $("#btn-apikey-del");
+  if (del)
+    del.onclick = async () => {
+      const r = await api("/api/setup/anthropic-key", { method: "POST", body: JSON.stringify({ key: null }) }).catch((e) => toast(e.message, true));
+      if (!r) return;
+      S.setup.mesin = r.mesin;
+      toast(r.pesan);
+      await refreshAiMeta();
+      renderSetup();
+    };
+  const agyI = $("#btn-agy-install");
+  if (agyI)
+    agyI.onclick = async () => {
+      try {
+        await api("/api/setup/agy-install", { method: "POST", body: "{}" });
+        toast("Jendela installer Antigravity dibuka — setelah selesai, tekan Cek ulang");
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  const agyL = $("#btn-agy-login");
+  if (agyL)
+    agyL.onclick = async () => {
+      try {
+        await api("/api/setup/agy-login", { method: "POST", body: "{}" });
+        toast("Jendela login Antigravity dibuka — selesaikan di browser, lalu tekan Cek ulang");
+        await refreshAiMeta();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  const cl = $("#btn-claude-login");
+  if (cl)
+  cl.onclick = async () => {
     try {
+      await api("/api/setup/mesin", { method: "POST", body: JSON.stringify({ pilihan: "akun" }) });
       await api("/api/setup/claude-login", { method: "POST", body: "{}" });
       toast("Jendela login Claude dibuka — ikuti petunjuknya, lalu tutup jendela itu");
     } catch (err) {
@@ -1580,6 +1680,7 @@ const renderSetup = () => {
   };
   $("#btn-recheck").onclick = async () => {
     await loadSetup(true);
+    await refreshAiMeta();
     renderSetup();
   };
   $("#btn-skf").onclick = () => openSettings();
@@ -1648,10 +1749,24 @@ const init = async () => {
     await loadSetup();
     autoCekUpdate().catch(() => {});
   }
-  await loadList();
+  // navigasi dipasang PALING DULU: tanpa ini, galat saat memuat (mis. lisensi belum aktif) membuat tombol
+  // "Pengaturan awal" mati (perbaikan 2026-12-16)
   window.addEventListener("hashchange", route);
+  // edisi jual belum berlisensi/belum selesai diatur: langsung ke Pengaturan awal (daftar proyek dikunci server)
+  if (S.meta.edition === "kit" && (!S.setup?.license?.ok || !S.setup?.done)) {
+    if (location.hash !== "#/setup") location.hash = "#/setup";
+    else await route();
+    return startTimers();
+  }
+  await loadList().catch(() => {});
   await route();
+  startTimers();
+};
+
+const startTimers = () => {
   // daftar proyek & timer job tetap segar
+  if (S.timers) return;
+  S.timers = true;
   setInterval(() => {
     loadList().catch(() => {});
     api("/api/ai").then((a) => (S.meta.ai = a)).catch(() => {});

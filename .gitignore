@@ -6,6 +6,7 @@
 /license.key
 /engine/.secrets.json
 /engine/.mesin.json
+/install-log.txt
 /engine/public/projects/
 /engine/public/brand/
 /engine/node_modules/

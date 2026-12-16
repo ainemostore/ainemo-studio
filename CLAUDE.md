@@ -1,4 +1,4 @@
-# ainemo Studio 1.1.0 — pabrik video animasi 3D (Remotion + three.js)
+# ainemo Studio 1.1.1 — pabrik video animasi 3D (Remotion + three.js)
 
 Ini edisi jual ainemo Studio yang dipasang oleh pembeli. "Pemilik channel" / "pengguna" di bawah berarti pembeli ini.
 Baca seluruhnya sebelum bekerja di folder ini.
@@ -6,7 +6,10 @@ Baca seluruhnya sebelum bekerja di folder ini.
 ## Khusus edisi ini
 - **Nama channel & logo pengguna**: `config.json` (channelName, handle) dan `brand/logo.png`. Pakai nama channel
   itu bila perlu menyebut channel (mis. paket unggah). Jangan menyebut channel atau merek lain.
-- **Akun milik pengguna sendiri**: Claude Code login dengan akun Claude pengguna; suara direkam di akun ElevenLabs
+- **Mesin AI milik pengguna sendiri (salah satu, dipilih di Pengaturan awal)**: akun Claude, API key Anthropic pengguna
+  (disimpan di `engine/.secrets.json` sebagai `anthropic`, dipakai sebagai ANTHROPIC_API_KEY), atau Antigravity CLI
+  dengan akun Google pengguna (membaca `AGENTS.md`). Jangan pernah menampilkan atau menyalin API key.
+- **Akun milik pengguna sendiri**: Claude Code login dengan akun Claude pengguna (bila memilih mesin itu); suara direkam di akun ElevenLabs
   pengguna; token Sketchfab (opsional) milik pengguna di `engine/.secrets.json`. Jangan pernah menyalin token,
   `license.key`, atau isi `.secrets.json` ke chat, kode, log, atau output.
 - **Lisensi produk**: bila perintah `npm run ainemo -- …` berhenti dengan pesan lisensi, minta pengguna membuka studio

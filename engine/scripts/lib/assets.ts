@@ -95,6 +95,8 @@ const readSecrets = (): Record<string, string> => {
   }
 };
 export const sketchfabToken = () => process.env.SKETCHFAB_TOKEN || readSecrets().sketchfab || null;
+/** API key Anthropic milik pengguna (opsional; pengganti login akun Claude). Disimpan lokal, dipakai sebagai ANTHROPIC_API_KEY. */
+export const anthropicKey = () => readSecrets().anthropic || null;
 export const saveSecret = (key: string, value: string | null) => {
   const s = readSecrets();
   if (value) s[key] = value;

@@ -1,4 +1,4 @@
-# ainemo Studio 1.1.0 — mulai di sini
+# ainemo Studio 1.1.1 — mulai di sini
 
 Pabrik video edukasi vertikal (9:16) bergaya **3D sinematik**. Kamu cukup menulis judul. Claude meriset dan menulis
 naskah; kamu merekam suaranya; lalu adegan 3D realistis, musik, efek suara, subtitle per kata, dan MP4 dibuat
@@ -7,8 +7,15 @@ otomatis. Semua dikerjakan di komputermu sendiri lewat studio di browser.
 ## Yang kamu butuhkan
 - **Windows 10/11** 64-bit, RAM ≥ 16 GB (disarankan 32 GB), ruang disk kosong ≥ 15 GB.
 - **GPU NVIDIA** (disarankan; tanpa GPU render tetap jalan tetapi jauh lebih lambat).
-- **Akun Claude milikmu sendiri** dengan akses Claude Code (paket Pro, Max, atau lebih tinggi), atau API key Anthropic
-  milikmu. Pemakaian Claude dihitung dari akunmu sendiri; satu video penuh bisa memakan 20–60 menit kerja Claude.
+- **Satu mesin AI milikmu sendiri** (cukup salah satu, dipilih di Pengaturan awal):
+
+  | Pilihan | Yang dibutuhkan | Biaya |
+  |---|---|---|
+  | **Akun Claude** | Langganan Claude Pro, Max, atau lebih tinggi | Termasuk langganan bulananmu (ada batas pemakaian per 5 jam & mingguan) |
+  | **API key Anthropic** | Key dari console.anthropic.com (diawali `sk-ant-`) | Ditagih per pemakaian; satu video bisa jauh lebih mahal daripada langganan |
+  | **Antigravity** | Akun Google + Antigravity CLI (dipasang dari Pengaturan awal) | Sesuai paket akun Google/Antigravity-mu |
+
+  Satu video penuh bisa memakan 20–60 menit kerja AI. Semua pemakaian dihitung dari akunmu sendiri, bukan dari penjual.
 - **Akun ElevenLabs** (atau perekam suara lain) untuk narasi.
 - Opsional: akun **Sketchfab** (token API) agar Claude bisa memakai model 3D berlisensi CC0 / CC BY.
 - **Kunci lisensi** dari email pembelianmu.
@@ -21,11 +28,30 @@ otomatis. Semua dikerjakan di komputermu sendiri lewat studio di browser.
    bisa 20–50 menit, tergantung internet.
 3. Setelah selesai, studio terbuka otomatis di browser (`http://127.0.0.1:4800`). Ke depannya, buka lewat pintasan
    **ainemo Studio** di Desktop atau **Buka Studio.cmd**.
+4. Installer mencoba ulang sendiri bila ada langkah yang gagal (memperbarui Node.js lama, mengulang unduhan yang
+   terputus, memasang Claude Code lewat 3 cara). Semua yang terjadi dicatat di **install-log.txt** di folder aplikasi.
+
+## Masalah saat instalasi
+| Gejala | Solusi |
+|---|---|
+| Muncul layar biru "Windows protected your PC" saat membuka Install.cmd | Klik **More info** (Info selengkapnya) → **Run anyway** (Tetap jalankan). Ini muncul karena file berasal dari internet. |
+| Microsoft Store terbuka sendiri, installer berhenti ("winget belum ada") | Di halaman **App Installer** tekan **Dapatkan** / **Perbarui**, tunggu selesai, lalu klik dua kali Install.cmd lagi. |
+| "Ruang kosong … hanya … GB" | Kosongkan disk sampai minimal 15 GB (hapus file besar / pindahkan ke drive lain), lalu jalankan Install.cmd lagi. |
+| Antivirus memblokir atau menghapus file | Tambahkan folder aplikasi (mis. `D:\ainemo Studio`) ke daftar pengecualian antivirus, lalu jalankan Install.cmd lagi. |
+| "npm ci gagal 3 kali" | Periksa internet, matikan VPN sementara, lalu jalankan Install.cmd lagi (yang sudah terunduh tidak diunduh ulang). |
+| Claude Code tetap belum terbaca | Jalankan Install.cmd sekali lagi. Bila tetap gagal, kirim **install-log.txt** ke penjual. |
+| Tanda [!] kuning lain | Biasanya tidak menghentikan instalasi. Jalankan Install.cmd sekali lagi setelah selesai; semua yang sudah terpasang dilewati. |
+
+Butuh bantuan? Kirim file **install-log.txt** (di folder aplikasi) ke penjual bersama pesanmu.
 
 ## Pengaturan awal (di studio)
 1. **Lisensi**: tempel kunci lisensi → *Aktifkan*.
-2. **Cek sistem & akun Claude**: pastikan semua bertanda ✔, lalu tekan *Buka jendela login Claude* dan login dengan
-   akun Claude-mu (sekali saja; tutup jendelanya setelah berhasil).
+2. **Cek sistem & mesin AI**: pastikan alat wajib bertanda ✔, lalu pilih **satu** mesin AI:
+   - **Akun Claude** → *Buka jendela login Claude* → login → tutup jendelanya → *Cek ulang*.
+   - **API key Anthropic** → tempel key → *Simpan & cek key*. Key disimpan hanya di komputermu.
+   - **Antigravity** → *Pasang Antigravity* (bila belum ada) → *Cek ulang* → *Login Antigravity* → pilih
+     "Continue with Google" di browser → *Cek ulang*.
+   Langkah ini selesai bila muncul **✔ Mesin AI siap dipakai**. Mesin bisa diganti kapan saja di ⚙ Pengaturan.
 3. **Brand**: isi nama channel dan unggah logo PNG (tampil di pojok kanan atas setiap video).
 4. **Opsional**: isi token Sketchfab. Tekan *Selesai*.
 
@@ -97,7 +123,9 @@ Aplikasi ini milikmu: kamu bebas mengubah skill, aturan, templat, engine, atau m
 | Gejala | Solusi |
 |---|---|
 | Studio tidak terbuka / "Jalankan Install.cmd" | Jalankan **Install.cmd** lagi sampai semua [OK]. |
-| "Claude Code tidak ditemukan" | Tutup studio, jalankan Install.cmd lagi, buka studio. |
+| "Claude Code tidak ditemukan" | Tutup studio, jalankan Install.cmd lagi, buka studio. Atau pakai mesin Antigravity / API key di Pengaturan awal. |
+| API key ditolak | Salin ulang utuh dari console.anthropic.com (diawali `sk-ant-`), pastikan saldo/billing akun API aktif. |
+| Antigravity: tombol Login abu-abu | Tekan *Pasang Antigravity*, tunggu jendela installer selesai, lalu *Cek ulang*. |
 | Claude diam / gagal login | Pengaturan awal → *Buka jendela login Claude*. Pastikan paketmu mencakup Claude Code. |
 | "lisensi belum aktif" | Pengaturan awal → tempel ulang kunci lisensi (salin seluruhnya, termasuk awalan AINEMO-). |
 | Render sangat lambat / gagal di GPU | Perbarui driver kartu grafis, lalu ⚙ Pengaturan → **Komputer ini** → *Cek ulang komputer* (mode GPU dipilih ulang otomatis). Tanpa GPU, render tetap jalan tetapi jauh lebih lambat. |
