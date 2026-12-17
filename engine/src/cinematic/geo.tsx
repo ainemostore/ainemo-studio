@@ -11,12 +11,14 @@ import { useThree } from "@react-three/fiber";
 import React, { useEffect, useMemo, useState } from "react";
 import { cancelRender, continueRender, delayRender, staticFile } from "remotion";
 import * as THREE from "three";
+import { GURUN, rampWarna, satSampler, siangTex, useSiangImg, teksturLaut } from "./citra-bumi.ts";
 import { Line2 } from "three/examples/jsm/lines/Line2.js";
 import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { bboxOf, cariNegara, DEM_CREDIT, demPath, demTiles, intiNegara, lat2ty, lon2tx, viewBox, type Negara } from "./geo-core.ts";
-import type { V3 } from "./stage.tsx";
+import { bboxOf, cariNegara, DEM_CREDIT, demPath, demTiles, intiNegara, lat2ty, lon2tx, satBox, satPath, satTiles, tengahNegara, viewBox, type Negara } from "./geo-core.ts";
+import { LabelNegara, pilihTersebar, SebaranIkon, TitikPin, type SebaranOpt } from "./gaya-geo.tsx";
+import { ramp } from "./look.ts";
 
 export { bboxOf, cariNegara, DEM_CREDIT, intiNegara, viewBox, type Negara };
 
@@ -338,46 +340,78 @@ export const projNegara = (x: Negara, ukuran = 6, minSpan?: number) => {
   return { P, inv, inner, view, k, lon0, lat0, cl };
 };
 
-export type Dem = { z: number; tx0: number; ty0: number; w: number; h: number; px: Uint8ClampedArray };
-/** gambar ketinggian (Terrarium) yang menutup kotak tampilan negara — dimuat bersama data peta (satu delayRender) */
+/** mosaik citra Sentinel-2 cloudless 2016 (Web Mercator) yang menutup kotak sekitar negara */
+export type SatMosaik = { cv: HTMLCanvasElement; z: number; tx0: number; ty0: number; nx: number; ny: number };
+export type Dem = { z: number; tx0: number; ty0: number; w: number; h: number; px: Uint8ClampedArray; sat?: SatMosaik };
+const muatUbin = (ctx: CanvasRenderingContext2D, src: string, x: number, y: number, pesan: string) =>
+  new Promise<void>((ok, bad) => {
+    const img = new Image();
+    img.onload = () => {
+      ctx.drawImage(img, x, y);
+      ok();
+    };
+    img.onerror = () => bad(new Error(pesan));
+    img.src = src;
+  });
+/**
+ * gambar ketinggian (Terrarium) + citra satelit Sentinel-2 cloudless 2016 yang menutup kotak tampilan negara — dimuat
+ * bersama data peta (satu delayRender)
+ */
 export const loadDem = (target: Negara, minSpan?: number): Promise<Dem> => {
-  const t = demTiles(viewBox(target, minSpan).view);
+  const vb = viewBox(target, minSpan).view;
+  const t = demTiles(vb);
   const cv = document.createElement("canvas");
   cv.width = (t.tx1 - t.tx0 + 1) * 256;
   cv.height = (t.ty1 - t.ty0 + 1) * 256;
   const ctx = cv.getContext("2d", { willReadFrequently: true })!;
   const jobs: Promise<void>[] = [];
   for (let x = t.tx0; x <= t.tx1; x++)
-    for (let y = t.ty0; y <= t.ty1; y++)
-      jobs.push(
-        new Promise((ok, bad) => {
-          const img = new Image();
-          const wx = ((x % 2 ** t.z) + 2 ** t.z) % 2 ** t.z;
-          img.onload = () => {
-            ctx.drawImage(img, (x - t.tx0) * 256, (y - t.ty0) * 256);
-            ok();
-          };
-          img.onerror = () => bad(new Error(`tile ketinggian ${demPath(t.z, wx, y)} belum ada — jalankan still/render lewat studio agar terunduh otomatis`));
-          img.src = staticFile(demPath(t.z, wx, y));
-        }),
-      );
-  return Promise.all(jobs).then(() => ({ z: t.z, tx0: t.tx0, ty0: t.ty0, w: cv.width, h: cv.height, px: ctx.getImageData(0, 0, cv.width, cv.height).data }));
+    for (let y = t.ty0; y <= t.ty1; y++) {
+      const wx = ((x % 2 ** t.z) + 2 ** t.z) % 2 ** t.z;
+      jobs.push(muatUbin(ctx, staticFile(demPath(t.z, wx, y)), (x - t.tx0) * 256, (y - t.ty0) * 256, `tile ketinggian ${demPath(t.z, wx, y)} belum ada — jalankan still/render lewat studio agar terunduh otomatis`));
+    }
+  // citra satelit detail (keputusan pemilik 2026-12-17: Sentinel-2 cloudless 2016, gratis komersial, CC BY 4.0)
+  const st = satTiles(satBox(vb));
+  const scv = document.createElement("canvas");
+  scv.width = (st.tx1 - st.tx0 + 1) * 256;
+  scv.height = (st.ty1 - st.ty0 + 1) * 256;
+  const sctx = scv.getContext("2d")!;
+  for (let x = st.tx0; x <= st.tx1; x++)
+    for (let y = st.ty0; y <= st.ty1; y++) {
+      const wx = ((x % 2 ** st.z) + 2 ** st.z) % 2 ** st.z;
+      jobs.push(muatUbin(sctx, staticFile(satPath(st.z, wx, y)), (x - st.tx0) * 256, (y - st.ty0) * 256, `citra satelit ${satPath(st.z, wx, y)} belum ada — jalankan still/render lewat studio agar terunduh otomatis`));
+    }
+  return Promise.all(jobs).then(() => {
+    // tepi mosaik memudar ke transparan → menyatu dengan citra NASA di bawahnya (tanpa garis/coretan di tepi)
+    const fx = Math.round(scv.width * 0.06);
+    const fy = Math.round(scv.height * 0.06);
+    sctx.globalCompositeOperation = "destination-out";
+    const pudar = (x0: number, y0: number, x1: number, y1: number, rx: number, ry: number, rw: number, rh: number) => {
+      const g = sctx.createLinearGradient(x0, y0, x1, y1);
+      g.addColorStop(0, "rgba(0,0,0,1)");
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      sctx.fillStyle = g;
+      sctx.fillRect(rx, ry, rw, rh);
+    };
+    pudar(0, 0, fx, 0, 0, 0, fx, scv.height);
+    pudar(scv.width, 0, scv.width - fx, 0, scv.width - fx, 0, fx, scv.height);
+    pudar(0, 0, 0, fy, 0, 0, scv.width, fy);
+    pudar(0, scv.height, 0, scv.height - fy, 0, scv.height - fy, scv.width, fy);
+    sctx.globalCompositeOperation = "source-over";
+    return {
+    z: t.z,
+    tx0: t.tx0,
+    ty0: t.ty0,
+    w: cv.width,
+    h: cv.height,
+    px: ctx.getImageData(0, 0, cv.width, cv.height).data,
+    sat: { cv: scv, z: st.z, tx0: st.tx0, ty0: st.ty0, nx: st.tx1 - st.tx0 + 1, ny: st.ty1 - st.ty0 + 1 },
+    };
+  });
 };
+/** UV lon/lat → mosaik satelit (CanvasTexture flipY: v = 1 di atas) */
+const uvSat = (m: SatMosaik, lon: number, lat: number): [number, number] => [(lon2tx(lon, m.z) - m.tx0) / m.nx, 1 - (lat2ty(lat, m.z) - m.ty0) / m.ny];
 
-const HYPSO: [number, string][] = [
-  [0, "#4f8a4b"],
-  [200, "#7fa65a"],
-  [600, "#b9b277"],
-  [1200, "#b08a5c"],
-  [2200, "#8c6c55"],
-  [3200, "#cfc6bc"],
-  [4500, "#f4f2ee"],
-];
-const hypso = (m: number, out: THREE.Color) => {
-  for (let i = 1; i < HYPSO.length; i++)
-    if (m <= HYPSO[i][0]) return out.set(HYPSO[i - 1][1]).lerp(new THREE.Color(HYPSO[i][1]), (m - HYPSO[i - 1][0]) / (HYPSO[i][0] - HYPSO[i - 1][0]));
-  return out.set(HYPSO[HYPSO.length - 1][1]);
-};
 
 export const PetaNegara: React.FC<{
   negara: Negara[];
@@ -392,13 +426,21 @@ export const PetaNegara: React.FC<{
   dem: Dem;
   /** pin tambahan (mis. kota tujuan zoom) */
   titikEkstra?: { lat: number; lon: number } | null;
-}> = ({ negara, target, sungai = [], danau = [], kota = [], opt = {}, naik, accent, t, dem, titikEkstra = null }) => {
+  /** Geografi v2.1: warna negara sasaran (garis pantai & label), label bendera + nama, sebaran ikon */
+  warna?: string;
+  label?: boolean;
+  sebaran?: Required<SebaranOpt> | null;
+}> = ({ negara, target, sungai = [], danau = [], kota = [], opt = {}, naik, accent, t, dem, titikEkstra = null, warna, label = false, sebaran = null }) => {
+  const wn = warna ?? accent;
   const { relief = 0.6, tetangga = true, ibukota = true, ukuran = 6 } = opt;
+  // Geografi v2 (2026-12-17): warna relief gurun emas + citra satelit
+  const siang = useSiangImg();
   const showRiver = opt.sungai !== false;
   const showLake = opt.danau !== false;
   const geo = useMemo(() => {
-    if (!dem) return null;
+    if (!dem || !siang) return null;
     const { P, inv, view, k } = projNegara(target, ukuran, opt.minSpan);
+    const sat = satSampler(siang, view);
     const [ax, ay] = P(view.x0, view.y0);
     const [bx, by] = P(view.x1, view.y1);
     const W = bx - ax;
@@ -480,23 +522,57 @@ export const PetaNegara: React.FC<{
     const vs = (k / 111000) * ex;
     const col = new Float32Array(pos.count * 3);
     const c = new THREE.Color();
-    const nb = new THREE.Color("#2f3d55");
+    const sc = new THREE.Color();
     const heights = new Float32Array(pos.count);
     for (let i = 0; i < pos.count; i++) {
-      const ex0 = (pos.getX(i) - ax) / W;
-      const ez0 = (-pos.getZ(i) - ay) / H;
-      const edge = Math.min(1, Math.min(ex0, 1 - ex0, ez0, 1 - ez0) / 0.12);
-      const fade = edge * edge * (3 - 2 * edge);
-      const h = kind[i] === 1 ? 0.006 + meters[i] * vs : kind[i] === 2 ? 0.002 + meters[i] * vs * 0.45 * fade : -0.25;
+      // v2.1 (2026-12-17): hanya negara sasaran yang berelief; laut & tetangga tidak ikut di mesh relief (tanpa "kotak")
+      const h = kind[i] === 1 ? 0.006 + meters[i] * vs : -0.012;
       heights[i] = h;
       pos.setY(i, h);
-      if (kind[i] === 1) hypso(meters[i], c);
-      else c.copy(nb).lerp(new THREE.Color("#5b6b84"), Math.min(1, meters[i] / 3000));
-      col[i * 3] = c.r;
-      col[i * 3 + 1] = c.g;
-      col[i * 3 + 2] = c.b;
     }
+    // warna: palet gurun emas + citra satelit, oklusi lereng dari kelengkungan; tetangga lebih gelap & redup
+    for (let iz = 0; iz <= SZ; iz++)
+      for (let ix = 0; ix <= SX; ix++) {
+        const i = iz * (SX + 1) + ix;
+        const [lon, lat] = inv(pos.getX(i), -pos.getZ(i));
+        rampWarna(GURUN, meters[i], c);
+        if (dem.sat) c.lerp(sc.setRGB(1, 1, 1), 0.72); // detail dari tekstur Sentinel-2; rona emas tipis tetap
+        else c.lerp(sat(lon, lat, sc).multiplyScalar(1.1), 0.45);
+        const hh = (jx: number, jz: number) => heights[Math.min(SZ, Math.max(0, jz)) * (SX + 1) + Math.min(SX, Math.max(0, jx))];
+        const lap = (hh(ix - 2, iz) + hh(ix + 2, iz) + hh(ix, iz - 2) + hh(ix, iz + 2)) / 4 - heights[i];
+        c.multiplyScalar(Math.min(1.15, Math.max(0.72, 1 - lap * 140)));
+        if (kind[i] === 2) {
+          const l = c.r * 0.3 + c.g * 0.55 + c.b * 0.15;
+          c.lerp(sc.setRGB(l, l, l), 0.25).multiplyScalar(0.66);
+        } else if (kind[i] === 0) c.set("#0b2048");
+        col[i * 3] = c.r;
+        col[i * 3 + 1] = c.g;
+        col[i * 3 + 2] = c.b;
+      }
     plane.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    let satTex: THREE.CanvasTexture | null = null;
+    if (dem.sat) {
+      const m = dem.sat;
+      const uvp = new Float32Array(pos.count * 2);
+      for (let i = 0; i < pos.count; i++) {
+        const [lon, lat] = inv(pos.getX(i), -pos.getZ(i));
+        const [u, v] = uvSat(m, lon, lat);
+        uvp[i * 2] = u;
+        uvp[i * 2 + 1] = v;
+      }
+      plane.setAttribute("uv", new THREE.BufferAttribute(uvp, 2));
+      satTex = new THREE.CanvasTexture(m.cv);
+      satTex.colorSpace = THREE.SRGBColorSpace;
+      satTex.anisotropy = 8;
+      satTex.wrapS = satTex.wrapT = THREE.ClampToEdgeWrapping;
+    }
+    // buang segitiga yang tidak menyentuh negara sasaran: laut & tetangga digambar oleh bidang laut + citra satelit datar
+    {
+      const idx = plane.index!.array;
+      const keep: number[] = [];
+      for (let j = 0; j < idx.length; j += 3) if (kind[idx[j]] === 1 || kind[idx[j + 1]] === 1 || kind[idx[j + 2]] === 1) keep.push(idx[j], idx[j + 1], idx[j + 2]);
+      plane.setIndex(keep);
+    }
     plane.computeVertexNormals();
     const hAt = (x: number, z: number) => {
       const ix = Math.min(SX, Math.max(0, Math.round(((x - ax) / W) * SX)));
@@ -525,32 +601,68 @@ export const PetaNegara: React.FC<{
     // daratan sekitar di luar kotak relief (datar) agar tidak tampak "kotak di tengah laut"
     const ctxShapes = others.flatMap((x) => shapesOf(x.g, P));
     const around = ctxShapes.length ? flat(ctxShapes, -0.003) : null;
+    // daratan sekitar dibungkus citra satelit (UV = lon/lat) agar menyatu dengan relief, tanpa sambungan polos
+    if (around) {
+      const ap = around.attributes.position as THREE.BufferAttribute;
+      const uv = new Float32Array(ap.count * 2);
+      for (let i = 0; i < ap.count; i++) {
+        const [lon, lat] = inv(ap.getX(i), -ap.getZ(i));
+        uv[i * 2] = (lon + 180) / 360;
+        uv[i * 2 + 1] = (lat + 90) / 180;
+      }
+      around.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    }
+    // lapisan Sentinel-2 di atas daratan sekitar (tepi mosaik memudar ke citra NASA)
+    let aroundSat: THREE.BufferGeometry | null = null;
+    if (around && dem.sat) {
+      aroundSat = around.clone();
+      aroundSat.translate(0, 0.0025, 0);
+      const ap = aroundSat.attributes.position as THREE.BufferAttribute;
+      const uv = new Float32Array(ap.count * 2);
+      for (let i = 0; i < ap.count; i++) {
+        const [lon, lat] = inv(ap.getX(i), -ap.getZ(i));
+        const [u, v] = uvSat(dem.sat, lon, lat);
+        uv[i * 2] = u;
+        uv[i * 2 + 1] = v;
+      }
+      aroundSat.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    }
     const caps = [...(ibukota ? kota.filter((q) => q.cap && q.a3 === target.a3).map((q) => P(q.lon, q.lat)) : []), ...(titikEkstra ? [P(titikEkstra.lon, titikEkstra.lat)] : [])];
     const aroundBorders = borderGeo(others.map((x) => x.g), P, 0.003, 1e9);
-    return { plane, riverLines, coast, lakes, around, aroundBorders, caps, W, H, cx: ax + W / 2, cz: -(ay + H / 2), hAt };
-  }, [dem, negara, target, sungai, danau, kota, relief, showRiver, showLake, ibukota, ukuran, tetangga, titikEkstra?.lat, titikEkstra?.lon, opt.minSpan]);
+    // kandidat titik sebaran: verteks daratan negara sasaran
+    const kand: [number, number, number][] = [];
+    for (let i = 0; i < pos.count; i += 3) if (kind[i] === 1) kand.push([pos.getX(i), heights[i], pos.getZ(i)]);
+    const tg = tengahNegara(target.g);
+    const [lx, ly] = P(tg.lon, tg.lat);
+    return { plane, riverLines, coast, lakes, around, aroundBorders, caps, W, H, cx: ax + W / 2, cz: -(ay + H / 2), hAt, kand, labelAt: [lx, -ly] as [number, number], satTex, aroundSat };
+  }, [dem, siang, negara, target, sungai, danau, kota, relief, showRiver, showLake, ibukota, ukuran, tetangga, titikEkstra?.lat, titikEkstra?.lon, opt.minSpan]);
 
   const mats = useMemo(
     () => ({
-      terrain: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.02 }),
-      around: new THREE.MeshStandardMaterial({ color: "#3a4b66", map: titikTex(Math.max(4, 24 / Math.max(1, ukuran))), roughness: 0.9 }),
-      sea: new THREE.MeshStandardMaterial({ color: "#0a2b4f", roughness: 0.3, metalness: 0.45 }),
-      lake: new THREE.MeshStandardMaterial({ color: "#2f8fd6", emissive: "#1a5c96", emissiveIntensity: 0.4, roughness: 0.2 }),
-      border: new THREE.LineBasicMaterial({ color: "#8fdcff", transparent: true, opacity: 0.45 }),
-      cap: new THREE.MeshBasicMaterial({ color: "#ffffff" }),
-      capGlow: new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }),
+      // citra Sentinel-2 hutan tropis gelap → diangkat (warna material > 1) agar daratan terbaca cerah seperti peta modern
+      terrain: teksturLaut(new THREE.MeshStandardMaterial({ vertexColors: true, map: geo?.satTex ?? null, color: new THREE.Color().setScalar(geo?.satTex ? 2.6 : 1), roughness: 0.88, metalness: 0.02 }), { skala: 4 }),
+      around: teksturLaut(new THREE.MeshStandardMaterial({ map: siang ? siangTex(siang) : null, color: "#9a8f80", roughness: 0.95 }), { skala: 4 }),
+      aroundSat: new THREE.MeshStandardMaterial({ map: geo?.satTex ?? null, color: new THREE.Color().setScalar(1.5), roughness: 0.95, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+      sea: teksturLaut(new THREE.MeshStandardMaterial({ color: "#0d2a5a", emissive: "#061a3d", emissiveIntensity: 0.6, roughness: 0.35, metalness: 0.1 }), { paksa: true, skala: 4, cerah: 0.8 }),
+      lake: new THREE.MeshStandardMaterial({ color: "#0e3b4a", roughness: 0.12, metalness: 0.2 }),
+      border: new THREE.LineBasicMaterial({ color: "#fff4e0", transparent: true, opacity: 0.25 }),
     }),
-    [accent, ukuran],
+    [accent, ukuran, siang, geo],
   );
+  const sebar = useMemo(() => {
+    if (!geo || !sebaran) return [];
+    const ox = sebaran.dari === "timur" ? -1 : sebaran.dari === "barat" ? 1 : 0;
+    const oz = sebaran.dari === "utara" ? 1 : sebaran.dari === "selatan" ? -1 : 0;
+    return pilihTersebar(geo.kand, sebaran.jumlah, (p) => (ox || oz ? p[0] * ox + p[2] * oz : (p[0] - geo.labelAt[0]) ** 2 + (p[2] - geo.labelAt[1]) ** 2));
+  }, [geo, sebaran?.jumlah, sebaran?.dari]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!geo) return null;
-  const pulse = 0.5 + 0.5 * Math.sin(t * 3);
-  const pin = Math.max(geo.W, geo.H) / 6;
   return (
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[geo.cx, -0.008, geo.cz]} material={mats.sea} receiveShadow>
         <planeGeometry args={[geo.W * 6, geo.H * 6]} />
       </mesh>
       {geo.around ? <mesh geometry={geo.around} material={mats.around} receiveShadow /> : null}
+      {geo.aroundSat ? <mesh geometry={geo.aroundSat} material={mats.aroundSat} renderOrder={1} /> : null}
       <lineSegments geometry={geo.aroundBorders} material={mats.border} />
       <group scale={[1, Math.max(0.02, naik), 1]}>
         <mesh geometry={geo.plane} material={mats.terrain} castShadow receiveShadow />
@@ -559,19 +671,14 @@ export const PetaNegara: React.FC<{
         ))}
         {naik > 0.6 ? geo.riverLines.map((p, i) => <ThickLine key={`r${i}`} pts={p} color="#4fb8ff" width={2.2} />) : null}
         {geo.coast.map((p, i) => (
-          <ThickLine key={`c${i}`} pts={p} color={accent} width={2.6} opacity={0.95} />
+          <ThickLine key={`c${i}`} pts={p} color={wn} width={2.6} opacity={0.95} />
         ))}
       </group>
       {geo.caps.map(([x, y], i) => (
-        <group key={i} position={[x, geo.hAt(x, -y) * naik, -y] as V3} scale={pin}>
-          <mesh material={mats.cap} position={[0, 0.14, 0]}>
-            <cylinderGeometry args={[0.012, 0.012, 0.28, 8]} />
-          </mesh>
-          <mesh material={mats.capGlow} position={[0, 0.3, 0]} scale={1 + pulse * 0.35}>
-            <sphereGeometry args={[0.045, 16, 12]} />
-          </mesh>
-        </group>
+        <TitikPin key={i} at={[x, geo.hAt(x, -y) * naik + 0.02, -y]} k={naik} t={t + i * 0.4} px={26} />
       ))}
+      {sebaran && sebar.length ? <SebaranIkon pts={sebar.map((p) => [p[0], p[1] * naik, p[2]] as [number, number, number])} opt={sebaran} t={t} ukuran={Math.max(geo.W, geo.H) / 52} /> : null}
+      {label ? <LabelNegara at={[geo.labelAt[0], geo.hAt(geo.labelAt[0], geo.labelAt[1]) * naik + 0.05, geo.labelAt[1]]} nama={target.id ?? target.n} warna={wn} a3={target.a3} k={ramp(t, 0.6, 1.2)} /> : null}
     </group>
   );
 };

@@ -1,4 +1,5 @@
 /** Satu adegan = satu ThreeCanvas: langit, cahaya, kamera, BG/MG/FG, atmosfer, efek 2D whip/fade/vignette. */
+import { SutradaraProvider } from "../cinematic/sutradara.tsx";
 import { ThreeCanvas } from "@remotion/three";
 import { useThree } from "@react-three/fiber";
 import React, { useLayoutEffect, useMemo } from "react";
@@ -10,7 +11,7 @@ import {
   useVideoConfig,
 } from "remotion";
 import * as THREE from "three";
-import type { ResolvedScene } from "../scene/timing.ts";
+import { LARUT_DTK, type ResolvedScene } from "../scene/timing.ts";
 import { Atmosphere } from "./Atmosphere.tsx";
 import { CameraRig, buildSegments, whipAt } from "./CameraRig.tsx";
 import { StyleProvider } from "./kit.tsx";
@@ -130,12 +131,14 @@ export const SceneCanvas: React.FC<{ scene: ResolvedScene }> = ({ scene }) => {
         `adegan sinematik "${scene.spec.cinematic}" tidak dikenal (lihat src/cinematic/registry.tsx)`,
       );
     return (
-      <CineEntry first={scene.from === 0} match={scene.matchIn}>
-        <Cine
-          beats={scene.spec.beats}
-          dur={scene.durationInFrames / fps}
-          params={scene.spec.params}
-        />
+      <CineEntry first={scene.from === 0} match={scene.matchIn} larut={scene.larutIn || (scene.from === 0 && scene.ekor > 0) ? scene.larutIn : undefined} kilat={scene.visual?.masuk === "kilat"}>
+        <SutradaraProvider value={{ rencana: scene.visual, dur: scene.durationInFrames / fps, ekor: scene.ekor / fps, index: scene.index }}>
+          <Cine
+            beats={scene.spec.beats}
+            dur={scene.durationInFrames / fps}
+            params={scene.spec.params}
+          />
+        </SutradaraProvider>
       </CineEntry>
     );
   }
@@ -147,9 +150,36 @@ export const SceneCanvas: React.FC<{ scene: ResolvedScene }> = ({ scene }) => {
  * Adegan PERTAMA (hook, detik 0) tidak boleh buram: penonton memutuskan menggeser video di detik pertama,
  * jadi frame 0 langsung tajam dengan hentakan zoom cepat (1.12→1 dalam 0,45 dtk, tanpa blur/kilat).
  */
-const CineEntry: React.FC<{ children: React.ReactNode; first?: boolean; match?: boolean }> = ({ children, first, match }) => {
+const CineEntry: React.FC<{ children: React.ReactNode; first?: boolean; match?: boolean; larut?: boolean; kilat?: boolean }> = ({ children, first, match, larut, kilat }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  // larut-silang (Geografi): hanya opasitas, TANPA filter/transform CSS pada kanvas 3D (filter → frame hitam di render GPU)
+  if (larut) {
+    const o = interpolate(frame / fps, [0, LARUT_DTK], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+    const e = o * o * (3 - 2 * o);
+    if (!kilat) return <AbsoluteFill style={{ opacity: e }}>{children}</AbsoluteFill>;
+    // transisi KILAT (Geografi 2026-12-17): sapuan cahaya diagonal melintas layar di atas larut-silang (lapisan CSS terpisah,
+    // tanpa filter pada kanvas 3D)
+    const k = interpolate(frame / fps, [0, 0.7], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+    const pos = -40 + 180 * k;
+    return (
+      <>
+        <AbsoluteFill style={{ opacity: e }}>{children}</AbsoluteFill>
+        {k < 1 ? (
+          <AbsoluteFill
+            style={{
+              pointerEvents: "none",
+              mixBlendMode: "screen",
+              opacity: Math.sin(Math.PI * k) * 0.9,
+              background: `linear-gradient(115deg, rgba(255,255,255,0) ${pos - 22}%, rgba(255,214,150,.35) ${pos - 8}%, rgba(255,250,235,.9) ${pos}%, rgba(150,220,255,.35) ${pos + 8}%, rgba(255,255,255,0) ${pos + 22}%)`,
+            }}
+          />
+        ) : null}
+      </>
+    );
+  }
+  // larut === false: adegan pertama proyek Geografi — tanpa hentakan zoom (transform CSS di kanvas)
+  if (first && larut === false) return <AbsoluteFill>{children}</AbsoluteFill>;
   // match-cut: bentuk di akhir adegan lalu = bentuk di awal adegan ini → sambungan harus mulus, hanya dorongan kecil
   if (match) {
     const m = interpolate(frame / fps, [0, 0.35], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });

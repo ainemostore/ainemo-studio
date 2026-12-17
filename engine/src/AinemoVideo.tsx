@@ -38,7 +38,7 @@ export const calculateAinemoMetadata: CalculateMetadataFunction<AinemoProps> = a
   if (!parsed.success) throw new Error(`scene.json tidak valid:\n${z.prettifyError(parsed.error)}`);
   const captions = manifest.hasVoice ? await fetchJson<CaptionWord[]>(`${base}/captions.json`, `Jalankan: npm run ainemo -- transcribe ${props.slug}`) : [];
   const totalSec = manifest.voiceDurationSec ? manifest.voiceDurationSec + tailSec(parsed.data) : parsed.data.durationSec;
-  const resolved = resolveProject(parsed.data, captions, totalSec, VIDEO.fps, props.style);
+  const resolved = resolveProject(parsed.data, captions, totalSec, VIDEO.fps, props.style, { slug: props.slug, salt: manifest.visualSalt ?? 0 });
   return {
     durationInFrames: resolved.durationInFrames,
     props: { ...props, project: parsed.data, captions, manifest },
@@ -48,12 +48,12 @@ export const calculateAinemoMetadata: CalculateMetadataFunction<AinemoProps> = a
 export const AinemoVideo: React.FC<AinemoProps> = ({ slug, style, project, captions = [], manifest = null }) => {
   if (!project) throw new Error("project belum dimuat (calculateMetadata)");
   const totalSec = manifest?.voiceDurationSec ? manifest.voiceDurationSec + tailSec(project) : project.durationSec;
-  const resolved = useMemo(() => resolveProject(project, captions, totalSec, VIDEO.fps, style), [project, captions, totalSec, style]);
+  const resolved = useMemo(() => resolveProject(project, captions, totalSec, VIDEO.fps, style, { slug, salt: manifest?.visualSalt ?? 0 }), [project, captions, totalSec, style, slug, manifest]);
 
   return (
     <AbsoluteFill style={{ backgroundColor: "#0e1018" }}>
       {resolved.scenes.map((s) => (
-        <Sequence key={s.spec.id} from={s.from} durationInFrames={s.durationInFrames} premountFor={45} name={`Adegan ${s.index + 1} · ${s.spec.id} · ${s.style}`}>
+        <Sequence key={s.spec.id} from={s.from} durationInFrames={s.durationInFrames + s.ekor} premountFor={45} name={`Adegan ${s.index + 1} · ${s.spec.id} · ${s.style}`}>
           <SceneCanvas scene={s} />
         </Sequence>
       ))}

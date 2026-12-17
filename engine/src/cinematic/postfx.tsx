@@ -29,17 +29,70 @@ export type FxOpts = {
   grain?: number;
   /** bayangan lembut lampu kunci */
   shadows?: boolean;
+  /** pewarnaan gaya film (0 = mati): bayangan biru-toska, sorotan hangat, kontras-S, hitam lebih pekat (Geografi v2) */
+  grade?: number;
+  /** KABUR GERAK kamera (Geografi 2026-12-17): 0 = mati, 1 = rana 180°. Butuh kamera arahan (camera.userData.prevVP) */
+  blur?: number;
+};
+
+/**
+ * Kabur gerak dari kecepatan kamera: posisi dunia tiap piksel direkonstruksi dari sinar kamera yang memotong BIDANG peta
+ * (y = 0) atau BOLA bumi (radius uR), diproyeksikan dengan matriks kamera setengah frame lalu → vektor gerak per piksel,
+ * lalu 12 sampel di sepanjang vektor itu. Murah (satu pass) dan deterministik.
+ */
+const BlurShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uInvVP: { value: new THREE.Matrix4() },
+    uPrevVP: { value: new THREE.Matrix4() },
+    uCam: { value: new THREE.Vector3() },
+    uMode: { value: 0 },
+    uR: { value: 2 },
+    uK: { value: 0 },
+  },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `uniform sampler2D tDiffuse; uniform mat4 uInvVP; uniform mat4 uPrevVP; uniform vec3 uCam; uniform float uMode; uniform float uR; uniform float uK; varying vec2 vUv;
+    void main(){
+      vec4 c0 = texture2D(tDiffuse, vUv);
+      if (uK <= 0.0) { gl_FragColor = c0; return; }
+      vec4 b = uInvVP * vec4(vUv * 2.0 - 1.0, 1.0, 1.0); b /= b.w;
+      vec3 d = normalize(b.xyz - uCam);
+      float t = 60.0;
+      if (uMode < 0.5) { if (d.y < -0.0001) t = min(t, -uCam.y / d.y); }
+      else { float bq = dot(uCam, d); float cc = dot(uCam, uCam) - uR * uR; float h = bq * bq - cc; if (h > 0.0) { float tt = -bq - sqrt(h); if (tt > 0.0) t = tt; } }
+      vec3 p = uCam + d * t;
+      vec4 q = uPrevVP * vec4(p, 1.0);
+      vec2 pu = q.xy / q.w * 0.5 + 0.5;
+      vec2 v = (vUv - pu) * uK;
+      float L = length(v);
+      if (L < 0.0008) { gl_FragColor = c0; return; }
+      if (L > 0.07) v *= 0.07 / L;
+      vec3 acc = vec3(0.0);
+      for (int i = 0; i < 12; i++) { float f = float(i) / 11.0 - 0.5; acc += texture2D(tDiffuse, vUv - v * f).rgb; }
+      gl_FragColor = vec4(acc / 12.0, 1.0);
+    }`,
 };
 
 const FinishShader = {
-  uniforms: { tDiffuse: { value: null }, uSeed: { value: 0 }, uGrain: { value: 0.03 }, uCA: { value: 0.0022 } },
+  uniforms: { tDiffuse: { value: null }, uSeed: { value: 0 }, uGrain: { value: 0.03 }, uCA: { value: 0.0022 }, uGrade: { value: 0 } },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uSeed; uniform float uGrain; uniform float uCA; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uSeed; uniform float uGrain; uniform float uCA; uniform float uGrade; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + uSeed) * 43758.5453); }
     void main(){
       vec2 d = vUv - 0.5;
       vec2 off = d * uCA * length(d) * 2.0;
       vec3 c = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
+      if (uGrade > 0.0) {
+        float l0 = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        vec3 g = c;
+        g += mix(vec3(-0.012, 0.010, 0.028), vec3(0.030, 0.008, -0.030), smoothstep(0.15, 0.75, l0));
+        g = clamp(g, 0.0, 1.0);
+        g = mix(g, g * g * (3.0 - 2.0 * g), 0.38);
+        g = max(g - 0.012, 0.0) / 0.988;
+        float l1 = dot(g, vec3(0.2126, 0.7152, 0.0722));
+        g = mix(vec3(l1), g, 1.08);
+        c = mix(c, g, uGrade);
+      }
       float n = h(floor(vUv * vec2(1080.0, 1920.0))) - 0.5;
       float lum = dot(c, vec3(0.299, 0.587, 0.114));
       c += n * uGrain * (0.6 + 0.8 * (1.0 - lum));
@@ -89,7 +142,7 @@ const isLitMaterial = (m: THREE.Material | THREE.Material[]) => {
   return (one as THREE.MeshStandardMaterial).isMeshStandardMaterial === true && !one.transparent && one.blending === THREE.NormalBlending;
 };
 
-export const PostFX: React.FC<FxOpts> = ({ bloom = 0.3, dof = 1, ao = 1, grain = 1, shadows = true }) => {
+export const PostFX: React.FC<FxOpts> = ({ bloom = 0.3, dof = 1, ao = 1, grain = 1, shadows = true, grade = 0, blur = 0 }) => {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
@@ -125,14 +178,17 @@ export const PostFX: React.FC<FxOpts> = ({ bloom = 0.3, dof = 1, ao = 1, grain =
       composer.addPass(bokeh);
     }
     composer.addPass(new ShaderPass(SanitizeShader));
+    const gerak = blur > 0 ? new ShaderPass(BlurShader) : null;
+    if (gerak) composer.addPass(gerak);
     if (bloom > 0) composer.addPass(new UnrealBloomPass(new THREE.Vector2(w, h), bloom, 0.5, 1.25));
     composer.addPass(new OutputPass());
     const finish = new ShaderPass(FinishShader);
     finish.uniforms.uGrain.value = 0.03 * grain;
     finish.uniforms.uCA.value = 0.0022 * grain;
+    finish.uniforms.uGrade.value = grade;
     composer.addPass(finish);
-    return { composer, bokeh, finish, rt, gtao };
-  }, [gl, scene, camera, bloom, dof, ao, grain, shadows]);
+    return { composer, bokeh, finish, rt, gtao, gerak };
+  }, [gl, scene, camera, bloom, dof, ao, grain, shadows, grade, blur]);
 
   // per frame (render body, sebelum advance()): fokus lensa & butir film
   const focus = typeof camera.userData.focus === "number" ? (camera.userData.focus as number) : 5;
@@ -143,6 +199,20 @@ export const PostFX: React.FC<FxOpts> = ({ bloom = 0.3, dof = 1, ao = 1, grain =
     u.maxblur.value = 0.007 * Math.min(1.6, dof);
   }
   fx.finish.uniforms.uSeed.value = (frame % 997) * 1.618;
+  if (fx.gerak) {
+    const u = fx.gerak.uniforms;
+    const prev = camera.userData.prevVP as THREE.Matrix4 | undefined;
+    const bid = (camera.userData.bidang ?? { mode: 0, r: 2 }) as { mode: number; r: number };
+    if (prev) {
+      camera.updateMatrixWorld(true);
+      (u.uInvVP.value as THREE.Matrix4).multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert();
+      (u.uPrevVP.value as THREE.Matrix4).copy(prev);
+      (u.uCam.value as THREE.Vector3).copy(camera.position);
+      u.uMode.value = bid.mode;
+      u.uR.value = bid.r;
+      u.uK.value = blur;
+    } else u.uK.value = 0;
+  }
 
   useLayoutEffect(() => {
     const orig = gl.render.bind(gl);

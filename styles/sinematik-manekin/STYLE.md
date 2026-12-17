@@ -36,7 +36,7 @@ Kata "Karakter 3D" / "karakter" / "orang" di Catatan pemilik atau naskah = **TOK
 ## Studio ini dalam tiga studio (keputusan pemilik 2026-12-16)
 Studio Sinematik memegang 9 kategori: How to & Survival, Simulasi "What If", Tubuh & Medis (X-Ray), Mitos vs Fakta, Sains & Alam,
 Sejarah & Rekonstruksi, Psikologi & Kebiasaan, Makanan & Gizi, Uang & Ekonomi. Cara Kerja & Mekanisme + Teknologi & Inovasi
-pindah ke studio `bedah-mekanisme`; Geografi & Fakta Dunia pindah ke studio `geografi-3d`. Templat `cutaway-model`, `model-showcase` dan semua
+pindah ke studio `bedah-mekanisme`; Geografi & Fakta Dunia pindah ke studio `geografi-3d` (di sana dipecah jadi 6 kategori, 2026-12-16). Templat `cutaway-model`, `model-showcase` dan semua
 templat geografi tidak boleh dipakai di studio ini (ditolak validator). Baris tabel di bawah untuk kategori yang sudah pindah
 hanya catatan sejarah.
 

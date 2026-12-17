@@ -70,8 +70,26 @@ export type CamKey = { t: number; pos: V3; look: V3; fov?: number; roll?: number
  * Kamera melewati keyframe dengan kurva Catmull-Rom (tidak berhenti di tiap key → gerak mengalir).
  * `shots` = beberapa rangkaian; pergantian rangkaian = potongan (cut). Ditambah goyang genggam halus.
  */
-export const Camera: React.FC<{ shots: CamKey[][]; shake?: number }> = ({ shots, shake = 1 }) => {
+/**
+ * `halus` (Geografi v2, pemilik 2026-12-17 "kurang lancar"): satu ease untuk seluruh rangkaian + lintasan berparameter
+ * panjang busur → kecepatan rata, TIDAK melambat di titik kunci tengah.
+ */
+const kamLalu = new THREE.PerspectiveCamera();
+/** pasang pose arahan (Sutradara Geografi) ke kamera + simpan matriks pandang setengah frame sebelumnya (kabur gerak) */
+const pasangPose = (c: THREE.PerspectiveCamera, p: { pos: THREE.Vector3; look: THREE.Vector3; fov: number; roll: number }) => {
+  c.position.copy(p.pos);
+  c.up.set(0, 1, 0);
+  c.lookAt(p.look);
+  if (p.roll) c.rotateZ((p.roll * Math.PI) / 180);
+  if (c.fov !== p.fov) {
+    c.fov = p.fov;
+    c.updateProjectionMatrix();
+  }
+  c.updateMatrixWorld(true);
+};
+export const Camera: React.FC<{ shots: CamKey[][]; shake?: number; halus?: boolean; arahan?: ((t: number) => { pos: THREE.Vector3; look: THREE.Vector3; fov: number; roll: number }) | null }> = ({ shots, shake = 1, halus = false, arahan = null }) => {
   const t = useSec();
+  const { fps } = useVideoConfig();
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const curves = useMemo(
     () =>
@@ -82,6 +100,18 @@ export const Camera: React.FC<{ shots: CamKey[][]; shake?: number }> = ({ shots,
       })),
     [shots],
   );
+  if (arahan) {
+    // kamera Sutradara (Geografi 2026-12-17): subjek selalu utuh & di tengah; pose setengah frame lalu → kabur gerak
+    const lalu = arahan(t - 0.5 / fps);
+    kamLalu.aspect = camera.aspect;
+    pasangPose(kamLalu, lalu);
+    kamLalu.updateProjectionMatrix();
+    const now = arahan(t);
+    pasangPose(camera, now);
+    camera.userData.focus = now.pos.distanceTo(now.look);
+    camera.userData.prevVP = new THREE.Matrix4().multiplyMatrices(kamLalu.projectionMatrix, kamLalu.matrixWorldInverse);
+    return null;
+  }
   // rangkaian aktif = yang terakhir dimulai sebelum t
   let si = 0;
   for (let i = 0; i < curves.length; i++) if (t >= curves[i].keys[0].t) si = i;
@@ -97,8 +127,20 @@ export const Camera: React.FC<{ shots: CamKey[][]; shake?: number }> = ({ shots,
   const eased = easeInOut(lin);
   const f = first && last ? eased : first ? lin < 0.5 ? eased : 0.5 * lin + 0.5 * eased : last ? (lin > 0.5 ? eased : 0.5 * lin + 0.5 * eased) : 0.4 * lin + 0.6 * eased;
   const u = keys.length > 1 ? (seg + f) / (keys.length - 1) : 0;
-  const p = pos.getPoint(Math.min(1, u));
-  const l = look.getPoint(Math.min(1, u));
+  const k0 = keys[0];
+  const kN = keys[keys.length - 1];
+  const gRaw = kN.t > k0.t ? (t - k0.t) / (kN.t - k0.t) : 1;
+  const g = clamp01(gRaw);
+  // halus (Geografi v2.1, pemilik 2026-12-17 "tidak patah-patah"): kecepatan TETAP dari awal sampai akhir adegan — tidak
+  // melambat/berhenti di ujung — dan terus melaju lurus setelah key terakhir (saat larut-silang ke adegan berikutnya)
+  const gh = halus ? g : keys.length > 2 ? 0.5 - 0.5 * Math.cos(Math.PI * g) : g * g * (3 - 2 * g);
+  const p = halus && keys.length > 1 ? pos.getPointAt(gh) : pos.getPoint(Math.min(1, u));
+  const l = halus && keys.length > 1 ? look.getPointAt(gh) : look.getPoint(Math.min(1, u));
+  if (halus && keys.length > 1 && gRaw > 1) {
+    const lebih = gRaw - 1;
+    p.addScaledVector(pos.getTangentAt(1), lebih * pos.getLength());
+    l.addScaledVector(look.getTangentAt(1), lebih * look.getLength());
+  }
   const dist = p.distanceTo(l);
   // jarak fokus lensa (dibaca PostFX untuk depth of field)
   camera.userData.focus = dist;
@@ -108,9 +150,9 @@ export const Camera: React.FC<{ shots: CamKey[][]; shake?: number }> = ({ shots,
   camera.position.copy(p);
   camera.up.set(0, 1, 0);
   camera.lookAt(l);
-  const roll = (a.roll ?? 0) + ((b.roll ?? 0) - (a.roll ?? 0)) * f;
+  const roll = halus ? (k0.roll ?? 0) + ((kN.roll ?? 0) - (k0.roll ?? 0)) * gh : (a.roll ?? 0) + ((b.roll ?? 0) - (a.roll ?? 0)) * f;
   if (roll) camera.rotateZ((roll * Math.PI) / 180);
-  const fov = (a.fov ?? 32) + ((b.fov ?? a.fov ?? 32) - (a.fov ?? 32)) * f;
+  const fov = halus ? (k0.fov ?? 32) + ((kN.fov ?? k0.fov ?? 32) - (k0.fov ?? 32)) * gh : (a.fov ?? 32) + ((b.fov ?? a.fov ?? 32) - (a.fov ?? 32)) * f;
   if (camera.fov !== fov) {
     camera.fov = fov;
     camera.updateProjectionMatrix();

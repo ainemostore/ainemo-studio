@@ -1,4 +1,4 @@
-# ainemo Studio 1.1.2 — mulai di sini
+# ainemo Studio 1.1.3 — mulai di sini
 
 Pabrik video edukasi vertikal (9:16) bergaya **3D sinematik**. Kamu cukup menulis judul. Claude meriset dan menulis
 naskah; kamu merekam suaranya; lalu adegan 3D realistis, musik, efek suara, subtitle per kata, dan MP4 dibuat
@@ -67,7 +67,7 @@ kamera bergerak, depth of field, bingkai HUD tipis); yang berbeda warna, elemen 
 |---|---|---|
 | 🎬 **Sinematik** | cerita dengan tokoh utama 3D: survival, tubuh, mitos, sains, sejarah, psikologi, makanan, uang | How to & Survival · Simulasi "What If" · Tubuh & Medis (X-Ray) · Mitos vs Fakta · Sains & Alam · Sejarah & Rekonstruksi · Psikologi & Kebiasaan · Makanan & Gizi · Uang & Ekonomi |
 | ⚙️ **Bedah Mekanisme** | membongkar mesin & teknologi (tanpa tokoh): cutaway, exploded view, aliran di dalam komponen | Cara Kerja & Mekanisme · Teknologi & Inovasi |
-| 🌍 **Geografi 3D Maps** | globe, peta berelief asli, rute, peta data, perbandingan skala negara | Geografi & Fakta Dunia |
+| 🌍 **Geografi 3D Maps** | globe, peta berelief asli, rute, peta data, perbandingan skala negara | Negara & Perbatasan Unik, Perbandingan Ukuran & Skala, Rute & Jalur Dunia, Peta Data & Statistik, Tempat Ekstrem & Flyover, Sejarah di Peta |
 
 Pilih studio di beranda (bagian **Pilih studio**) sebelum membuat proyek. Studio yang tidak termasuk lisensimu tampil
 terkunci (🔒); untuk menambahnya, beli studio itu lalu tempel kunci baru di **Pengaturan awal → Lisensi**. Bila judulmu
@@ -93,8 +93,9 @@ Catatan     : (opsional; di alur absurd dipakai sebagai kerangka cerita yang dik
 4. **Tinjau & revisi**: tonton; tulis revisi di kotak pesan bila perlu. Tekan **Sudah final** bila sudah pas.
 5. **Final**: paket unggah dibuat, folder kerja dibersihkan.
 
-**B. Sudah punya MP3 suara** — unggah file suaramu. Studio mentranskripsi suara, AI memberi judul & kategori dari isinya,
-nama folder proyek dibuat otomatis, lalu langsung lanjut ke animasi & render. Kata di rekamanmu tidak diubah.
+**B. Sudah punya MP3 suara** — unggah file suaramu, lalu tunggu; tidak perlu menekan apa pun lagi. Langkahnya:
+1 Suara → 2 Transkripsi (otomatis, tanpa AI) → 3 Animasi & render (mulai sendiri: AI memberi judul & kategori dari isi
+suaramu, nama folder proyek dibuat otomatis) → 4 Tinjau & revisi → 5 Final. Tidak ada naskah baru; kata di rekamanmu tidak diubah.
 
 Hasil akhir tersimpan rapi per video di `output\<tanggal>\<judul-video>\` (MP4, SRT, cover.jpg, dan teks siap salin
 untuk YouTube Shorts, TikTok, Reels Instagram & Facebook).

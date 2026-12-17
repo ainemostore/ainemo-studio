@@ -18,10 +18,13 @@ import { generateMusic } from "./lib/music.ts";
 import { checkGaya, GAYA_LABEL } from "./lib/gaya-bahasa.ts";
 import { BRAND, ENGINE, PUBLIC, ROOT, findStrayVoice, findUserMusic, proj } from "./lib/paths.ts";
 import { requireLicense, requireStudio } from "./lib/license.ts";
+import { narasiDariCaption, pindahProyekSuara, tulisNarasi } from "./lib/pindah-suara.ts";
 import { studioDariNaskah } from "../src/scene/studios.ts";
 import { BUNDLE_DIR, makeBundle, renderStills, renderVideo } from "./lib/render.ts";
 import { cekMesin } from "./lib/cek-mesin.ts";
-import { ensureDem, ensureGeoData, GEO_TEMPLATES } from "./lib/geo-data.ts";
+import { jagaFrame } from "./lib/jaga-frame.ts";
+import { catatSidik, pilihGaram } from "./lib/sidik-visual.ts";
+import { ensureBendera, ensureBumi, ensureDem, ensureDemKotak, ensureGeoData, ensureSat, GEO_TEMPLATES } from "./lib/geo-data.ts";
 import { defaultConcurrency, glMode } from "./lib/mesin.ts";
 import { generateSfx } from "./lib/sfx.ts";
 import { validateFiles } from "./lib/validate.ts";
@@ -169,6 +172,8 @@ const prepare = (slug: string, opts: { requireVoice: boolean }) => {
     musicFile: musicName,
     musicIsUser: music.user,
     preparedAt: new Date().toISOString(),
+    // studio Geografi: komposisi/kamera/transisi berbeda dari video sebelumnya (docs/riwayat-visual-geo.json)
+    visualSalt: pilihGaram(pr, slug, log),
   };
   writeFileSync(join(p.publicDir, "manifest.json"), JSON.stringify(manifest, null, 2));
   log(`✔ prepare ${slug}: suara ${withVoice ? `${voiceDur!.toFixed(1)} dtk` : "—"}, musik ${music.user ? "milik pengguna" : "generator"}`);
@@ -236,17 +241,24 @@ const styleFlag = () => {
 };
 
 /** perintah produksi yang butuh lisensi di edisi jual (edisi pribadi: tidak pernah diperiksa) */
-const LICENSED = new Set(["new", "paket", "asset-search", "asset", "naskah", "music", "music-test", "transcribe", "validate", "prepare", "still", "demo", "studio", "render", "sfx"]);
+const LICENSED = new Set(["new", "paket", "asset-search", "asset", "naskah", "music", "music-test", "transcribe", "pindah-suara", "validate", "prepare", "still", "demo", "studio", "render", "sfx"]);
 
 const main = async () => {
   if (cmd && LICENSED.has(cmd)) requireLicense(cmd);
   // edisi jual: studio proyek wajib termasuk lisensi (tiga studio, 2026-12-16)
   if (cmd && LICENSED.has(cmd) && cmd !== "new" && pos[0] && existsSync(proj(pos[0]).script)) requireStudio(studioDariNaskah(readFileSync(proj(pos[0]).script, "utf8")), cmd);
-  if ((cmd === "still" || cmd === "render" || cmd === "studio") && pos[0]) {
+  if ((cmd === "still" || cmd === "render" || cmd === "studio" || cmd === "storyboard") && pos[0]) {
     const sj = proj(pos[0]).scene;
-    if (existsSync(sj) && GEO_TEMPLATES.some((k) => readFileSync(sj, "utf8").includes(`"${k}"`))) {
+    const scr = proj(pos[0]).script;
+    const studioGeo = existsSync(scr) && /Style video:\s*geografi-3d/i.test(readFileSync(scr, "utf8"));
+    if (existsSync(sj) && (studioGeo || GEO_TEMPLATES.some((k) => readFileSync(sj, "utf8").includes(`"${k}"`)))) {
       await ensureGeoData(log);
+      // Geografi v2 (2026-12-17): semua templat geografi memakai citra Bumi NASA
+      await ensureBumi(log);
+      await ensureBendera(log);
       await ensureDem(sj, log);
+      // citra satelit detail Sentinel-2 cloudless 2016 (pemilik 2026-12-17: hanya sumber gratis-komersial)
+      await ensureSat(sj, log);
     }
   }
   switch (cmd) {
@@ -439,7 +451,12 @@ const main = async () => {
         ({ captions, durationSec } = await transcribeVoice(p.voice, model, log, (flags.lang as string) ?? "indonesian"));
       }
       let final: CaptionWord[] = captions;
-      if (existsSync(p.script)) {
+      if (flags["narasi-dari-suara"] && existsSync(p.script)) {
+        // alur "Sudah punya MP3" (pemilik 2026-12-16): narasi = transkrip apa adanya, ditulis kode (tanpa AI)
+        const narasi = narasiDariCaption(captions);
+        writeFileSync(p.script, tulisNarasi(readFileSync(p.script, "utf8"), narasi), "utf8");
+        log(`✔ ## Narasi di script.md = transkrip suaramu (${readNarration(readFileSync(p.script, "utf8")).length} kata, tidak diubah)`);
+      } else if (existsSync(p.script)) {
         const words = readNarration(readFileSync(p.script, "utf8"));
         const a = alignToScript(captions, words);
         log(`• penyelarasan ke naskah: kecocokan ${(a.quality * 100).toFixed(0)}% ${a.applied ? "→ ejaan naskah dipakai" : "→ terlalu beda, pakai hasil Whisper"}`);
@@ -452,6 +469,23 @@ const main = async () => {
       writeFileSync(p.captions, JSON.stringify(final, null, 2));
       writeFileSync(join(p.dir, "captions.whisper.json"), JSON.stringify(captions, null, 2));
       log(`✔ ${final.length} kata, ${durationSec.toFixed(1)} dtk → ${p.captions}`);
+      break;
+    }
+    case "pindah-suara": {
+      // alur "Sudah punya MP3": beri nama folder proyek dari judul (# di script.md) — dijalankan AI di awal animasi & render
+      const slug = need(pos[0], "slug");
+      let to: string;
+      try {
+        to = pindahProyekSuara(slug);
+      } catch (e) {
+        die((e as Error).message);
+      }
+      console.log(`SLUG BARU: ${to!}`);
+      try {
+        appendFileSync(join(proj(to!).build, "activity.log"), `✔ Folder proyek diberi nama dari judul: projects/${to!}\n`, "utf8");
+      } catch {
+        /* abaikan */
+      }
       break;
     }
     case "validate": {
@@ -490,6 +524,36 @@ const main = async () => {
       reportQa(r.qa, join(p.stills, "qa.json"));
       const bad = reportCoverage(r.files, meta, join(p.stills, "report.json"));
       if (bad) log(`✖ ${bad} still melanggar aturan layar penuh — tambah objek latar / ganti set / ubah kamera`);
+      break;
+    }
+    case "storyboard": {
+      // PRATINJAU STORYBOARD (ide E pemilik 2026-12-17): 3 gambar kecil per adegan (awal/tengah/akhir) → satu lembar kontak,
+      // untuk menilai komposisi, kamera, dan variasi SEBELUM render penuh. Hasil: projects/<slug>/build/storyboard.jpg
+      const slug = need(pos[0], "slug");
+      const p = proj(slug);
+      prepare(slug, { requireVoice: false });
+      log("• bundling…");
+      const serveUrl = await makeBundle(log);
+      const meta = sceneFrames(slug, styleFlag(), [0.12, 0.5, 0.92]);
+      const dir = join(p.build, "storyboard");
+      rmSync(dir, { recursive: true, force: true });
+      mkdirSync(dir, { recursive: true });
+      const r = await renderStills({ serveUrl, compId: "Ainemo", inputProps: { slug, style: styleFlag() }, frames: meta.map((m) => m.frame), outDir: dir, prefix: "sb", scale: Number(flags.scale ?? 0.25), log });
+      reportQa(r.qa, join(dir, "qa.json"));
+      const files = [...r.files].sort();
+      const kolom = 6;
+      const baris = Math.ceil(files.length / kolom);
+      const out = join(p.build, "storyboard.jpg");
+      const args = ["-y", "-v", "error"];
+      for (const f of files) args.push("-i", f);
+      const isi = files.map((_, i) => `[${i}:v]scale=270:480,setsar=1[v${i}]`).join(";");
+      const kosong = kolom * baris - files.length;
+      const pad = kosong > 0 ? `;color=c=0x06101e:s=270x480:d=1,split=${kosong}${Array.from({ length: kosong }, (_, i) => `[k${i}]`).join("")}` : "";
+      const semua = [...files.map((_, i) => `[v${i}]`), ...Array.from({ length: kosong }, (_, i) => `[k${i}]`)].join("");
+      args.push("-filter_complex", `${isi}${pad};${semua}xstack=inputs=${kolom * baris}:layout=${Array.from({ length: kolom * baris }, (_, i) => `${(i % kolom) * 270}_${Math.floor(i / kolom) * 480}`).join("|")}[o]`, "-map", "[o]", "-frames:v", "1", "-q:v", "3", out);
+      const ff = spawnSync("ffmpeg", args, { encoding: "utf8" });
+      if (ff.status !== 0) die(`gagal menyusun storyboard: ${ff.stderr.slice(-400)}`);
+      log(`✔ storyboard ${files.length} gambar (${meta.length / 3} adegan × awal/tengah/akhir) → ${out}`);
       break;
     }
     case "demo": {
@@ -557,6 +621,10 @@ const main = async () => {
         log,
       });
       reportQa(res.qa, join(p.build, "qa.json"));
+      // penjaga frame (pemilik 2026-12-17): frame hitam/rusak terisolasi diganti frame sebelumnya
+      if (!flags["tanpa-jaga"]) jagaFrame(p.outMp4, log);
+      // sidik visual video ini dicatat → video berikutnya wajib berbeda
+      catatSidik(loadProject(slug), slug, readJson<Manifest>(join(p.publicDir, "manifest.json")).visualSalt ?? 0);
       writeFileSync(p.outSrt, toSrt(readJson<CaptionWord[]>(p.captions)), "utf8");
       const probe = spawnSync(
         "ffprobe",
@@ -570,6 +638,19 @@ const main = async () => {
     case "geo-data": {
       await ensureGeoData(log, !!flags.force);
       log("✔ data peta siap di engine/public/geo");
+      break;
+    }
+    case "uji-bumi": {
+      // klip uji Geografi v2 "Bumi Sinematik" (15 dtk, Terusan Suez) — dinilai pemilik sebelum semua templat diubah
+      const { UJI_BUMI_PARAMS } = await import("../src/uji-bumi-params.ts");
+      await ensureGeoData(log);
+      await ensureBumi(log);
+      await ensureDemKotak([UJI_BUMI_PARAMS], log);
+      const out = join(ROOT, "output", "uji", "uji-bumi-sinematik.mp4");
+      mkdirSync(join(out, ".."), { recursive: true });
+      const serveUrl = await makeBundle(log);
+      const r = await renderVideo({ serveUrl, compId: "UjiBumi", inputProps: { demZoom: 11 }, output: out, concurrency: Number(flags.concurrency ?? defaultConcurrency()), log });
+      log(`✔ klip uji: ${out} (${r.seconds.toFixed(0)} dtk)`);
       break;
     }
     case "cek-mesin": {
@@ -620,13 +701,16 @@ const main = async () => {
   sfx                            buat ulang SFX ke public/sfx
   music <slug> [--force]         buat musik latar sesuai mood
   music-test [--out dir]         uji semua mood
-  transcribe <slug> [--model large-v3-turbo] [--realign]   (--realign: pakai ulang hasil Whisper)
+  transcribe <slug> [--model large-v3-turbo] [--realign] [--narasi-dari-suara]   (--realign: pakai ulang hasil Whisper; --narasi-dari-suara: tulis ## Narasi dari transkrip)
+  pindah-suara <slug>            alur "Sudah punya MP3": ganti nama folder proyek dari judul di script.md
   validate <slug>
   prepare <slug>                 salin aset ke public/ + manifest
   still <slug> [--frames 0,90] [--style s] [--scale 0.5]
+  storyboard <slug> [--scale 0.25]   lembar kontak 3 gambar/adegan sebelum render penuh
   demo [--style s] [--video]     uji engine dengan demo 4 gaya
   studio <slug> [--style s]
   geo-data [--force]   (unduh data peta Natural Earth, domain publik → public/geo)
+  uji-bumi                       klip uji Geografi v2 "Bumi Sinematik" → output/uji/uji-bumi-sinematik.mp4
   cek-mesin [--tanpa-whisper] [--tanpa-uji]   (cek komputer, pilih mode GPU, render uji 3 dtk, unduh Whisper)
   render <slug> [--style s] [--concurrency 6] [--force]   (cek layar penuh dulu; --force melewati)
   clean <slug> --yes             hapus semua kecuali output/<slug>.mp4/.srt

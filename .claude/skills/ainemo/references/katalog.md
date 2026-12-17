@@ -9,7 +9,13 @@
 - Sains & Alam: lowpoly, kagum-ambient
 - Teknologi & Inovasi: isometric, elektronik-modern
 - Sejarah & Rekonstruksi: lowpoly, sinematik
-- Geografi & Fakta Dunia: lowpoly, megah-petualangan
+- Geografi & Fakta Dunia (lama, hanya proyek lama): lowpoly, megah-petualangan
+- Negara & Perbatasan Unik: lowpoly, twist-misterius
+- Perbandingan Ukuran & Skala: lowpoly, kagum-ambient
+- Rute & Jalur Dunia: lowpoly, megah-petualangan
+- Peta Data & Statistik: lowpoly, percaya-diri
+- Tempat Ekstrem & Flyover: lowpoly, megah-petualangan
+- Sejarah di Peta: lowpoly, sinematik
 - Psikologi & Kebiasaan: flat3d, lembut-reflektif
 - Makanan & Gizi: flat3d, hangat-ceria
 - Uang & Ekonomi: isometric, percaya-diri

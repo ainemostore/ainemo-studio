@@ -13,6 +13,8 @@ export type StudioDef = {
   ikon: string;
   ringkas: string;
   kategori: Category[];
+  /** kategori lama yang masih diterima validator untuk proyek lama, tetapi tidak lagi ditawarkan */
+  kategoriLama?: Category[];
   /** templat scene.json (`"cinematic"`) yang HANYA boleh dipakai studio ini */
   templat: string[];
   /** warna tema tampilan studio (UI) */
@@ -53,8 +55,10 @@ export const STUDIOS: Record<StudioId, StudioDef> = {
     nama: "Geografi 3D Maps",
     ikon: "🌍",
     ringkas: "Globe, peta berelief asli, rute, peta data, dan perbandingan skala negara/kota.",
-    kategori: ["Geografi & Fakta Dunia"],
-    templat: ["peta-dunia", "globe", "peta-negara", "zoom-angkasa", "ukuran-asli", "manekin-skala", "rute", "peta-data"],
+    // 6 kategori (pemilik 2026-12-16) menggantikan "Geografi & Fakta Dunia" — topik wajib lulus "uji peta" (STYLE.md)
+    kategori: ["Negara & Perbatasan Unik", "Perbandingan Ukuran & Skala", "Rute & Jalur Dunia", "Peta Data & Statistik", "Tempat Ekstrem & Flyover", "Sejarah di Peta"],
+    kategoriLama: ["Geografi & Fakta Dunia"],
+    templat: ["terbang-bumi", "peta-dunia", "globe", "peta-negara", "zoom-angkasa", "ukuran-asli", "manekin-skala", "rute", "peta-data"],
     tema: { aksen: "#c9971f", gelap: "#0c2340", lembut: "#fbf1d8" },
   },
 };
@@ -65,7 +69,10 @@ export const STUDIO_BAWAAN: StudioId = "sinematik-manekin";
 export const isStudio = (x: unknown): x is StudioId => typeof x === "string" && x in STUDIOS;
 
 /** studio pemilik sebuah kategori */
-export const studioDariKategori = (c: string): StudioId | null => STUDIO_IDS.find((id) => (STUDIOS[id].kategori as string[]).includes(c)) ?? null;
+export const studioDariKategori = (c: string): StudioId | null =>
+  STUDIO_IDS.find((id) => ([...STUDIOS[id].kategori, ...(STUDIOS[id].kategoriLama ?? [])] as string[]).includes(c)) ?? null;
+/** kategori yang diterima validator untuk sebuah studio (kategori aktif + kategori lama) */
+export const kategoriDiterima = (id: StudioId): string[] => [...STUDIOS[id].kategori, ...(STUDIOS[id].kategoriLama ?? [])];
 
 /** studio pemilik sebuah templat (null = adegan bespoke / uji / bukan templat studio) */
 export const studioDariTemplat = (key: string): StudioId | null => STUDIO_IDS.find((id) => STUDIOS[id].templat.includes(key)) ?? null;
@@ -88,7 +95,7 @@ export const tebakStudioJudul = (judul: string): StudioId | null => {
   const bedah =
     / (membedah|bedah|cara kerja|mekanisme|di balik mesin|isi dalam|bagian dalam|komponen|mesin (mobil|motor|jet|pesawat|cuci|diesel|uap)|kulkas|ac|lift|jam tangan|magicom|rice cooker|eskalator|kompresor|transmisi|rem abs|turbin|microchip|mikrocip|chip|cpu|gpu|prosesor|transistor|semikonduktor|kecerdasan buatan|ai|internet|wifi|wi-fi|bluetooth|satelit|gps|5g|server|baterai lithium|panel surya|robot) /;
   const geo =
-    / (negara|negara-negara|kota|ibu kota|ibukota|benua|perbatasan|pulau|kepulauan|peta|garis khatulistiwa|samudra|samudera|selat|gurun|pegunungan|gunung tertinggi|sungai terpanjang|danau terbesar|provinsi|wilayah) /;
+    / (negara|negara-negara|kota|ibu kota|ibukota|benua|perbatasan|pulau|kepulauan|peta|garis khatulistiwa|garis tanggal|zona waktu|samudra|samudera|selat|terusan|gurun|pegunungan|gunung tertinggi|sungai terpanjang|danau terbesar|provinsi|wilayah|ukuran asli|jalur pesawat|jalur kapal) /;
   // tanda Sinematik: cara melakukan/selamat (bukan "cara kerja"), tubuh & kesehatan, kebiasaan, uang, makanan, sejarah
   const sine =
     / (cara (?!kerja)\S+|selamat|bahaya|pertolongan|apa yang harus dilakukan|posisi tubuh|tubuh|otak|jantung|paru|organ|penyakit|obat|rokok|merokok|begadang|kebiasaan|psikologi|kenapa kita|uang|inflasi|harga|gaji|makanan|makan|minuman|gizi|nasi|sejarah|kisah|asal-usul|tenggelamnya|penemu) /;

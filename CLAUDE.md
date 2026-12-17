@@ -1,4 +1,4 @@
-# ainemo Studio 1.1.2 — pabrik video animasi 3D (Remotion + three.js)
+# ainemo Studio 1.1.3 — pabrik video animasi 3D (Remotion + three.js)
 
 Ini edisi jual ainemo Studio yang dipasang oleh pembeli. "Pemilik channel" / "pengguna" di bawah berarti pembeli ini.
 Baca seluruhnya sebelum bekerja di folder ini.
@@ -123,14 +123,18 @@ Urutan cek (pakai yang pertama cocok):
    kulkas, AC, mesin mobil, pesawat, lift, kunci). Fokusnya mekanisme fisik yang bisa dibongkar.
 10. **Teknologi & Inovasi**: teknologi digital/canggih dan masa depan (microchip/CPU, AI, internet, satelit, energi baru,
     megastruktur masa depan). Fokusnya sinyal/data/inovasi, bukan bongkar mesin harian.
-11. **Geografi & Fakta Dunia**: negara, kota, perbatasan, tempat ekstrem, rekor dan infrastruktur dunia.
+11. **Geografi (studio Geografi 3D Maps, 6 kategori — pemilik 2026-12-16)**: topik yang lulus "uji peta" (sebagian besar
+    adegannya bisa diceritakan di atas peta/globe/rute/perbandingan skala). Pilih salah satu: **Negara & Perbatasan Unik**,
+    **Perbandingan Ukuran & Skala**, **Rute & Jalur Dunia**, **Peta Data & Statistik**, **Tempat Ekstrem & Flyover**,
+    **Sejarah di Peta** (definisi & templat: `styles/geografi-3d/STYLE.md`). Fenomena alam yang intinya mekanisme/kimia/
+    mikroba → Sains & Alam (no. 12), walaupun menyebut nama tempat. Kategori lama "Geografi & Fakta Dunia" tidak dipakai lagi.
 12. **Sains & Alam**: fenomena alam, fisika, kimia, antariksa, cuaca, laut, hewan, tumbuhan (selain yang sudah di atas).
 Pembeda yang sering tertukar: benda/mesin dibongkar → Cara Kerja & Mekanisme; chip/AI/internet/inovasi →
 Teknologi & Inovasi. Organ & penyakit → Tubuh & Medis; otak dari sisi perilaku → Psikologi & Kebiasaan.
 Contoh: "Membedah Cara Kerja Kulkas" → Cara Kerja & Mekanisme; "Membedah CPU" → Teknologi & Inovasi;
 "Bagaimana Jika Bulan Hilang?" → Simulasi "What If"; "Cara Selamat dari Arus Balik" → How to & Survival;
 "Bahaya Merokok" → Tubuh & Medis (X-Ray); "Kenapa Langit Biru?" → Sains & Alam; "Tenggelamnya Titanic" →
-Sejarah & Rekonstruksi; "Negara Terkecil di Dunia" → Geografi & Fakta Dunia; "Kenapa Kita Suka Menunda?" →
+Sejarah & Rekonstruksi; "Negara Terkecil di Dunia" → Negara & Perbatasan Unik; "Kenapa Kita Suka Menunda?" →
 Psikologi & Kebiasaan; "Benarkah Makan Malam Bikin Gemuk?" → Mitos vs Fakta; "Bagaimana Inflasi Terjadi?" →
 Uang & Ekonomi; "Apa yang Terjadi pada Nasi di Perutmu" → Makanan & Gizi.
 
@@ -146,10 +150,13 @@ pemilik menyetujui (tombol Final/clean di studio, atau jawaban di chat).
 ## Spesifikasi video
 - Rasio 9:16, 1080×1920, 30 fps, H.264, yuv420p, CRF ~18.
 - Durasi bisa dipilih: 60 / 80 / 100 / 120 detik (naskah ±140 / ±180 / ±230 / ±280 kata, bahasa Indonesia; 60 dtk = 8–11 adegan, keputusan pemilik 2026-12-14).
-- **Alur "Sudah punya MP3" (pemilik 2026-12-14):** pemilik mengunggah suara jadi di studio → Whisper mentranskripsi → AI menulis
-  script.md dengan `## Narasi` = transkrip apa adanya (kata tidak diubah), judul dari isi suara, kategori sesuai pedoman, gaya bahasa
-  dibaca dari transkrip, kepala `- Sumber naskah: suara pemilik` → folder proyek otomatis diberi nama slug judul itu → langsung
-  lanjut animasi & render. Durasi mengikuti panjang MP3. Aturan gaya bahasa hanya jadi peringatan (narasi rekaman tidak bisa diubah);
+- **Alur "Sudah punya MP3" (pemilik 2026-12-14; revisi 2026-12-16 "satu sesi AI"):** pemilik mengunggah suara jadi di studio →
+  **kode** (tanpa AI) mentranskripsi dengan Whisper dan menulis `## Narasi` = transkrip apa adanya
+  (`transcribe <slug> --narasi-dari-suara`) → **SATU tugas AI animasi & render**: tulis kepala script.md (judul dari isi suara,
+  kategori sesuai pedoman, gaya bahasa dari transkrip, `- Sumber naskah: suara pemilik`), Catatan visual & Sumber →
+  `naskah <slug>` → `pindah-suara <slug>` (folder proyek diberi nama slug judul; sejak itu pakai slug baru) → animasi & render.
+  Tidak ada tahap "naskah" terpisah. Langkah di studio untuk proyek MP3: 1 Suara (kamu) → 2 Transkripsi (otomatis) →
+  3 Animasi & render → 4 Tinjau & revisi → 5 Final. Durasi mengikuti panjang MP3. Aturan gaya bahasa hanya jadi peringatan (narasi rekaman tidak bisa diubah);
   fakta keliru di rekaman dilaporkan ke pemilik, bukan diperbaiki diam-diam.
 - Font: Plus Jakarta Sans (judul/subtitle) + Inter.
 - Logo: `brand/logo.png`, **pojok kanan atas** di setiap video.
@@ -158,6 +165,11 @@ pemilik menyetujui (tombol Final/clean di studio, atau jawaban di chat).
   Angka & penjelasan disampaikan lewat narasi + subtitle dan visual 3D (proporsi, ikon kaca, warna). Engine mematikannya
   lewat sakelar `TEKS_LAYAR = false` (`engine/src/cinematic/labels.tsx`); QA mencatat `✖ [QA] teks di layar` dan gerbang
   render menolak bila ada teks selain subtitle.
+  **Pengecualian studio Geografi 3D Maps (pemilik 2026-12-16):** boleh **HUD data terbatas** — angka besar + satuan, nama
+  lokasi + koordinat, bar data; tanpa paragraf. Komponen `HudData` (`engine/src/cinematic/hud-geo.tsx`, ditandai
+  `data-qa-hud`) dan `LabelLokasi` (`bumi.tsx`); hanya dipakai templat geografi (dikunci validator ke studio itu).
+  **Tambahan v2.1 (pemilik 2026-12-17):** studio Geografi juga WAJIB menampilkan **label negara kecil (bendera + nama)**
+  untuk setiap negara yang disebut, dengan warna berbeda per negara; titik & garis rute berwarna sian (lihat STYLE.md v2.1).
 - Subtitle: **tanpa kotak/blok latar**, hanya teks (beri outline/bayangan agar terbaca), disinkronkan **per kata**
   dengan voice-over (timestamp kata dari Whisper), kata yang sedang diucapkan disorot.
 
@@ -170,7 +182,7 @@ Daftar resmi kategori & templat per studio: `engine/src/scene/studios.ts` (dipak
 |---|---|---|---|---|
 | 🎬 Sinematik (`sinematik-manekin`) | How to & Survival, Simulasi "What If", Tubuh & Medis (X-Ray), Mitos vs Fakta, Sains & Alam, Sejarah & Rekonstruksi, Psikologi & Kebiasaan, Makanan & Gizi, Uang & Ekonomi | TokohUtama kapsul + Kapsul tambahan | DNA sinematik + grid pemindai, palet per kategori | manekin-aksi, benar-salah, xray-organ, kurva-data, ikon-kaca, stat-hero, crowd-ratio, compare-bars, cycle, hero-headline |
 | ⚙️ Bedah Mekanisme (`bedah-mekanisme`) | Cara Kerja & Mekanisme, Teknologi & Inovasi | TANPA tokoh (fokus mesin) | DNA sinematik + biru-baja/oranye, landasan logam, rak komponen `PanggungBengkel` | cutaway-model, model-showcase, bongkar-mesin, aliran-dalam (+ Bongkar/Cutaway, pustaka kulkas/mobil/lift/jam/chip) |
-| 🌍 Geografi 3D Maps (`geografi-3d`) | Geografi & Fakta Dunia | TokohUtama HANYA untuk skala (`manekin-skala`) | DNA sinematik + biru laut/emas, bintang, garis lintang-bujur `PanggungAtlas` | peta-dunia, globe, peta-negara, zoom-angkasa, ukuran-asli, manekin-skala, rute, peta-data |
+| 🌍 Geografi 3D Maps (`geografi-3d`) | Negara & Perbatasan Unik, Perbandingan Ukuran & Skala, Rute & Jalur Dunia, Peta Data & Statistik, Tempat Ekstrem & Flyover, Sejarah di Peta | TokohUtama HANYA untuk skala (`manekin-skala`) | VERSI 2 "Bumi Sinematik" (2026-12-17): globe foto satelit + medan relief gurun emas, HUD data (lihat STYLE.md); VERSI 3 "Atlas 3D Modern" (2026-12-17): Sutradara kamera — negara selalu utuh & di tengah, gerak + transisi selalu baru (sidik visual), storyboard sebelum render | terbang-bumi, peta-dunia, globe, peta-negara, zoom-angkasa, ukuran-asli, manekin-skala, rute, peta-data |
 
 - **DNA SINEMATIK MODERN wajib di ketiga studio** (pemilik 2026-12-16): latar gelap bergradien + bokeh/debu, kamera selalu
   bergerak + getar genggam, depth of field, bloom, vignette, bingkai HUD tipis tanpa tulisan, benda 3D realistis, di layar hanya
@@ -199,7 +211,7 @@ Kategori **tidak mengubah style video**. Kategori menentukan mood musik dan tekn
 | 6 | Sains & Alam | Fisika, antariksa, cuaca ekstrem, laut dalam, fauna | VFX prosedural alam, luar angkasa, hewan 3D | kagum-ambient |
 | 7 | Teknologi & Inovasi | Microchip, AI, internet, energi, megastruktur masa depan | Visual futuristik, alur sinyal/data, arsitektur raksasa | elektronik-modern |
 | 8 | Sejarah & Rekonstruksi | Peristiwa sejarah, penemuan, rekonstruksi tragedi/misteri nyata | Rekonstruksi 3D kronologis (kapal, bangunan, rute) | sinematik |
-| 9 | Geografi & Fakta Dunia | Negara, perbatasan aneh, tempat ekstrem, infrastruktur dunia | Peta 3D, bola bumi, perbandingan skala bangunan | megah-petualangan |
+| 9 | Geografi & Fakta Dunia → di studio Geografi 3D Maps dipecah jadi 6 kategori (2026-12-16) | Negara, perbatasan aneh, tempat ekstrem, infrastruktur dunia | Peta 3D, bola bumi, rute, peta data, perbandingan skala | per kategori (STYLE.md geografi-3d) |
 | 10 | Psikologi & Kebiasaan | Cara kerja otak, ilusi, perilaku manusia, fokus & dopamin | Simulasi aktivitas otak & skenario interaksi | lembut-reflektif |
 | 11 | Makanan & Gizi | Efek makanan di pencernaan, proses pabrik, sains kuliner | Visual makro makanan, lini produksi, efek ke organ | hangat-ceria |
 | 12 | Uang & Ekonomi | Skala kekayaan, alur rantai pasok, cara kerja bank/inflasi | Tumpukan uang, grafik 3D, simulasi rantai pasok | percaya-diri |
@@ -221,6 +233,8 @@ Gaya lama (hanya bila pemilik memintanya eksplisit): Gaya: `lowpoly` (flatShadin
   video yang melanggar. Transisi `fade` berupa kilatan terang, bukan layar putih.
 - **Pemeriksa QA otomatis (sejak 2026-12-14)**: `still` & `render` mencatat `✖ [QA]` untuk karakter (kapsul/manekin) tembus, kepala/leher lepas,
   dan teks bertabrakan (`qa.json`); gerbang render menolak bila still cek punya temuan. Wajib diperbaiki, bukan di-`--force`.
+- **Penjaga frame (sejak 2026-12-17)**: setelah `render`, video dipindai; frame hitam/rusak terisolasi (kanvas WebGL
+  terpotret sebelum selesai digambar di GPU) diganti frame sebelumnya otomatis (`scripts/lib/jaga-frame.ts`, log `penjaga frame`).
 - **Aturan adegan, karakter, dan gerak ditentukan STYLE.md studio proyek** (lihat "Tiga studio gaya"): `styles/<id>/STYLE.md`.
 
 ## Audio

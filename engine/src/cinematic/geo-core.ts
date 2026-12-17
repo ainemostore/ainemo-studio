@@ -167,8 +167,145 @@ export const demTiles = (v: Box) => {
       tiles.push([((x % 2 ** z) + 2 ** z) % 2 ** z, y]);
   return { z, tx0, tx1, ty0, ty1, tiles };
 };
+/** tile untuk medan "terbang-bumi" (Geografi v2): zoom tertinggi dengan ≤ `maksTile` tile (lebih detail dari peta-negara) */
+export const demTilesKotak = (v: Box, maksTile = 120, zoomMaks = 11) => {
+  let z = zoomMaks;
+  for (; z > 2; z--) {
+    const nx = Math.floor(lon2tx(v.x1, z)) - Math.floor(lon2tx(v.x0, z)) + 1;
+    const ny = Math.floor(lat2ty(v.y0, z)) - Math.floor(lat2ty(v.y1, z)) + 1;
+    if (nx * ny <= maksTile) break;
+  }
+  const tx0 = Math.floor(lon2tx(v.x0, z));
+  const tx1 = Math.floor(lon2tx(v.x1, z));
+  const ty0 = Math.floor(lat2ty(v.y1, z));
+  const ty1 = Math.floor(lat2ty(v.y0, z));
+  const tiles: [number, number][] = [];
+  for (let x = tx0; x <= tx1; x++) for (let y = ty0; y <= ty1; y++) tiles.push([((x % 2 ** z) + 2 ** z) % 2 ** z, y]);
+  return { z, tx0, tx1, ty0, ty1, tiles };
+};
+/** kotak medan templat terbang-bumi dari params (sama untuk adegan & pengunduh) */
+export const kotakTerbang = (params: Record<string, unknown> | undefined): Box => {
+  const n = (v: unknown, d: number) => (Number.isFinite(Number(v)) ? Number(v) : d);
+  const f = (params?.fokus ?? {}) as { lon?: number; lat?: number };
+  const w = (params?.wilayah ?? {}) as Partial<Box>;
+  const lon = n(f.lon, 0);
+  const lat = n(f.lat, 0);
+  return { x0: n(w.x0, lon - 3), y0: n(w.y0, lat - 2.5), x1: n(w.x1, lon + 3), y1: n(w.y1, lat + 2.5) };
+};
 export const demPath = (z: number, x: number, y: number) =>
   `geo/dem/${z}/${x}/${y}.png`;
+// ------------------------------------------------------------------ citra satelit detail: Sentinel-2 cloudless 2016 (EOX)
+/**
+ * Keputusan pemilik 2026-12-17: HANYA sumber yang gratis untuk komersial → Sentinel-2 cloudless versi 2016 (CC BY 4.0),
+ * lapisan `s2cloudless_3857` (Web Mercator, ubin sama dengan data ketinggian). Versi 2018–2025 DILARANG (non-komersial).
+ */
+export const SAT_URL = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g";
+export const satPath = (z: number, x: number, y: number) => `geo/sat/${z}/${x}/${y}.jpg`;
+export const SAT_CREDIT = "Sentinel-2 cloudless - https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 & 2017), CC BY 4.0";
+/** kotak citra satelit peta negara: kotak tampilan diperluas 2,5× (daratan sekitar ikut tajam) */
+export const satBox = (v: Box): Box => {
+  const mx = ((v.x1 - v.x0) * 1.5) / 2;
+  const my = ((v.y1 - v.y0) * 1.5) / 2;
+  return { x0: v.x0 - mx, x1: v.x1 + mx, y0: Math.max(-84, v.y0 - my), y1: Math.min(84, v.y1 + my) };
+};
+/** ubin Sentinel untuk kotak: zoom setinggi mungkin (maks. 11) dengan ≤ 96 ubin dan ≤ 28 ubin per sisi */
+export const satTiles = (v: Box) => {
+  let z = 11;
+  for (; z > 2; z--) {
+    const nx = Math.floor(lon2tx(v.x1, z)) - Math.floor(lon2tx(v.x0, z)) + 1;
+    const ny = Math.floor(lat2ty(v.y0, z)) - Math.floor(lat2ty(v.y1, z)) + 1;
+    if (nx * ny <= 96 && nx <= 28 && ny <= 28) break;
+  }
+  const tx0 = Math.floor(lon2tx(v.x0, z));
+  const tx1 = Math.floor(lon2tx(v.x1, z));
+  const ty0 = Math.max(0, Math.floor(lat2ty(v.y1, z)));
+  const ty1 = Math.min(2 ** z - 1, Math.floor(lat2ty(v.y0, z)));
+  const tiles: [number, number][] = [];
+  for (let x = tx0; x <= tx1; x++) for (let y = ty0; y <= ty1; y++) tiles.push([((x % 2 ** z) + 2 ** z) % 2 ** z, y]);
+  return { z, tx0, tx1, ty0, ty1, tiles };
+};
+
 /** kredit wajib data ketinggian (masuk paket unggah bila video memakai peta-negara) */
 export const DEM_CREDIT =
   "Data ketinggian: Terrain Tiles (Mapzen, Registry of Open Data on AWS) — SRTM & GMTED2010 courtesy of the U.S. Geological Survey, ETOPO1 NOAA, dan sumber terbuka lain";
+
+/**
+ * TENGAH NEGARA untuk label (pemilik 2026-12-17: label wajib tepat di tengah negara). Titik label bawaan Natural Earth
+ * bisa melenceng (Indonesia → Sumatra), jadi dipakai pusat luas (centroid berbobot luas) SEMUA pulau/poligon negara,
+ * bujur dibuka relatif ke poligon terbesar agar negara yang melintasi garis 180° tidak rusak.
+ */
+const tengahCache = new WeakMap<object, { lon: number; lat: number }>();
+export const tengahNegara = (g: number[][][][]): { lon: number; lat: number } => {
+  const hit = tengahCache.get(g);
+  if (hit) return hit;
+  const ring = (r: number[][], ref: number) => {
+    let a = 0;
+    let cx = 0;
+    let cy = 0;
+    for (let i = 0; i < r.length; i++) {
+      const [x0r, y0] = r[i];
+      const [x1r, y1] = r[(i + 1) % r.length];
+      const x0 = x0r + Math.round((ref - x0r) / 360) * 360;
+      const x1 = x1r + Math.round((ref - x1r) / 360) * 360;
+      const c = x0 * y1 - x1 * y0;
+      a += c;
+      cx += (x0 + x1) * c;
+      cy += (y0 + y1) * c;
+    }
+    return { a: a / 2, cx: a ? cx / (3 * a) : r[0][0], cy: a ? cy / (3 * a) : r[0][1] };
+  };
+  // poligon terbesar sebagai acuan bujur
+  let ref = 0;
+  let best = -1;
+  for (const poly of g) {
+    const r = ring(poly[0], poly[0][0][0]);
+    if (Math.abs(r.a) > best) {
+      best = Math.abs(r.a);
+      ref = r.cx;
+    }
+  }
+  // hanya "badan utama": poligon yang tersambung ke poligon terbesar lewat celah ≤ 4° (kepulauan Indonesia ikut;
+  // wilayah seberang lautan seperti Guyana Prancis, Alaska, Svalbard, Hawaii tidak ikut)
+  const kotak = g.map((poly) => {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const [xr, y] of poly[0]) {
+      const x = xr + Math.round((ref - xr) / 360) * 360;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+    return { x0, x1, y0, y1 };
+  });
+  const celah = (p: (typeof kotak)[number], q: (typeof kotak)[number]) => Math.hypot(Math.max(0, p.x0 - q.x1, q.x0 - p.x1), Math.max(0, p.y0 - q.y1, q.y0 - p.y1));
+  let iBesar = 0;
+  g.forEach((poly, i) => {
+    if (Math.abs(ring(poly[0], ref).a) >= Math.abs(ring(g[iBesar][0], ref).a)) iBesar = i;
+  });
+  const ikut = new Set([iBesar]);
+  for (let ubah = true; ubah; ) {
+    ubah = false;
+    g.forEach((_, i) => {
+      if (ikut.has(i)) return;
+      for (const j of ikut)
+        if (celah(kotak[i], kotak[j]) <= 4) {
+          ikut.add(i);
+          ubah = true;
+          break;
+        }
+    });
+  }
+  let A = 0;
+  let X = 0;
+  let Y = 0;
+  for (const [i, poly] of g.entries()) {
+    if (!ikut.has(i)) continue;
+    const r = ring(poly[0], ref);
+    const w = Math.abs(r.a) * Math.cos((r.cy * Math.PI) / 180);
+    A += w;
+    X += r.cx * w;
+    Y += r.cy * w;
+  }
+  let lon = A ? X / A : ref;
+  lon = ((((lon + 180) % 360) + 360) % 360) - 180;
+  const out = { lon, lat: A ? Y / A : 0 };
+  tengahCache.set(g, out);
+  return out;
+};

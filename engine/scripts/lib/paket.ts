@@ -15,7 +15,9 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { DEM_CREDIT } from "../../src/cinematic/geo-core.ts";
+import { DEM_CREDIT, SAT_CREDIT } from "../../src/cinematic/geo-core.ts";
+const BUMI_CREDIT = "Citra Bumi: NASA Visible Earth — Blue Marble & Black Marble (domain publik)";
+const BENDERA_CREDIT = "Bendera: flag-icons oleh Panayiotis Lipiridis (lisensi MIT) — github.com/lipis/flag-icons";
 import { ENGINE, PUBLIC, outDir } from "./paths.ts";
 
 const tags = z.array(z.string()).default([]);
@@ -68,7 +70,12 @@ export const readCredits = (slug: string, sceneJson: string) => {
   }
   const credits: string[] = [];
   // peta-negara memakai data ketinggian Terrain Tiles (AWS) → atribusi wajib
-  if (/"cinematic"\s*:\s*"(peta-negara|zoom-angkasa|manekin-skala)"/.test(sceneJson)) credits.push(DEM_CREDIT);
+  if (/"cinematic"\s*:\s*"(peta-negara|zoom-angkasa|manekin-skala|terbang-bumi)"/.test(sceneJson)) credits.push(DEM_CREDIT);
+  // citra satelit detail peta negara: Sentinel-2 cloudless 2016 (EOX, CC BY 4.0) → kredit wajib
+  if (/"cinematic"\s*:\s*"(peta-negara|zoom-angkasa|manekin-skala)"/.test(sceneJson)) credits.push(SAT_CREDIT);
+  // Geografi v2/v2.1: semua templat geografi memakai citra Bumi NASA + label bendera flag-icons (MIT)
+  const geo = /"cinematic"\s*:\s*"(terbang-bumi|peta-dunia|globe|peta-negara|zoom-angkasa|ukuran-asli|manekin-skala|rute|peta-data)"/.test(sceneJson) || ["pribadi", "scenes"].some((sub) => { const f = join(ENGINE, "src", "cinematic", sub, `${slug}.tsx`); return existsSync(f) && readFileSync(f, "utf8").includes("GeoPanggung"); });
+  if (geo) credits.push(BUMI_CREDIT, BENDERA_CREDIT);
   for (const d of dirs) {
     const f = join(PUBLIC, "assets", "models", d, "LICENSE.json");
     if (!existsSync(f)) continue;

@@ -19,6 +19,7 @@ import { UjiTemplat } from "./scenes/uji-templat.tsx";
 import { ManekinAksi } from "./templat-manekin.tsx";
 import { TemplatGlobe, TemplatPetaDunia, TemplatPetaNegara } from "./templat-geo.tsx";
 import { ManekinSkala, PetaData, Rute, UkuranAsli, ZoomAngkasa } from "./templat-geo2.tsx";
+import { TerbangBumi } from "./templat-bumi.tsx";
 
 /** templat umum — dipakai ulang di semua topik (diatur lewat `params`) */
 export const TEMPLATES: Record<string, React.FC<CineProps>> = {
@@ -49,6 +50,8 @@ export const TEMPLATES: Record<string, React.FC<CineProps>> = {
   "manekin-skala": ManekinSkala,
   rute: Rute,
   "peta-data": PetaData,
+  // Geografi versi 2 "Bumi Sinematik" (2026-12-16): angkasa foto satelit → tembus awan → medan berelief gurun emas
+  "terbang-bumi": TerbangBumi,
 };
 
 /** adegan bespoke per topik + templat */

@@ -29,7 +29,7 @@ Catatan  : seri Membedah, sebutkan kenapa AC meneteskan air
 - 🎬 **Sinematik**: How to & Survival · Simulasi "What If" · Tubuh & Medis (X-Ray) · Mitos vs Fakta · Sains & Alam ·
   Sejarah & Rekonstruksi · Psikologi & Kebiasaan · Makanan & Gizi · Uang & Ekonomi
 - ⚙️ **Bedah Mekanisme**: Cara Kerja & Mekanisme · Teknologi & Inovasi
-- 🌍 **Geografi 3D Maps**: Geografi & Fakta Dunia
+- 🌍 **Geografi 3D Maps**: Negara & Perbatasan Unik, Perbandingan Ukuran & Skala, Rute & Jalur Dunia, Peta Data & Statistik, Tempat Ekstrem & Flyover, Sejarah di Peta
 
 Pilih "otomatis" dan Claude yang menentukan kategorinya dari judul (hanya dari kategori studio itu). Bila judul jelas
 milik studio lain, proyek tidak dibuat dan studio menawarkan pindah studio. Kalau kamu memilih sendiri, Claude tetap

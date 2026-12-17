@@ -28,14 +28,17 @@ const STEP_INFO = {
   final: { n: 5, who: "Kamu", title: "Final", desc: "Setujui; MP4 + SRT disimpan, folder kerja dibersihkan" },
 };
 const STATE_LABEL = { done: "selesai", active: "giliran ini", wait: "sedang dikerjakan", locked: "belum" };
-const STEP_ICON = { script: "✍", voice: "🎙", video: "🎬", review: "👀", final: "🚀" };
+const STEP_ICON = { script: "✍", voice: "🎙", transkrip: "📝", video: "🎬", review: "👀", final: "🚀" };
+/** nomor & pelaku langkah: dari server (alur MP3 punya urutan sendiri), cadangan STEP_INFO */
+const stepN = (s) => s.n ?? STEP_INFO[s.key]?.n ?? "";
+const stepWho = (s) => s.who ?? STEP_INFO[s.key]?.who ?? "";
 const gayaOf = (md) => /^-\s*Gaya bahasa:\s*(\w+)/im.exec(md ?? "")?.[1]?.toLowerCase();
 const GAYA_TXT = { formal: "formal", informal: "lo-gue", kasar: "lo-gue kasar" };
 const alurOf = (md) => (/^-\s*Alur cerita:\s*absurd/im.test(md ?? "") ? "absurd" : "beneran");
 const ALUR_TXT = { absurd: "🎭 Cerita absurd", beneran: "📖 Cerita beneran" };
 const ABSURD_KATA = { 60: "130–140", 80: "175–185", 100: "220–230", 120: "265–275" };
 const cleanBtn = (slug, title, cls = "sm") => `<button class="btn ${cls} danger-ghost" data-clean="${esc(slug)}" data-title="${esc(title)}" ${running() ? "disabled" : ""}>🧹 Bersihkan</button>`;
-const TASK_LABEL = { "claude:audio": "Claude menyiapkan naskah dari suaramu", "claude:paket": "Claude menyiapkan paket unggah", "claude:naskah": "Claude menulis naskah", "claude:video": "Claude membuat animasi & render", "claude:ask": "Claude mengerjakan pesanmu", "claude:lanjut": "Claude melanjutkan pekerjaan yang terhenti" };
+const TASK_LABEL = { transcribe: "Mentranskripsi suaramu", "claude:audio": "Claude menyiapkan naskah dari suaramu", "claude:paket": "Claude menyiapkan paket unggah", "claude:naskah": "Claude menulis naskah", "claude:video": "Claude membuat animasi & render", "claude:ask": "Claude mengerjakan pesanmu", "claude:lanjut": "Claude melanjutkan pekerjaan yang terhenti" };
 const jobLabel = (j) => (TASK_LABEL[j.cmd] ?? j.cmd).replace(/^Claude\b/, j.engine ?? "Claude");
 // mesin AI: Claude Code (akun Claude) atau Antigravity CLI (akun Google)
 const AI_MODES = [
@@ -422,7 +425,7 @@ const renderHome = () => {
       const done = p.steps.filter((s) => s.state === "done").length;
       const next = p.steps.find((s) => s.state !== "done");
       const st = next ? next.state : "done";
-      const badge = next ? `${STEP_ICON[next.key]} Langkah ${STEP_INFO[next.key].n} · ${STATE_LABEL[next.state]}` : "✔ Semua selesai";
+      const badge = next ? `${STEP_ICON[next.key]} Langkah ${stepN(next)} · ${STATE_LABEL[next.state]}` : "✔ Semua selesai";
       return `<article class="pc ${st}">
         <a class="pc-link" href="#/p/${p.slug}">
           <div class="pc-top"><span class="chip">${esc(p.category ?? "—")}</span><span class="badge ${st}">${badge}</span></div>
@@ -579,7 +582,7 @@ const renderNewSuara = () => {
       }
       toast(`Suara tersimpan · ${aiName()} mentranskripsi & menyiapkan naskah`);
       await loadList();
-      location.hash = `#/p/${j.slug}/video`;
+      location.hash = `#/p/${j.slug}`;
     };
     x.onerror = () => (($("#new-err").textContent = "Unggah gagal, coba lagi"), ($("#new-go").disabled = false));
     x.send(file);
@@ -631,7 +634,7 @@ const pickDefaultStep = (d) => (d.steps.find((s) => s.state === "active" || s.st
 const renderProject = () => {
   const d = S.detail;
   if (!d) return;
-  const step = S.step && PANELS[S.step] ? S.step : pickDefaultStep(d);
+  const step = S.step && PANELS[S.step] && d.steps.some((x) => x.key === S.step) ? S.step : pickDefaultStep(d);
   S.step = step;
   const g = gayaOf(d.script?.md);
   $("#page-title").textContent = "Proyek";
@@ -657,7 +660,7 @@ const renderProject = () => {
     .map(
       (s) => `<button class="pstep ${s.state}${s.key === step ? " sel" : ""}" data-step="${s.key}">
       <span class="dot">${s.state === "done" ? "✔" : STEP_ICON[s.key]}</span>
-      <span class="txt"><small>Langkah ${STEP_INFO[s.key].n} · ${esc(STEP_INFO[s.key].who)}</small><b>${esc(s.label)}</b><em>${STATE_LABEL[s.state]}</em></span></button>`,
+      <span class="txt"><small>Langkah ${stepN(s)} · ${esc(stepWho(s))}</small><b>${esc(s.label)}</b><em>${STATE_LABEL[s.state]}</em></span></button>`,
     )
     .join("")}</div>
   <div class="layout">
@@ -757,17 +760,24 @@ const PANELS = {
     const sec = d.voice.seconds;
     const off = sec ? Math.abs(sec - target) / target : 0;
     return `
-    ${guide("Narasi dibacakan dengan suaramu di ElevenLabs. Ini satu-satunya langkah yang dikerjakan di luar studio.", [
-      "Tekan <b>Salin teks narasi</b> di bawah.",
-      "Buka ElevenLabs → tempel teksnya → pilih voice → <b>Generate</b> → unduh MP3.",
-      "Tekan <b>📤 Unggah MP3</b> (atau seret filenya ke kotak). Nama file bebas; disimpan otomatis sebagai <code>audio/voice.mp3</code> di folder proyek.",
-      "Lanjut ke <b>Langkah 3</b> dan tekan satu tombol.",
-    ])}
-    <div class="card">
+    ${
+      d.sumberSuara
+        ? guide("Proyek ini dibuat dari MP3 suaramu, jadi tidak ada naskah yang ditulis. Suaramu sudah tersimpan sebagai <code>audio/voice.mp3</code>.", [
+            "Tidak perlu menekan apa pun: transkripsi lalu animasi & render berjalan sendiri.",
+            "Mau ganti suaranya? Unggah MP3 baru di bawah, lalu tekan <b>Ulangi transkripsi</b> di Langkah 2.",
+          ])
+        : guide("Narasi dibacakan dengan suaramu di ElevenLabs. Ini satu-satunya langkah yang dikerjakan di luar studio.", [
+            "Tekan <b>Salin teks narasi</b> di bawah.",
+            "Buka ElevenLabs → tempel teksnya → pilih voice → <b>Generate</b> → unduh MP3.",
+            "Tekan <b>📤 Unggah MP3</b> (atau seret filenya ke kotak). Nama file bebas; disimpan otomatis sebagai <code>audio/voice.mp3</code> di folder proyek.",
+            "Lanjut ke <b>Langkah 3</b> dan tekan satu tombol.",
+          ])
+    }
+    ${d.sumberSuara ? "" : `<div class="card">
       <div class="card-head"><h2>① Teks untuk ElevenLabs</h2>
         <div class="inline">${d.script.narasi ? `<button class="btn primary" id="copy-narasi">⧉ Salin teks narasi</button><a class="btn" href="/media/${d.slug}/narasi.txt?dl">⬇ narasi.txt</a>` : ""}</div></div>
       ${d.script.narasi ? `<div class="narasi">${esc(d.script.narasi)}</div>` : `<div class="empty">Naskah belum siap. Selesaikan langkah 1 dulu.</div>`}
-    </div>
+    </div>`}
     <div class="card">
       <div class="card-head"><h2>② Unggah suara</h2><div class="inline">${d.voice.exists ? `<span class="chip ok">✔ voice.mp3 · ${fmtSec(sec)}</span>` : `<span class="chip warn">belum ada</span>`}
         <button class="btn primary" id="pick-voice">📤 ${d.voice.exists ? "Ganti MP3" : "Unggah MP3"}</button></div></div>
@@ -787,7 +797,31 @@ const PANELS = {
       <div class="drop" id="drop" style="margin-top:14px"><b>${d.voice.exists ? "Ganti suara" : "Seret file suara ke sini"}</b><div class="muted">atau klik untuk memilih · mp3, wav, m4a</div>
         <input type="file" id="voice-file" accept="audio/*" hidden /></div>
       <p class="hint">Musik sendiri boleh ditaruh sebagai <code>audio/music.mp3</code>; tanpa itu musik dibuat otomatis sesuai isi video.</p>
-      ${d.voice.exists ? `<div class="inline" style="margin-top:14px;justify-content:flex-end">${nextBtn(d, "video", "Lanjut ke Animasi & render")}</div>` : ""}
+      ${d.voice.exists && !d.sumberSuara ? `<div class="inline" style="margin-top:14px;justify-content:flex-end">${nextBtn(d, "video", "Lanjut ke Animasi & render")}</div>` : ""}
+    </div>`;
+  },
+
+  // ---------------- 2 (alur MP3). transkripsi otomatis — tanpa AI, tanpa naskah baru (pemilik 2026-12-16)
+  transkrip: (d) => {
+    const jalan = S.job?.running && S.job.slug === d.slug && S.job.cmd === "transcribe";
+    const narasi = (/^##\s*Narasi\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/im.exec(d.script?.md ?? "")?.[1] ?? "").trim();
+    const siap = !!d.captions && narasi.length > 0;
+    return `
+    ${guide("Whisper mengubah suaramu menjadi teks per kata (untuk subtitle & timing adegan). Teks itu langsung menjadi narasi apa adanya: tidak ada naskah baru yang ditulis dan langkah ini tidak memakai AI.", [
+      "<b>Tidak perlu menekan apa pun.</b>",
+      "Begitu selesai, <b>Langkah 3 · Animasi & render</b> dimulai sendiri.",
+      "Gagal atau suaranya diganti? Tekan <b>Ulangi transkripsi</b>.",
+    ])}
+    ${
+      jalan
+        ? `<div class="card working"><div class="spinner"></div><div><b>Mentranskripsi suaramu…</b><p class="hint" style="margin:4px 0 0">Biasanya 1–3 menit (pertama kali lebih lama karena model Whisper diunduh). Pantau di panel <b>Aktivitas</b>; halaman ini boleh ditinggal.</p></div></div>`
+        : ""
+    }
+    <div class="card">
+      <div class="card-head"><h2>Teks dari suaramu</h2>
+        <div class="inline">${siap ? `<span class="chip ok">✔ ${d.captions.words} kata · ${fmtSec(d.captions.seconds)}</span>` : ""}
+        ${jalan ? "" : `<button class="btn ${siap ? "" : "primary"}" data-transkrip-suara ${running() || !d.voice.exists ? "disabled" : ""}>↻ ${siap ? "Ulangi transkripsi" : "Mulai transkripsi"}</button>`}</div></div>
+      ${siap ? `<div class="narasi">${esc(narasi)}</div><p class="hint">Teks ini dipakai untuk subtitle per kata. Ejaan bisa sedikit berbeda dari maksudmu; perbaiki lewat kotak pesan di Langkah 4 bila perlu.</p>` : jalan ? "" : `<div class="empty">Belum ada teks. Tekan <b>Mulai transkripsi</b>.</div>`}
     </div>`;
   },
 
@@ -797,7 +831,9 @@ const PANELS = {
       ? `<div class="callout" style="margin-bottom:16px"><b>Render ditahan cek layar penuh (${d.gate.bad.length} adegan)</b><p class="hint" style="margin:6px 0 10px">${d.gate.bad.map((b) => esc(b.id)).join(", ")}. Kalau adegan itu memang sengaja gelap (asap tebal, POV), kamu boleh melewati cek ini.</p>${forceBtn(d)}</div>`
       : "";
     const sub = [
-      ["Transkripsi per kata", !!d.captions, "Whisper mencocokkan tiap kata dengan suaramu (untuk subtitle & timing adegan)"],
+      d.sumberSuara
+        ? ["Judul, kategori & nama folder", !d.slug.startsWith("suara-"), "Claude menentukannya dari isi suaramu (narasi tidak diubah)"]
+        : ["Transkripsi per kata", !!d.captions, "Whisper mencocokkan tiap kata dengan suaramu (untuk subtitle & timing adegan)"],
       ["Storyboard & adegan 3D", !!(d.storyboard && d.storyboard.scenes?.length), "Claude merancang dan membangun adegan realistis per kalimat"],
       ["Cek preview", d.stills.items.length > 0, "Still tiap adegan diperiksa: layar penuh, tampak nyata, label terbaca"],
       ["Render MP4 + SRT", !!d.output.mp4, "Video 1080×1920 dengan musik, SFX, dan subtitle per kata"],
@@ -805,15 +841,23 @@ const PANELS = {
     const busy = claudeRunning(d);
     return `
     ${gateBox}
-    ${guide("Claude mengerjakan semuanya berurutan: transkripsi, storyboard sinematik, membangun adegan 3D yang tampak nyata, memilih musik & SFX, memeriksa hasil, lalu merender.", [
-      d.voice.exists ? "Tekan <b>Buat animasi & render</b>." : "Unggah suara dulu di <b>Langkah 2</b>.",
-      "Tunggu (biasanya 20–60 menit). Halaman boleh ditinggal; progres terlihat di panel Aktivitas.",
-      "Setelah MP4 jadi, buka <b>Langkah 4</b> untuk menonton dan merevisi.",
-    ])}
+    ${
+      d.sumberSuara
+        ? guide("Claude menentukan judul & kategori dari isi suaramu, memberi nama folder proyek, lalu membuat storyboard sinematik, adegan 3D, musik & SFX, memeriksa hasil, dan merender. Narasimu tidak diubah.", [
+            "<b>Tidak perlu menekan apa pun</b> — langkah ini dimulai otomatis begitu transkripsi selesai.",
+            "Tunggu (biasanya 20–60 menit). Halaman boleh ditinggal; progres terlihat di panel Aktivitas.",
+            "Setelah MP4 jadi, buka <b>Langkah 4</b> untuk menonton dan merevisi.",
+          ])
+        : guide("Claude mengerjakan semuanya berurutan: transkripsi, storyboard sinematik, membangun adegan 3D yang tampak nyata, memilih musik & SFX, memeriksa hasil, lalu merender.", [
+            d.voice.exists ? "Tekan <b>Buat animasi & render</b>." : "Unggah suara dulu di <b>Langkah 2</b>.",
+            "Tunggu (biasanya 20–60 menit). Halaman boleh ditinggal; progres terlihat di panel Aktivitas.",
+            "Setelah MP4 jadi, buka <b>Langkah 4</b> untuk menonton dan merevisi.",
+          ])
+    }
     ${working(d, "Ini bagian terlama.")}
     <div class="card">
       <div class="card-head"><h2>Animasi & render</h2>
-        <div class="inline">${d.output.mp4 ? nextBtn(d, "review", "Tonton hasilnya") : claudeBtn("video", "🎬 Buat animasi & render", "primary", d.voice.exists ? "" : "disabled")}</div></div>
+        <div class="inline">${d.output.mp4 ? nextBtn(d, "review", "Tonton hasilnya") : d.sumberSuara && (running() || !d.captions || d.claude?.pending) ? "" : claudeBtn("video", d.sumberSuara ? "🎬 Mulai animasi & render" : "🎬 Buat animasi & render", "primary", d.voice.exists ? "" : "disabled")}</div></div>
       <ol class="substeps">${sub
         .map(([t, ok, desc]) => `<li class="${ok ? "ok" : busy ? "run" : ""}"><span class="ic">${ok ? "✔" : busy ? "⏳" : "·"}</span><div><b>${t}</b><small>${desc}</small></div></li>`)
         .join("")}</ol>
@@ -2056,3 +2100,19 @@ const startTimers = () => {
   }, 5000);
 };
 init().catch((e) => ($("#view").innerHTML = `<div class="card empty">Gagal memuat: ${esc(e.message)}</div>`));
+
+// alur "Sudah punya MP3": ulangi transkripsi (kode) → lanjut otomatis ke animasi & render
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-transkrip-suara]");
+  if (!b || !S.detail) return;
+  e.preventDefault();
+  b.disabled = true;
+  try {
+    await api(`/api/projects/${S.detail.slug}/transkrip-suara`, { method: "POST", body: "{}" });
+    toast("Transkripsi dimulai — animasi & render menyusul otomatis");
+    await refresh();
+  } catch (err) {
+    toast(err.message, true);
+    b.disabled = false;
+  }
+});

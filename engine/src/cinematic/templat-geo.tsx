@@ -4,14 +4,40 @@
  *   { "cinematic": "globe",       "params": { "fokus": "Brasil", "sorot": ["Brasil"], "ibukota": true, "titik": [{"lat":-3.1,"lon":-60}], "putar": 4 } }
  *   { "cinematic": "peta-negara", "params": { "negara": "Indonesia", "relief": 0.6, "sungai": true, "danau": true, "tetangga": true, "ibukota": true, "kamera": "serong" } }
  * Nama negara: Indonesia / Inggris / ISO-3. Relief medan = data ketinggian asli (Terrain Tiles AWS, kredit otomatis di paket
- * unggah); garis pantai, sungai, danau, ibu kota = Natural Earth (domain publik). Di layar tidak ada teks (aturan pemilik): yang tampil hanya peta, sorotan, pin, dan latar.
+ * unggah); garis pantai, sungai, danau, ibu kota = Natural Earth (domain publik).
+ * Geografi v2.1 (pemilik 2026-12-17): tiap negara disebut = warna sendiri + label bendera & nama (params.label false = tanpa),
+ * params.warna {"Negara":"#hex"} menimpa palet; peta-negara: params.sebaran {"ikon":"orang|pulau|kota|titik","jumlah":120,"dari":"barat"}.
  */
 import React, { useEffect, useMemo, useState } from "react";
 import { cancelRender, continueRender, delayRender } from "remotion";
-import { cariNegara, GlobeNegara, load, loadDem, PetaDunia, PetaNegara, projNegara, useGeo, worldXZ, type Danau, type Dem, type Kota, type Negara, type Sungai } from "./geo.tsx";
+import { cariNegara, load, loadDem, PetaNegara, projNegara, useGeo, worldXZ, type Danau, type Dem, type Kota, type Negara, type Sungai } from "./geo.tsx";
 import { ramp } from "./look.ts";
-import { PanggungAtlas } from "./latar-studio.tsx";
+import { PanggungBumi } from "./panggung-bumi.tsx";
+import type { HudIsi } from "./hud-geo.tsx";
+import { GlobeFoto, PetaSatelit } from "./bumi.tsx";
+import { bacaSebaran, useBendera, warnaNegara } from "./gaya-geo.tsx";
 import { useSec, type CamKey, type V3 } from "./stage.tsx";
+import * as THREE from "three";
+import { intiNegara } from "./geo-core.ts";
+import { BATAS_DUNIA, titikBola, titikSubjek, useArahan } from "./sutradara.tsx";
+
+/**
+ * subjek peta datar dengan BATAS LEBAR: peta 9:16 tidak bisa menampilkan rentang > ±130° bujur tanpa melihat lewat kutub.
+ * Bila daftar negara terlalu lebar → bingkai hanya `utama` dan catat [QA] (pakai tampilan globe untuk adegan itu).
+ */
+export const subjekPetaAman = (xs: Negara[], utama: Negara | null, y = 0.05) => {
+  const all = subjekPeta(xs, undefined, y);
+  const lebar = (Math.max(...all.map((p) => p.x)) - Math.min(...all.map((p) => p.x))) / 0.036;
+  if (lebar <= 130 || !utama) return all;
+  console.warn(`[QA] negara yang disorot terlalu lebar untuk peta datar (${Math.round(lebar)}° bujur: ${xs.map((x) => x.n).join(", ")}) — sebagian akan terpotong. Pakai tampilan "globe" atau pecah jadi beberapa adegan.`);
+  return subjekPeta([utama], undefined, y);
+};
+/** titik subjek di peta dunia datar (x = lon·K, z = −lat·K) untuk penjaga bingkai */
+export const subjekPeta = (xs: Negara[], proj: (lon: number, lat: number) => [number, number] = (lon, lat) => [lon * 0.036, lat * 0.036], y = 0.05) =>
+  xs.flatMap((x) => titikSubjek(intiNegara(x), (lon, lat) => {
+    const [px, py] = proj(lon, lat);
+    return new THREE.Vector3(px, y, -py);
+  }, Math.max(80, Math.floor(420 / Math.max(1, xs.length)))));
 import { PALETTES, type CineProps } from "./templates.tsx";
 
 type Pal = keyof typeof PALETTES;
@@ -24,11 +50,28 @@ export const wajib = (all: Negara[], q: string) => {
 };
 
 /** Panggung semua templat geografi = latar studio Geografi 3D "angkasa & atlas" (keputusan pemilik 2026-12-16). */
-export const GeoPanggung: React.FC<{ shots: CamKey[][]; pal: Pal; children: React.ReactNode; floor?: number; extra?: React.ReactNode }> = ({ shots, children, floor, extra }) => (
-  <PanggungAtlas shots={shots} floor={floor} extra={extra} awan={floor !== undefined && floor > -1 ? floor + 1.5 : undefined}>
+/** panggung semua templat geografi — VERSI 2 "Bumi Sinematik" (disetujui pemilik 2026-12-17); `hud` = HUD data opsional */
+export const GeoPanggung: React.FC<{ shots: CamKey[][]; pal: Pal; children: React.ReactNode; floor?: number; extra?: React.ReactNode; hud?: unknown; dur?: number; arahan?: import("./sutradara.tsx").ArahanFn | null; radiusBola?: number }> = ({
+  shots,
+  children,
+  floor,
+  extra,
+  hud,
+  dur,
+  arahan,
+  radiusBola,
+}) => (
+  <PanggungBumi shots={shots} floor={floor} extra={extra} hud={hud && typeof hud === "object" ? (hud as HudIsi) : null} dur={dur} arahan={arahan} radiusBola={radiusBola}>
     {children}
-  </PanggungAtlas>
+  </PanggungBumi>
 );
+
+/** warna per negara untuk daftar a3 (urut penyebutan), params.warna menimpa */
+export const useWarnaNegara = (negara: Negara[], a3s: string[], timpa: unknown) =>
+  useMemo(
+    () => warnaNegara(a3s, timpa && typeof timpa === "object" ? (timpa as Record<string, string>) : undefined, (q) => cariNegara(negara, q)?.a3 ?? null),
+    [negara, a3s.join(","), JSON.stringify(timpa ?? null)], // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
 // ------------------------------------------------------------------ peta-dunia
 export const TemplatPetaDunia: React.FC<CineProps> = ({ dur, params = {} }) => {
@@ -40,14 +83,24 @@ export const TemplatPetaDunia: React.FC<CineProps> = ({ dur, params = {} }) => {
   const fokus = useMemo(() => (negara.length && params.fokus ? wajib(negara, String(params.fokus)) : (sorot[0] ?? null)), [negara, params.fokus, sorot]);
   const shots = useMemo<CamKey[][]>(() => {
     const [fx, fz] = fokus ? worldXZ(fokus.lx, fokus.ly) : [0, -0.6];
-    const far: CamKey = { t: 0, pos: [fx * 0.6, 8.5, fz * 0.6 + 6.5], look: [fx * 0.6, 0, fz * 0.6 - 0.4], fov: 38 };
+    // v2.1: kamera lebih tegak agar tepi peta (kutub) tidak pernah terlihat → atas layar tidak kosong
+    const cz0 = Math.max(-1.3, Math.min(1.3, fz * 0.6));
+    const far: CamKey = { t: 0, pos: [fx * 0.6, 7.4, cz0 + 2.3], look: [fx * 0.6, 0, cz0 - 0.15], fov: 38 };
     const near: CamKey = { t: dur, pos: [fx + 0.3, 2.6, fz + 2.6], look: [fx, 0, fz - 0.1], fov: 34 };
-    return [fokus ? [far, { ...near, t: Math.max(1.2, dur * 0.75) }, { ...near, t: dur, pos: [near.pos[0] - 0.25, near.pos[1] - 0.1, near.pos[2] - 0.15] as V3 }] : [far, { ...far, t: dur, pos: [far.pos[0] + 1.2, 8.2, far.pos[2]] as V3, look: [1.2, 0, -0.4] as V3 }]];
+    return [fokus ? [far, { ...near, t: Math.max(1.2, dur * 0.75) }, { ...near, t: dur, pos: [near.pos[0] - 0.25, near.pos[1] - 0.1, near.pos[2] - 0.15] as V3 }] : [far, { ...far, t: dur, pos: [far.pos[0] + 1.2, far.pos[1] - 0.3, far.pos[2]] as V3, look: [far.look[0] + 1.2, 0, far.look[2]] as V3 }]];
   }, [fokus, dur]);
-  if (!data) return null;
+  const warna = useWarnaNegara(negara, sorot.map((x) => x.a3), params.warna);
+  const benderaSiap = useBendera(sorot.map((x) => x.a3), !!data);
+  // Sutradara (2026-12-17): semua negara disorot + fokus SELALU utuh & di tengah layar
+  const subjek = useMemo(() => {
+    const xs = [...sorot, ...(fokus && !sorot.includes(fokus) ? [fokus] : [])];
+    return xs.length ? subjekPetaAman(xs, fokus ?? xs[0]) : null;
+  }, [sorot, fokus]);
+  const arahan = useArahan(subjek, { jenis: "peta", hud: !!params.hud, batas: BATAS_DUNIA });
+  if (!data || !benderaSiap) return null;
   return (
-    <GeoPanggung shots={shots} pal={pal} floor={-0.005}>
-      <PetaDunia negara={negara} sorot={sorot} naik={ramp(t, 0.5, 1.6)} accent={PALETTES[pal].accent} />
+    <GeoPanggung shots={shots} pal={pal} hud={params.hud} dur={dur} floor={-0.005} arahan={arahan}>
+      <PetaSatelit negara={negara} sorot={sorot} naik={ramp(t, 0.5, 1.6)} accent={PALETTES[pal].accent} warnaSorot={warna} label={params.label !== false} />
     </GeoPanggung>
   );
 };
@@ -68,11 +121,15 @@ export const TemplatGlobe: React.FC<CineProps> = ({ dur, params = {} }) => {
   }, [params.titik, params.ibukota, kota, sorot]);
   const putar = (Number(params.putar ?? 4) * Math.PI) / 180;
   const shots = useMemo<CamKey[][]>(() => [[{ t: 0, pos: [0, 0.8, 14.5], look: [0, 0.1, 0], fov: 32 }, { t: dur, pos: [0, 0.6, 12.6], look: [0, 0.1, 0], fov: 32 }]], [dur]);
-  if (!data) return null;
+  const warna = useWarnaNegara(negara, sorot.map((x) => x.a3), params.warna);
+  const benderaSiap = useBendera(sorot.map((x) => x.a3), !!data);
+  const bola = useMemo(() => titikBola(2.1), []);
+  const arahan = useArahan(bola, { jenis: "globe", hud: !!params.hud });
+  if (!data || !benderaSiap) return null;
   return (
-    <GeoPanggung shots={shots} pal={pal} floor={-3.2}>
-      <group scale={0.94 + 0.06 * ramp(t, 0, 1.2)}>
-        <GlobeNegara negara={negara} sorot={sorot} fokus={fk ? { lon: fk.lx, lat: fk.ly } : null} putar={(t - dur / 2) * putar} titik={titik} accent={PALETTES[pal].accent} radius={2.1} />
+    <GeoPanggung shots={shots} pal={pal} hud={params.hud} dur={dur} floor={-3.2} arahan={arahan} radiusBola={2.1}>
+      <group>
+        <GlobeFoto negara={negara} sorot={sorot} fokus={fk ? { lon: fk.lx, lat: fk.ly } : null} putar={(t - dur / 2) * putar} titik={titik} accent={PALETTES[pal].accent} radius={2.1} warnaSorot={warna} label={params.label !== false} muncul={ramp(t, 0.4, 1.0)} />
       </group>
     </GeoPanggung>
   );
@@ -119,10 +176,24 @@ export const TemplatPetaNegara: React.FC<CineProps> = ({ dur, params = {} }) => 
     });
     return [[key(0, 1.06, -sw), key(dur, 0.94, sw)]];
   }, [target, dur, kamera]);
-  if (!data || !target || !st) return null;
+  const warna = useWarnaNegara((data?.[0] ?? []) as Negara[], target ? [target.a3] : [], params.warna);
+  const benderaSiap = useBendera(target ? [target.a3] : [], !!target);
+  const subjek = useMemo(() => {
+    if (!target) return null;
+    const { P } = projNegara(target, 6);
+    return titikSubjek(intiNegara(target), (lon, lat) => {
+      const [x, y] = P(lon, lat);
+      return new THREE.Vector3(x, 0.06, -y);
+    });
+  }, [target]);
+  const arahan = useArahan(subjek, { jenis: "peta", hud: !!params.hud, isiKali: 0.94 });
+  if (!data || !target || !st || !benderaSiap) return null;
   return (
-    <GeoPanggung shots={shots} pal={pal} floor={-0.004}>
+    <GeoPanggung shots={shots} pal={pal} hud={params.hud} dur={dur} floor={-0.004} arahan={arahan}>
       <PetaNegara
+        warna={warna[target.a3]}
+        label={params.label !== false}
+        sebaran={bacaSebaran(params.sebaran, dur)}
         negara={data[0] as Negara[]}
         target={target}
         sungai={data[1] as Sungai[]}

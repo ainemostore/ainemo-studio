@@ -5,6 +5,8 @@
 import { CATEGORIES, type SetName, type StyleName } from "./catalog.ts";
 import { buildSet, resolveSet, type Dressing } from "./sets.ts";
 import type { CaptionWord, ProjectSpec, SceneSpec } from "./schema.ts";
+import { studioDariKategori } from "./studios.ts";
+import { rencanaVisualGeo, type RencanaAdegan } from "./rencana-geo.ts";
 
 export type ResolvedScene = {
   spec: SceneSpec;
@@ -20,6 +22,14 @@ export type ResolvedScene = {
   fadeOut: boolean;
   /** adegan sebelumnya berakhir dengan match-cut (bentuk/komposisi menyambung) → masuk tanpa blur/kilat */
   matchIn: boolean;
+  /**
+   * LARUT-SILANG (studio Geografi, pemilik 2026-12-17 "transisi mulus, tanpa patah/glitch"): adegan ini muncul pelan di atas
+   * adegan sebelumnya selama LARUT_DTK; adegan sebelumnya tetap berjalan `ekor` frame lebih lama di bawahnya.
+   */
+  larutIn: boolean;
+  ekor: number;
+  /** studio Geografi (pemilik 2026-12-17): gerak kamera + transisi masuk/keluar adegan ini (scene/rencana-geo.ts) */
+  visual: RencanaAdegan | null;
   /** set lingkungan pengisi layar penuh + objek-objeknya */
   set: SetName;
   dressing: Dressing;
@@ -84,6 +94,9 @@ export const resolveStyle = (
   return scene?.style ?? project.style ?? CATEGORIES[project.category].style;
 };
 
+/** lama larut-silang antar-adegan (detik) */
+export const LARUT_DTK = 0.5;
+
 /** Adegan dimulai sedikit sebelum kata cue agar transisi mendarat tepat di kata. */
 const LEAD_SEC = 0.12;
 
@@ -93,6 +106,8 @@ export const resolveProject = (
   totalSec: number,
   fps: number,
   styleOverride?: string,
+  /** slug + garam rencana visual Geografi (manifest.visualSalt) */
+  vis?: { slug: string; salt?: number },
 ): ResolvedProject => {
   const problems: string[] = [];
   const words = captionWords(captions);
@@ -130,6 +145,11 @@ export const resolveProject = (
 
   const durationInFrames = Math.round(totalSec * fps);
   const frames = starts.map((s) => Math.round(s * fps));
+  // studio Geografi: semua pergantian adegan = larut-silang (kecuali "cut" yang ditulis eksplisit)
+  const geo = studioDariKategori(project.category) === "geografi-3d";
+  const trans = (sp: SceneSpec) => (geo && sp.transition !== "cut" ? "larut" : sp.transition);
+  const ekorF = Math.round(LARUT_DTK * fps);
+  const rencana = geo ? rencanaVisualGeo(project.scenes, vis?.slug ?? project.slug, vis?.salt ?? 0) : null;
   const scenes: ResolvedScene[] = project.scenes.map((spec, i) => {
     const from = frames[i];
     const end = i + 1 < frames.length ? frames[i + 1] : durationInFrames;
@@ -146,11 +166,14 @@ export const resolveProject = (
       endSec: end / fps,
       from,
       durationInFrames: Math.max(1, end - from),
-      whipIn: prev?.transition === "whip-pan",
-      whipOut: i + 1 < frames.length && spec.transition === "whip-pan",
-      fadeIn: prev?.transition === "fade",
-      fadeOut: i + 1 < frames.length && spec.transition === "fade",
-      matchIn: prev?.transition === "match",
+      whipIn: !!prev && trans(prev) === "whip-pan",
+      whipOut: i + 1 < frames.length && trans(spec) === "whip-pan",
+      fadeIn: !!prev && trans(prev) === "fade",
+      fadeOut: i + 1 < frames.length && trans(spec) === "fade",
+      matchIn: !!prev && trans(prev) === "match",
+      larutIn: !!prev && trans(prev) === "larut",
+      ekor: i + 1 < frames.length && trans(spec) === "larut" ? Math.min(ekorF, durationInFrames - end) : 0,
+      visual: rencana ? rencana[i] : null,
     };
   });
   return { scenes, durationInFrames, totalSec, problems };

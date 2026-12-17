@@ -212,4 +212,6 @@ export type Manifest = {
   musicFile: string | null;
   musicIsUser: boolean;
   preparedAt: string;
+  /** garam rencana visual studio Geografi (sidik visual beda dari video sebelumnya, pemilik 2026-12-17) */
+  visualSalt?: number;
 };

@@ -1,4 +1,4 @@
-﻿# ainemo Studio 1.1.2 - installer Windows 10/11 (dijalankan oleh Install.cmd)
+﻿# ainemo Studio 1.1.3 - installer Windows 10/11 (dijalankan oleh Install.cmd)
 # Memasang: Node.js LTS, FFmpeg, Git for Windows, Claude Code, dependensi engine (npm ci),
 # lalu cek komputer (mode GPU, render uji 3 detik, unduh model Whisper) -> engine\.mesin.json.
 # Aman diulang: yang sudah terpasang dilewati.
@@ -112,7 +112,7 @@ if (-not (Have claude)) {
     Refresh-Path
   }
 }
-if (Have claude) { Ok "Claude Code terpasang. Login dengan akun Claude MILIKMU dilakukan di studio (Pengaturan awal)." }
+if (Have claude) { Ok "Claude Code terpasang. Mesin AI (akun Claude, API KEY pribadi, atau Antigravity) dipilih di studio (Pengaturan awal)." }
 else { Warn "Claude Code belum terbaca setelah 3 cara. Instalasi dilanjutkan. Kamu tetap bisa memakai Antigravity (akun Google) dari Pengaturan awal, atau jalankan Install.cmd sekali lagi. Bila tetap gagal, kirim install-log.txt ke penjual." }
 
 $gpu = $null

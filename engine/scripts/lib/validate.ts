@@ -5,7 +5,7 @@ import { CATEGORIES, FORBIDDEN_PRIMITIVES, PROPS, VIDEO } from "../../src/scene/
 import { projectSchema, type CaptionWord, type ProjectSpec } from "../../src/scene/schema.ts";
 import { resolveProject, resolveStyle } from "../../src/scene/timing.ts";
 import { countWords } from "./captions.ts";
-import { STUDIOS, studioDariKategori, studioDariNaskah, studioDariTemplat } from "../../src/scene/studios.ts";
+import { kategoriDiterima, STUDIOS, studioDariKategori, studioDariNaskah, studioDariTemplat } from "../../src/scene/studios.ts";
 
 export type Report = { errors: string[]; warnings: string[]; info: string[]; project: ProjectSpec | null };
 
@@ -49,7 +49,7 @@ export const validateProject = (opts: {
   // proyek tanpa script.md (katalog/uji engine) tidak diperiksa studionya
   const studio = studioDariNaskah(opts.scriptMd);
   const S = STUDIOS[studio];
-  if (opts.scriptMd && !(S.kategori as string[]).includes(p.category)) {
+  if (opts.scriptMd && !kategoriDiterima(S.id).includes(p.category)) {
     const benar = studioDariKategori(p.category);
     errors.push(`kategori "${p.category}" bukan milik studio ${S.nama} (${S.kategori.join(", ")})${benar ? ` — kategori ini milik studio ${STUDIOS[benar].nama}` : ""}`);
   }

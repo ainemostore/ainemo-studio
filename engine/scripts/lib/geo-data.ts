@@ -17,7 +17,7 @@ const FILES = {
   "danau-50m.json": "ne_50m_lakes.geojson",
   "kota.json": "ne_50m_populated_places_simple.geojson",
 } as const;
-export const GEO_TEMPLATES = ["peta-dunia", "globe", "peta-negara", "zoom-angkasa", "ukuran-asli", "manekin-skala", "rute", "peta-data"];
+export const GEO_TEMPLATES = ["terbang-bumi", "peta-dunia", "globe", "peta-negara", "zoom-angkasa", "ukuran-asli", "manekin-skala", "rute", "peta-data"];
 /** templat yang memakai relief asli (butuh tile ketinggian) */
 const DEM_TEMPLATES = ["peta-negara", "zoom-angkasa", "manekin-skala"];
 
@@ -79,6 +79,70 @@ export const ensureGeoData = async (log: (s: string) => void, force = false) => 
   );
 };
 
+/**
+ * Citra Bumi Geografi v2 (NASA Blue Marble siang, Black Marble malam, awan, masker laut, relief — domain publik NASA),
+ * diunduh SEKALI saat pertama dipakai ke public/geo/bumi (keputusan pemilik 2026-12-16: ZIP pembeli tetap kecil).
+ * Sumber: salinan 4K di repo three-globe/globe.gl (GitHub, cepat & stabil).
+ */
+const BUMI_SRC = "https://raw.githubusercontent.com/vasturiano";
+const BUMI = {
+  "siang.jpg": `${BUMI_SRC}/three-globe/master/example/img/earth-blue-marble.jpg`,
+  "malam.jpg": `${BUMI_SRC}/three-globe/master/example/img/earth-night.jpg`,
+  "laut.png": `${BUMI_SRC}/three-globe/master/example/img/earth-water.png`,
+  "relief.png": `${BUMI_SRC}/three-globe/master/example/img/earth-topology.png`,
+  "awan.png": `${BUMI_SRC}/globe.gl/master/example/clouds/clouds.png`,
+} as const;
+export const ensureBumi = async (log: (s: string) => void) => {
+  const dir = join(GEO_DIR, "bumi");
+  const kurang = (Object.keys(BUMI) as (keyof typeof BUMI)[]).filter((f) => !existsSync(join(dir, f)));
+  if (!kurang.length) return;
+  log("• mengunduh citra Bumi (NASA Blue Marble & Black Marble, domain publik) — sekali saja…");
+  mkdirSync(dir, { recursive: true });
+  for (const f of kurang) {
+    const r = await fetch(BUMI[f]);
+    if (!r.ok) throw new Error(`gagal mengunduh citra Bumi ${f}: HTTP ${r.status}`);
+    writeFileSync(join(dir, f), Buffer.from(await r.arrayBuffer()));
+    log(`  ✔ ${f}`);
+  }
+  writeFileSync(
+    join(dir, "SUMBER.md"),
+    "# Citra Bumi\nNASA Visible Earth — Blue Marble (siang), Black Marble / Earth at Night (malam), awan, masker laut & relief.\nDomain publik (NASA). Salinan 4K dari repo vasturiano/three-globe & globe.gl (GitHub).\n",
+  );
+};
+
+/** bendera negara (Geografi v2.1, pemilik 2026-12-17): SVG flag-icons (lisensi MIT) → public/geo/bendera/<a2>.svg, sekali saja */
+export const BENDERA_URL = "https://raw.githubusercontent.com/lipis/flag-icons/main/flags/4x3";
+export const ensureBendera = async (log: (s: string) => void) => {
+  const { ISO_A2 } = await import("../../src/cinematic/iso-a2.ts");
+  const dir = join(GEO_DIR, "bendera");
+  const daftarF = join(dir, "daftar.json");
+  const kodes = [...new Set(Object.values(ISO_A2))].sort();
+  const lama = existsSync(daftarF) ? (JSON.parse(readFileSync(daftarF, "utf8")) as { ada: string[]; tidak: string[] }) : { ada: [], tidak: [] };
+  const kurang = kodes.filter((k) => !lama.ada.includes(k) && !lama.tidak.includes(k));
+  if (!kurang.length) return;
+  log(`• mengunduh bendera negara (flag-icons, MIT) — ${kurang.length} berkas, sekali saja…`);
+  mkdirSync(dir, { recursive: true });
+  const ada = new Set(lama.ada);
+  const tidak = new Set(lama.tidak);
+  for (let i = 0; i < kurang.length; i += 8) {
+    await Promise.all(
+      kurang.slice(i, i + 8).map(async (k) => {
+        const r = await fetch(`${BENDERA_URL}/${k}.svg`);
+        if (r.status === 404) {
+          tidak.add(k);
+          return;
+        }
+        if (!r.ok) throw new Error(`gagal mengunduh bendera ${k}: HTTP ${r.status}`);
+        writeFileSync(join(dir, `${k}.svg`), Buffer.from(await r.arrayBuffer()));
+        ada.add(k);
+      }),
+    );
+  }
+  writeFileSync(daftarF, JSON.stringify({ ada: [...ada].sort(), tidak: [...tidak].sort() }));
+  writeFileSync(join(dir, "SUMBER.md"), "# Bendera negara\nflag-icons oleh Panayiotis Lipiridis — https://github.com/lipis/flag-icons (lisensi MIT).\n");
+  log(`  ✔ ${ada.size} bendera${tidak.size ? ` (${tidak.size} wilayah tanpa bendera)` : ""}`);
+};
+
 /** tile ketinggian (Terrain Tiles AWS) untuk setiap adegan peta-negara di scene.json; yang sudah ada tidak diunduh ulang */
 export const ensureDem = async (sceneJson: string, log: (s: string) => void) => {
   const { cariNegara, demPath, demTiles, viewBox, DEM_URL } = await import("../../src/cinematic/geo-core.ts");
@@ -87,6 +151,9 @@ export const ensureDem = async (sceneJson: string, log: (s: string) => void) => 
   const wanted = (spec.scenes ?? [])
     .filter((s) => DEM_TEMPLATES.includes(s.cinematic ?? ""))
     .map((s) => `${s.cinematic === "manekin-skala" ? "S|" : "N|"}${String(s.params?.negara ?? (s.cinematic === "manekin-skala" ? "Vatikan" : "Indonesia"))}`);
+  // medan terbang-bumi (Geografi v2): kotak wilayah dengan zoom lebih tinggi
+  const kotak = (spec.scenes ?? []).filter((s) => s.cinematic === "terbang-bumi").map((s) => s.params as Record<string, unknown> | undefined);
+  if (kotak.length) await ensureDemKotak(kotak, log);
   if (!wanted.length) return;
   const list = (JSON.parse(readFileSync(join(GEO_DIR, "negara-10m.json"), "utf8")) as { f: Parameters<typeof cariNegara>[0] }).f;
   let got = 0;
@@ -99,6 +166,58 @@ export const ensureDem = async (sceneJson: string, log: (s: string) => void) => 
       const f = join(PUBLIC, demPath(t.z, tx, ty));
       if (existsSync(f)) continue;
       if (!got) log("• mengunduh data ketinggian (Terrain Tiles, AWS Open Data)…");
+      const r = await fetch(`${DEM_URL}/${t.z}/${tx}/${ty}.png`);
+      if (!r.ok) throw new Error(`gagal mengunduh tile ketinggian ${t.z}/${tx}/${ty}: HTTP ${r.status}`);
+      mkdirSync(join(f, ".."), { recursive: true });
+      writeFileSync(f, Buffer.from(await r.arrayBuffer()));
+      got++;
+    }
+  }
+  if (got) log(`  ✔ ${got} tile ketinggian`);
+};
+
+/**
+ * citra satelit detail Sentinel-2 cloudless 2016 (EOX, CC BY 4.0 — keputusan pemilik 2026-12-17) untuk peta negara:
+ * diunduh sekali per ubin ke engine/public/geo/sat (tidak ikut ZIP pembeli), kredit otomatis di paket unggah.
+ */
+export const ensureSat = async (sceneJson: string, log: (s: string) => void) => {
+  const { cariNegara, satBox, satPath, satTiles, viewBox, SAT_URL } = await import("../../src/cinematic/geo-core.ts");
+  const spec = JSON.parse(readFileSync(sceneJson, "utf8")) as { scenes?: { cinematic?: string; params?: { negara?: string } }[] };
+  const wanted = (spec.scenes ?? [])
+    .filter((s) => DEM_TEMPLATES.includes(s.cinematic ?? ""))
+    .map((s) => `${s.cinematic === "manekin-skala" ? "S|" : "N|"}${String(s.params?.negara ?? (s.cinematic === "manekin-skala" ? "Vatikan" : "Indonesia"))}`);
+  if (!wanted.length) return;
+  const list = (JSON.parse(readFileSync(join(GEO_DIR, "negara-10m.json"), "utf8")) as { f: Parameters<typeof cariNegara>[0] }).f;
+  let got = 0;
+  for (const key of new Set(wanted)) {
+    const x = cariNegara(list, key.slice(2));
+    if (!x) throw new Error(`negara "${key.slice(2)}" tidak ditemukan di data peta`);
+    const t = satTiles(satBox(viewBox(x, key.startsWith("S|") ? 0.002 : undefined).view));
+    for (const [tx, ty] of t.tiles) {
+      const f = join(PUBLIC, satPath(t.z, tx, ty));
+      if (existsSync(f)) continue;
+      if (!got) log("• mengunduh citra satelit Sentinel-2 cloudless 2016 (EOX, CC BY 4.0)…");
+      const r = await fetch(`${SAT_URL}/${t.z}/${ty}/${tx}.jpg`, { headers: { "User-Agent": "ainemo-studio" } });
+      if (!r.ok) throw new Error(`gagal mengunduh citra satelit ${t.z}/${ty}/${tx}: HTTP ${r.status}`);
+      mkdirSync(join(f, ".."), { recursive: true });
+      writeFileSync(f, Buffer.from(await r.arrayBuffer()));
+      got++;
+    }
+  }
+  if (got) log(`  ✔ ${got} ubin citra satelit`);
+};
+
+/** tile ketinggian untuk medan templat terbang-bumi (kotak wilayah, zoom sama dengan adegan: demTilesKotak) */
+export const ensureDemKotak = async (paramsList: (Record<string, unknown> | undefined)[], log: (s: string) => void) => {
+  const { demPath, demTilesKotak, kotakTerbang, DEM_URL } = await import("../../src/cinematic/geo-core.ts");
+  let got = 0;
+  for (const params of paramsList) {
+    const zm = Number.isFinite(Number(params?.demZoom)) ? Number(params?.demZoom) : 11;
+    const t = demTilesKotak(kotakTerbang(params), 120, zm);
+    for (const [tx, ty] of t.tiles) {
+      const f = join(PUBLIC, demPath(t.z, tx, ty));
+      if (existsSync(f)) continue;
+      if (!got) log(`• mengunduh data ketinggian detail (Terrain Tiles, AWS Open Data, zoom ${t.z})…`);
       const r = await fetch(`${DEM_URL}/${t.z}/${tx}/${ty}.png`);
       if (!r.ok) throw new Error(`gagal mengunduh tile ketinggian ${t.z}/${tx}/${ty}: HTTP ${r.status}`);
       mkdirSync(join(f, ".."), { recursive: true });

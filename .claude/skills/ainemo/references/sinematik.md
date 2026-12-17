@@ -150,7 +150,7 @@ babak "solusi/penutup" → teal. Aksen data: AMBER `#ffb547`, RED `#ff3b4f`, TEA
 | Sains & Alam | blue (+teal) |
 | Teknologi & Inovasi | blue (+teal) |
 | Sejarah & Rekonstruksi | amber (+teal) |
-| Geografi & Fakta Dunia | blue |
+| Geografi (6 kategori studio Geografi 3D Maps) | palet ATLAS di styles/geografi-3d/STYLE.md |
 | Psikologi & Kebiasaan | violet (+blue) |
 | Makanan & Gizi | amber (+teal) |
 | Uang & Ekonomi | amber (+teal) |

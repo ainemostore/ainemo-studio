@@ -44,7 +44,15 @@ export const CATEGORIES = {
   "Sains & Alam": { style: "lowpoly", mood: "kagum-ambient" },
   "Teknologi & Inovasi": { style: "isometric", mood: "elektronik-modern" },
   "Sejarah & Rekonstruksi": { style: "lowpoly", mood: "sinematik" },
+  // kategori lama studio Geografi — tetap dikenali untuk proyek lama, tidak lagi ditawarkan (pemilik 2026-12-16)
   "Geografi & Fakta Dunia": { style: "lowpoly", mood: "megah-petualangan" },
+  // 6 kategori studio Geografi 3D Maps (pemilik 2026-12-16): topik wajib lulus "uji peta" (styles/geografi-3d/STYLE.md)
+  "Negara & Perbatasan Unik": { style: "lowpoly", mood: "twist-misterius" },
+  "Perbandingan Ukuran & Skala": { style: "lowpoly", mood: "kagum-ambient" },
+  "Rute & Jalur Dunia": { style: "lowpoly", mood: "megah-petualangan" },
+  "Peta Data & Statistik": { style: "lowpoly", mood: "percaya-diri" },
+  "Tempat Ekstrem & Flyover": { style: "lowpoly", mood: "megah-petualangan" },
+  "Sejarah di Peta": { style: "lowpoly", mood: "sinematik" },
   "Psikologi & Kebiasaan": { style: "flat3d", mood: "lembut-reflektif" },
   "Makanan & Gizi": { style: "flat3d", mood: "hangat-ceria" },
   "Uang & Ekonomi": { style: "isometric", mood: "percaya-diri" },
@@ -82,7 +90,7 @@ export const SHOTS = {
 } as const;
 export type ShotType = keyof typeof SHOTS;
 
-export const TRANSITIONS = ["whip-pan", "cut", "fade", "match"] as const;
+export const TRANSITIONS = ["whip-pan", "cut", "fade", "match", "larut"] as const;
 export type Transition = (typeof TRANSITIONS)[number];
 
 /**
