@@ -9,6 +9,7 @@ import { studioDariKategori } from "./studios.ts";
 import { rencanaVisualGeo, type RencanaAdegan } from "./rencana-geo.ts";
 import { terapkanAndalan } from "./buku-visual.ts";
 import { angkaHud, waktuUcapAngka } from "./angka-ucap.ts";
+import { DURASI_TRANSISI, isModern, MODERN_AKTIF, pilihTransisi, type RencanaTransisi } from "./sutradara-transisi.ts";
 
 export type ResolvedScene = {
   spec: SceneSpec;
@@ -30,6 +31,9 @@ export type ResolvedScene = {
    */
   larutIn: boolean;
   ekor: number;
+  /** transisi MODERN masuk/keluar (dorong, tembus, fokus, …; pemilik 2026-12-18) — dirender LapisTransisi di AinemoVideo */
+  modernIn: (RencanaTransisi & { T: number }) | null;
+  modernOut: (RencanaTransisi & { T: number }) | null;
   /** studio Geografi (pemilik 2026-12-17): gerak kamera + transisi masuk/keluar adegan ini (scene/rencana-geo.ts) */
   visual: RencanaAdegan | null;
   /** set lingkungan pengisi layar penuh + objek-objeknya */
@@ -149,7 +153,20 @@ export const resolveProject = (
   const frames = starts.map((s) => Math.round(s * fps));
   // studio Geografi: semua pergantian adegan = larut-silang (kecuali "cut" yang ditulis eksplisit)
   const geo = studioDariKategori(project.category) === "geografi-3d";
-  const trans = (sp: SceneSpec) => (geo && sp.transition !== "cut" ? "larut" : sp.transition);
+  // "otomatis" (default): sutradara transisi memilih jenis modern sesuai palet studio; Geografi tetap larut-silang
+  const studioP = studioDariKategori(project.category) ?? "sinematik-manekin";
+  const rencanaT = pilihTransisi(Math.max(0, project.scenes.length - 1), `${vis?.slug ?? project.slug}-t${vis?.salt ?? 0}`, studioP);
+  const trans = (sp: SceneSpec, i: number): string => {
+    if (geo) return sp.transition !== "cut" ? "larut" : "cut";
+    if (sp.transition === "otomatis") return MODERN_AKTIF.includes(studioP) ? (rencanaT[i]?.jenis ?? "cut") : "whip-pan";
+    return sp.transition;
+  };
+  const arahT = (i: number) => rencanaT[i]?.arah ?? "atas";
+  const modern = (i: number) => {
+    if (i < 0 || i + 1 >= project.scenes.length) return null;
+    const j = trans(project.scenes[i], i);
+    return isModern(j) ? { jenis: j, arah: arahT(i), T: DURASI_TRANSISI[j] } : null;
+  };
   const ekorF = Math.round(LARUT_DTK * fps);
   // BUKU VISUAL (pemilik 2026-12-17): params tampilan andalan dikunci — templat menerima params yang sudah digabung
   const specs = geo ? terapkanAndalan(project.scenes, project.category) : project.scenes;
@@ -170,13 +187,15 @@ export const resolveProject = (
       endSec: end / fps,
       from,
       durationInFrames: Math.max(1, end - from),
-      whipIn: !!prev && trans(prev) === "whip-pan",
-      whipOut: i + 1 < frames.length && trans(spec) === "whip-pan",
-      fadeIn: !!prev && trans(prev) === "fade",
-      fadeOut: i + 1 < frames.length && trans(spec) === "fade",
-      matchIn: !!prev && trans(prev) === "match",
-      larutIn: !!prev && trans(prev) === "larut",
-      ekor: i + 1 < frames.length && trans(spec) === "larut" ? Math.min(ekorF, durationInFrames - end) : 0,
+      whipIn: !!prev && trans(prev, i - 1) === "whip-pan",
+      whipOut: i + 1 < frames.length && trans(spec, i) === "whip-pan",
+      fadeIn: !!prev && trans(prev, i - 1) === "fade",
+      fadeOut: i + 1 < frames.length && trans(spec, i) === "fade",
+      matchIn: !!prev && trans(prev, i - 1) === "match",
+      larutIn: !!prev && trans(prev, i - 1) === "larut",
+      ekor: i + 1 < frames.length && trans(spec, i) === "larut" ? Math.min(ekorF, durationInFrames - end) : modern(i) ? Math.min(modern(i)!.T, durationInFrames - end) : 0,
+      modernIn: modern(i - 1),
+      modernOut: modern(i),
       visual: rencana ? rencana[i] : null,
     };
   });

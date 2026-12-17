@@ -286,6 +286,66 @@ const make: Record<SfxName, () => Stereo> = {
     reverb(s, 0.18);
     return s;
   },
+  /** kertas digeser/dibanting ke meja (studio 3D Explainer Documentary) */
+  kertas: () => {
+    const n = Math.round(0.42 * SR);
+    const s = new Stereo(n);
+    const r = rng("kertas");
+    const geser = svfBP(noise(n, r), (i) => 1800 + 2500 * (i / n), 0.7);
+    mul(geser, adsr(n, 0.04, 0.08, 0.5, 0.2, 0.12));
+    const kresek = new Float32Array(n);
+    const rr = rng("kresek");
+    for (let k = 0; k < 26; k++) {
+      const at = Math.floor(rr() * n * 0.8);
+      const len = Math.round((0.004 + rr() * 0.01) * SR);
+      const amp = 0.3 + rr() * 0.7;
+      for (let i = 0; i < len && at + i < n; i++) kresek[at + i] += (rr() * 2 - 1) * amp * Math.exp(-i / (0.002 * SR));
+    }
+    const kr = onePoleHP(kresek, 2500);
+    const jatuh = sine(Math.round(0.1 * SR), (i) => 110 - 40 * (i / (0.1 * SR)));
+    mul(jatuh, expDecay(jatuh.length, 0.03));
+    s.add(0, geser, 0.55, -0.2);
+    s.add(0, kr, 0.35, 0.25);
+    s.add(0.3, jatuh, 0.5);
+    reverb(s, 0.12);
+    return s;
+  },
+  /** gangguan digital pendek (montase arsip / glitch VHS) */
+  glitch: () => {
+    const n = Math.round(0.26 * SR);
+    const s = new Stereo(n);
+    const r = rng("glitch");
+    const out = new Float32Array(n);
+    const blok = Math.round(0.022 * SR);
+    for (let b = 0; b * blok < n; b++) {
+      const f = 180 + r() * 2400;
+      const sq = r() > 0.4;
+      const amp = 0.25 + r() * 0.6;
+      for (let i = 0; i < blok && b * blok + i < n; i++) {
+        const t = (b * blok + i) / SR;
+        const v = Math.sin(2 * Math.PI * f * t);
+        out[b * blok + i] = (sq ? Math.sign(v) * 0.6 : (r() * 2 - 1) * 0.8) * amp;
+      }
+    }
+    mul(out, adsr(n, 0.005, 0.05, 0.8, 0.1, 0.05));
+    s.add(0, onePoleLP(out, 6000), 0.6, 0.1);
+    return s;
+  },
+  /** napas lembut naik (pindah fokus / zoom tembus) */
+  fokus: () => {
+    const n = Math.round(0.7 * SR);
+    const s = new Stereo(n);
+    const bp = svfBP(noise(n, rng("fokus")), (i) => 300 + 1600 * (i / n) ** 2, 0.4);
+    const env = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const u = i / n;
+      env[i] = u < 0.85 ? Math.pow(u / 0.85, 2.4) : Math.max(0, 1 - (u - 0.85) / 0.15);
+    }
+    mul(bp, env);
+    s.add(0, bp, 0.5);
+    reverb(s, 0.35);
+    return s;
+  },
   /** klik relai/termostat */
   click: () => {
     const n = Math.round(0.12 * SR);

@@ -2201,6 +2201,150 @@ const renderSetup = () => {
 
 };
 
+
+// ---------------------------------------------------------------- PUSTAKA ASET (pemilik 2026-12-18): SFX, musik, transisi, aset sendiri
+const MOOD_LABEL = {
+  "ceria-fokus": "😊 Ceria fokus", "tenang-positif": "🌿 Tenang positif", "megah-petualangan": "🏔 Megah petualangan", "penasaran-playful": "🤔 Penasaran playful",
+  "kagum-ambient": "🌌 Kagum ambient", "lembut-reflektif": "🌧 Lembut reflektif", sinematik: "🎬 Sinematik", "elektronik-modern": "⚡ Elektronik modern",
+  "percaya-diri": "😎 Percaya diri", "ringan-upbeat": "🎈 Ringan upbeat", "hangat-ceria": "☀ Hangat ceria", "twist-misterius": "🕵 Twist misterius",
+};
+const TRANSISI_INFO = [
+  ["dorong", "Dorong", "Layar lama & baru terdorong bersama ke atas/bawah/kiri/kanan", 2.4],
+  ["kibas", "Kibas (whip pan)", "Dorongan sangat cepat dengan garis buram searah", 7.4],
+  ["geser-meja", "Geser meja", "Kamera mundur, menyeberang meja, maju ke kertas berikutnya", 3.7],
+  ["tembus", "Tembus", "Kamera menembus adegan, adegan baru datang dari kedalaman", 8.8],
+  ["fokus", "Pindah fokus", "Yang lama mengabur, yang baru menajam pelan", 5.4],
+  ["tempel", "Tempel", "Kertas/foto baru dibanting ke meja menimpa yang lama", 0.8],
+  ["sobek", "Sobek", "Adegan lama robek di tengah, sobekannya terlempar", 10.3],
+  ["balik", "Balik kartu", "Kartu dibalik 3D di atas meja", 11.9],
+  ["glitch", "Glitch VHS", "Gangguan video lama — khusus montase arsip", 13.8],
+  ["cahaya", "Bocoran cahaya", "Cahaya film hangat menyapu layar (pengganti kilat putih)", 15.0],
+  ["iris", "Iris", "Lingkaran membuka dari tengah, seperti sorotan detektif", 16.7],
+  ["zoom-mundur", "Zoom mundur", "Kamera menjauh: adegan lama mengecil, yang baru terungkap", 18.3],
+  ["putar", "Putar", "Whip berputar dengan buram, berganti di puncak putaran", 20.0],
+  ["tirai", "Tirai", "Adegan baru terbuka lewat bilah-bilah tirai berurutan", 21.5],
+];
+S.pus = { tab: "sfx", kat: "", mood: "", cari: "", fav: false };
+const pusUrl = (f) => `/pustaka-file?f=${encodeURIComponent(f)}`;
+const renderPustaka = async () => {
+  $("#page-title").textContent = "Pustaka aset";
+  $("#page-sub").textContent = "SFX · musik · transisi — untuk semua studio";
+  const P = (S.pustaka = S.pustaka || (await api("/api/pustaka").catch((e) => ({ galat: e.message }))));
+  if (P.galat) return ($("#view").innerHTML = `<div class="card"><p class="err">${esc(P.galat)}</p></div>`);
+  const u = S.pus;
+  const fav = new Set(P.favorit);
+  const q = u.cari.trim().toLowerCase();
+  const tabs = [["sfx", `🔊 SFX (${P.sfx.suara.length})`], ["musik", `🎵 Musik (${P.lagu.length})`], ["transisi", `🎞 Transisi (${TRANSISI_INFO.length})`], ["saya", `📁 Aset saya (${P.saya.sfx.length + P.saya.musik.length})`]];
+  const bintang = (id) => `<button class="btn sm ghost" data-pus-fav="${esc(id)}" title="Favorit (didahulukan saat AI memilih)">${fav.has(id) ? "★" : "☆"}</button>`;
+  const putar = (f, id) => `<button class="btn sm" data-pus-play="${esc(f)}" data-pus-id="${esc(id)}">▶</button>`;
+  let isi = "";
+  if (u.tab === "sfx") {
+    const L = P.sfx.suara.filter((x) => (!u.kat || x.kategori === u.kat) && (!u.fav || fav.has(x.id)) && (!q || `${x.nama} ${x.tag.join(" ")} ${x.ket ?? ""} ${(x.cocok ?? []).join(" ")}`.toLowerCase().includes(q)));
+    isi = `<div class="pus-chips">${[["", "Semua"], ...Object.entries(P.sfx.kategori)].map(([k, n]) => `<button class="chip ${u.kat === k ? "on" : ""}" data-pus-kat="${esc(k)}">${esc(n)} <small>${k ? P.sfx.suara.filter((x) => x.kategori === k).length : P.sfx.suara.length}</small></button>`).join("")}</div>
+      <div class="pus-list">${L.slice(0, 400).map((x) => `<div class="pus-row">${putar(x.file, x.id)}<div class="pus-main"><b>${esc(x.nama)}</b> <span class="muted">${x.durasi.toFixed(2)} dtk · ${esc(P.sfx.kategori[x.kategori] ?? x.kategori)}</span>${x.ket ? `<div class="hint">${esc(x.ket)}</div>` : ""}</div><span class="chip" title="${esc(x.tautan ?? "")}">${esc(x.sumber)} · ${esc(x.lisensi)}</span>${bintang(x.id)}</div>`).join("")}${L.length > 400 ? `<p class="hint">…${L.length - 400} lainnya — persempit dengan kategori/cari</p>` : ""}${L.length ? "" : `<p class="muted">Tidak ada yang cocok.</p>`}</div>`;
+  } else if (u.tab === "musik") {
+    const L = P.lagu.filter((x) => (!u.mood || x.mood === u.mood) && (!u.fav || fav.has(x.id)) && (!q || x.judul.toLowerCase().includes(q)));
+    const belum = P.lagu.filter((x) => !x.terpasang).length;
+    isi = `${belum ? `<div class="callout">${belum} lagu belum terpasang di komputer ini. Pasang paket musik per mood (ZIP <code>ainemo-musik-&lt;mood&gt;-&lt;versi&gt;.zip</code>): <label class="btn sm primary" style="cursor:pointer">Pasang paket musik<input type="file" id="pus-musik-zip" accept=".zip" hidden /></label></div>` : ""}
+      <p class="hint">Mood ditentukan otomatis dari tempo, energi, dan kunci lagu. Kalau kurang pas, ganti mood-nya di sini — AI akan memakai pilihanmu. ★ favorit didahulukan.</p>
+      <div class="pus-chips">${[["", "Semua"], ...Object.entries(MOOD_LABEL)].map(([k, n]) => `<button class="chip ${u.mood === k ? "on" : ""}" data-pus-mood="${esc(k)}">${esc(n)} <small>${k ? P.lagu.filter((x) => x.mood === k).length : P.lagu.length}</small></button>`).join("")}</div>
+      <div class="pus-list">${L.map((x) => `<div class="pus-row">${x.terpasang ? putar(x.file, x.id) : `<span class="btn sm ghost" title="belum terpasang">⤓</span>`}<div class="pus-main"><b>${esc(x.judul)}</b> <span class="muted">${fmtSec(x.durasi)} · ±${x.tempo} bpm · energi ${esc(x.energi)}</span></div>
+        <select data-pus-ubah="${esc(x.id)}">${Object.entries(MOOD_LABEL).map(([k, n]) => `<option value="${k}" ${x.mood === k ? "selected" : ""}>${esc(n)}${x.moodAsli === k && x.mood !== k ? " (otomatis)" : ""}</option>`).join("")}</select>
+        <span class="chip" title="${esc(x.tautan ?? "")}">${esc(x.sumber)} · ${esc(x.lisensi)}</span>${bintang(x.id)}</div>`).join("") || `<p class="muted">Tidak ada yang cocok.</p>`}</div>`;
+  } else if (u.tab === "transisi") {
+    isi = `<p class="hint">Transisi dipilih otomatis oleh "sutradara transisi": tidak pernah sama 2× berturut-turut, arah selalu berganti, transisi berat dijatah. Klik nama untuk melihat contohnya.</p>
+      <video id="pus-trans-video" controls preload="metadata" src="${pusUrl("pustaka/transisi/contoh.mp4")}" style="max-width:300px;float:right;margin:0 0 12px 12px" onerror="this.remove()"></video>
+      <div class="pus-list">${TRANSISI_INFO.map(([id, n, d, t]) => `<div class="pus-row"><button class="btn sm" data-pus-trans="${t}">▶</button><div class="pus-main"><b>${esc(n)}</b> <span class="muted">${esc(id)}</span><div class="hint">${esc(d)}</div></div></div>`).join("")}</div>`;
+  } else {
+    const baris = (x) => `<div class="pus-row">${putar(x.file, x.id)}<div class="pus-main"><b>${esc(x.nama)}</b> <span class="muted">${fmtSize(x.ukuran)}</span></div>${bintang(x.id)}</div>`;
+    isi = `<p class="hint">Aset milikmu sendiri (folder <code>aset-saya</code>, tidak pernah disentuh pembaruan). Pastikan kamu punya hak memakainya secara komersial.</p>
+      <div class="inline"><label class="btn" style="cursor:pointer">＋ Tambah SFX<input type="file" data-pus-unggah="sfx" accept="audio/*" multiple hidden /></label><label class="btn" style="cursor:pointer">＋ Tambah musik<input type="file" data-pus-unggah="musik" accept="audio/*" multiple hidden /></label></div>
+      <h3>SFX</h3><div class="pus-list">${P.saya.sfx.map(baris).join("") || `<p class="muted">Belum ada.</p>`}</div>
+      <h3>Musik</h3><div class="pus-list">${P.saya.musik.map(baris).join("") || `<p class="muted">Belum ada.</p>`}</div>`;
+  }
+  $("#view").innerHTML = `<div class="card">
+    <div class="card-head"><h2>🎧 Pustaka aset</h2><div class="inline"><input id="pus-cari" placeholder="cari… (mis. whoosh, kertas, piano)" value="${esc(u.cari)}" /><label class="inline" style="gap:4px"><input type="checkbox" id="pus-fav" ${u.fav ? "checked" : ""} /> ★ saja</label></div></div>
+    <div class="pus-tabs">${tabs.map(([k, n]) => `<button class="btn ${u.tab === k ? "primary" : "ghost"}" data-pus-tab="${k}">${n}</button>`).join("")}</div>
+    ${isi}<audio id="pus-audio" hidden></audio></div>`;
+};
+document.addEventListener("click", async (e) => {
+  if (location.hash !== "#/pustaka") return;
+  const t = e.target.closest("[data-pus-tab],[data-pus-kat],[data-pus-mood],[data-pus-play],[data-pus-fav],[data-pus-trans]");
+  if (!t) return;
+  const a = $("#pus-audio");
+  if (t.dataset.pusTab) S.pus.tab = t.dataset.pusTab;
+  else if (t.dataset.pusKat !== undefined) S.pus.kat = t.dataset.pusKat;
+  else if (t.dataset.pusMood !== undefined) S.pus.mood = t.dataset.pusMood;
+  else if (t.dataset.pusPlay) {
+    const src = pusUrl(t.dataset.pusPlay);
+    if (a.dataset.src === src && !a.paused) {
+      a.pause();
+      t.textContent = "▶";
+      return;
+    }
+    document.querySelectorAll("[data-pus-play]").forEach((b) => (b.textContent = "▶"));
+    a.src = src;
+    a.dataset.src = src;
+    a.play().catch(() => {});
+    t.textContent = "⏸";
+    a.onended = () => (t.textContent = "▶");
+    return;
+  } else if (t.dataset.pusFav) {
+    const on = !S.pustaka.favorit.includes(t.dataset.pusFav);
+    const r = await api("/api/pustaka/favorit", { method: "POST", body: JSON.stringify({ id: t.dataset.pusFav, on }) });
+    S.pustaka.favorit = r.favorit;
+    t.textContent = on ? "★" : "☆";
+    return;
+  } else if (t.dataset.pusTrans) {
+    const v = $("#pus-trans-video");
+    if (v) {
+      v.currentTime = Number(t.dataset.pusTrans);
+      v.play().catch(() => {});
+    }
+    return;
+  }
+  renderPustaka();
+});
+document.addEventListener("change", async (e) => {
+  if (location.hash !== "#/pustaka") return;
+  const t = e.target;
+  if (t.id === "pus-fav") {
+    S.pus.fav = t.checked;
+    return renderPustaka();
+  }
+  if (t.dataset?.pusUbah) {
+    await api("/api/pustaka/mood", { method: "POST", body: JSON.stringify({ id: t.dataset.pusUbah, mood: t.value }) });
+    S.pustaka = null;
+    toast("Mood lagu disimpan");
+    return renderPustaka();
+  }
+  if (t.dataset?.pusUnggah && t.files?.length) {
+    for (const f of t.files) await fetch(`/api/pustaka/unggah?jenis=${t.dataset.pusUnggah}&nama=${encodeURIComponent(f.name)}`, { method: "POST", body: f });
+    S.pustaka = null;
+    toast(`${t.files.length} file ditambahkan`);
+    return renderPustaka();
+  }
+  if (t.id === "pus-musik-zip" && t.files?.[0]) {
+    toast("Memasang paket musik…");
+    const r = await fetch("/api/pustaka/pasang-musik", { method: "POST", body: t.files[0] }).then((x) => x.json());
+    if (r.error) return toast(r.error, true);
+    toast(`✔ ${r.jumlah} lagu "${r.mood}" terpasang`);
+    S.pustaka = null;
+    return renderPustaka();
+  }
+});
+document.addEventListener("input", (e) => {
+  if (location.hash !== "#/pustaka" || e.target.id !== "pus-cari") return;
+  S.pus.cari = e.target.value;
+  clearTimeout(S.pusT);
+  S.pusT = setTimeout(async () => {
+    await renderPustaka();
+    const c = $("#pus-cari");
+    c.focus();
+    c.setSelectionRange(c.value.length, c.value.length);
+  }, 250);
+});
+
 const route = async () => {
   const pm = $("#pmenu");
   if (pm) pm.open = false;
@@ -2215,6 +2359,14 @@ const route = async () => {
   }
   if (S.meta?.edition === "kit" && (!S.setup?.license?.ok || !S.setup?.done)) {
     location.hash = "#/setup";
+    return;
+  }
+  if (kind === "pustaka") {
+    S.slug = null;
+    S.detail = null;
+    if (!S.es || S.es.url.includes("slug=")) connect(null);
+    await renderPustaka();
+    renderSide();
     return;
   }
   if (kind === "galeri") {

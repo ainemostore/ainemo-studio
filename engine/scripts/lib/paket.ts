@@ -13,6 +13,7 @@
  * Sumber (## Sumber di script.md) dan kredit model 3D CC BY ditambahkan otomatis.
  */
 import { ANATOMI_CREDIT, ANATOMI_TEMPLATES } from "./anatomi-data.ts";
+import { proj } from "./paths.ts";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
@@ -84,6 +85,12 @@ export const readCredits = (slug: string, sceneJson: string) => {
     if (!existsSync(f)) continue;
     const l = JSON.parse(readFileSync(f, "utf8")) as { credit?: string | null };
     if (l.credit) credits.push(l.credit);
+  }
+  // musik pustaka (CC0, kredit tidak wajib tapi dicantumkan sebagai bukti lisensi)
+  const mj = join(proj(slug).build, "music.json");
+  if (existsSync(mj)) {
+    const m = JSON.parse(readFileSync(mj, "utf8")) as { judul?: string; sumber?: string; lisensi?: string };
+    if (m.judul) credits.push(`Musik: "${m.judul}" — ${m.sumber ?? "FreePD"} (${m.lisensi ?? "CC0 1.0"})`);
   }
   return credits;
 };

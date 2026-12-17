@@ -426,3 +426,16 @@ p.apip-saldo { background: none; border: 0; padding: 0; }
 /* paket gaya (2026-12-17) */
 .paket-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
 .paket-list li { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+/* pustaka aset (2026-12-18) */
+.pus-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 12px}
+.pus-chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.pus-chips .chip{cursor:pointer;border:1px solid var(--line,#ddd);background:transparent}
+.pus-chips .chip.on{background:var(--ink,#111);color:#fff}
+.pus-chips .chip small{opacity:.6;margin-left:4px}
+.pus-list{display:flex;flex-direction:column;gap:4px;max-height:62vh;overflow:auto}
+.pus-row{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:10px;border:1px solid var(--line,#eee)}
+.pus-row .pus-main{flex:1;min-width:0}
+.pus-row .pus-main .hint{margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pus-row select{max-width:190px}
+#pus-cari{min-width:260px}

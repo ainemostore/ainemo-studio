@@ -25,6 +25,7 @@ import { ainemoKey, anthropicKey, saveSecret, sketchfabToken } from "./lib/asset
 import { readMesin } from "./lib/mesin.ts";
 import { paketDir } from "./lib/paket.ts";
 import { BRAND, ENGINE, OUTPUT, PROJECTS, ROOT, findStrayVoice, findUserMusic, listOutput, proj } from "./lib/paths.ts";
+import { bacaPustaka, bacaSaya, DIR_SAYA, fileAman, pasangMusik, simpanSaya } from "./lib/pustaka.ts";
 import { pindahProyekSuara, slugTerkini } from "./lib/pindah-suara.ts";
 import { edition, isKit, readConfig, writeConfig } from "./lib/edition.ts";
 import { activateLicense, licenseStatus, studioBerlisensi } from "./lib/license.ts";
@@ -72,6 +73,8 @@ const MIME: Record<string, string> = {
   ".mp4": "video/mp4",
   ".mp3": "audio/mpeg",
   ".wav": "audio/wav",
+  ".ogg": "audio/ogg",
+  ".flac": "audio/flac",
   ".m4a": "audio/mp4",
   ".srt": "text/plain; charset=utf-8",
   ".txt": "text/plain; charset=utf-8",
@@ -1559,6 +1562,11 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
     return fail(res, 404, "media tidak dikenal");
   }
 
+  // file audio/video pustaka aset (SFX, musik, contoh transisi, aset-saya)
+  if (method === "GET" && path === "/pustaka-file") {
+    const f = fileAman(url.searchParams.get("f") ?? "");
+    return f ? sendFile(req, res, f) : fail(res, 400, "path tidak diizinkan");
+  }
   if (seg[0] !== "api") return fail(res, 404, "tidak ditemukan");
 
   // --- edisi jual: kunci API produksi sampai lisensi aktif
@@ -1791,6 +1799,57 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
   }
   if (method === "GET" && path === "/api/projects") return send(res, 200, listProjects());
   // --- galeri uji Buku Visual Geografi (pemilik 2026-12-17, nomor 4)
+  // ------------------------------------------------ PUSTAKA ASET (SFX, musik, transisi; pemilik 2026-12-18)
+  if (method === "GET" && path === "/api/pustaka") return send(res, 200, bacaPustaka());
+  if (method === "POST" && path === "/api/pustaka/favorit") {
+    const b = JSON.parse((await readBody(req)) || "{}") as { id?: string; on?: boolean };
+    if (!b.id) return fail(res, 400, "id kosong");
+    const sy = bacaSaya();
+    sy.favorit = b.on ? [...new Set([...sy.favorit, b.id])] : sy.favorit.filter((x) => x !== b.id);
+    simpanSaya(sy);
+    return send(res, 200, { ok: true, favorit: sy.favorit });
+  }
+  if (method === "POST" && path === "/api/pustaka/mood") {
+    const b = JSON.parse((await readBody(req)) || "{}") as { id?: string; mood?: string | null };
+    if (!b.id) return fail(res, 400, "id kosong");
+    const sy = bacaSaya();
+    if (b.mood) sy.mood[b.id] = b.mood;
+    else delete sy.mood[b.id];
+    simpanSaya(sy);
+    return send(res, 200, { ok: true });
+  }
+  if (method === "POST" && path === "/api/pustaka/unggah") {
+    // aset milik pengguna: ?jenis=sfx|musik&nama=<file>
+    const jenis = url.searchParams.get("jenis") === "musik" ? "musik" : "sfx";
+    const nama = (url.searchParams.get("nama") ?? "").replace(/[^\w .()-]+/g, "_").slice(0, 120);
+    if (!/\.(wav|mp3|ogg|m4a|flac)$/i.test(nama)) return fail(res, 400, "format harus wav/mp3/ogg/m4a/flac");
+    const d = join(DIR_SAYA, jenis);
+    mkdirSync(d, { recursive: true });
+    const ws = createWriteStream(join(d, nama));
+    let n = 0;
+    for await (const c of req as AsyncIterable<Buffer>) {
+      n += c.length;
+      if (n > 300e6) return fail(res, 400, "berkas terlalu besar (maks. 300 MB)");
+      if (!ws.write(c)) await new Promise((r) => ws.once("drain", r));
+    }
+    await new Promise<void>((ok) => ws.end(() => ok()));
+    return send(res, 200, { ok: true });
+  }
+  if (method === "POST" && path === "/api/pustaka/pasang-musik") {
+    const tmp = join(ROOT, `.musik-unggah-${Date.now()}.zip`);
+    try {
+      const ws = createWriteStream(tmp);
+      for await (const c of req as AsyncIterable<Buffer>) if (!ws.write(c)) await new Promise((r) => ws.once("drain", r));
+      await new Promise<void>((ok) => ws.end(() => ok()));
+      const log: string[] = [];
+      const m = pasangMusik(tmp, sidik, (x) => log.push(x));
+      return send(res, 200, { ok: true, ...m, log });
+    } catch (e) {
+      return fail(res, 400, (e as Error).message);
+    } finally {
+      rmSync(tmp, { force: true });
+    }
+  }
   if (method === "GET" && path === "/api/galeri") {
     const g = bacaGaleri();
     const v = (f: string) => (existsSync(f) ? `?v=${statSync(f).mtimeMs | 0}` : null);

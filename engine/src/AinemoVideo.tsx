@@ -3,7 +3,9 @@
  * jadi lapisannya tidak bisa diedit per-elemen di Studio — ubah scene.json lalu muat ulang.
  */
 import React, { useMemo } from "react";
-import { AbsoluteFill, Sequence, staticFile, type CalculateMetadataFunction } from "remotion";
+import { AbsoluteFill, Sequence, staticFile, useCurrentFrame, type CalculateMetadataFunction } from "remotion";
+import { LapisTransisi, SfxTransisi } from "./dokumenter/transisi.tsx";
+import type { ResolvedScene } from "./scene/timing.ts";
 import { z } from "zod";
 import { Soundtrack } from "./audio/Soundtrack.tsx";
 import { Logo, Subtitles } from "./overlay/Overlay.tsx";
@@ -54,13 +56,37 @@ export const AinemoVideo: React.FC<AinemoProps> = ({ slug, style, project, capti
     <AbsoluteFill style={{ backgroundColor: "#0e1018" }}>
       {resolved.scenes.map((s) => (
         <Sequence key={s.spec.id} from={s.from} durationInFrames={s.durationInFrames + s.ekor} premountFor={45} name={`Adegan ${s.index + 1} · ${s.spec.id} · ${s.style}`}>
-          <SceneCanvas scene={s} />
+          {s.modernIn || s.modernOut ? (
+            <AdeganBertransisi scene={s}>
+              <SceneCanvas scene={s} />
+            </AdeganBertransisi>
+          ) : (
+            <SceneCanvas scene={s} />
+          )}
         </Sequence>
       ))}
+      {/* SFX transisi modern dari pustaka (titik sinkron di puncak gerak) */}
+      {resolved.scenes.map((s) => (s.modernIn ? <SfxTransisi key={`sfx-${s.spec.id}`} jenis={s.modernIn.jenis} puncak={s.from + s.modernIn.T / 2} kunci={`${slug}${s.index}`} /> : null))}
       <Logo />
       <Subtitles captions={captions} />
       <QaLabels />
       <Soundtrack project={project} resolved={resolved} captions={captions} manifest={manifest} base={`projects/${slug}`} />
     </AbsoluteFill>
+  );
+};
+
+/** transisi modern (semua studio kecuali Geografi, pemilik 2026-12-18): frame lokal Sequence → progres masuk/keluar */
+const AdeganBertransisi: React.FC<{ scene: ResolvedScene; children: React.ReactNode }> = ({ scene, children }) => {
+  const f = useCurrentFrame();
+  const mi = scene.modernIn;
+  const mo = scene.modernOut;
+  return (
+    <LapisTransisi
+      id={`t${scene.index}`}
+      masuk={mi && mi.T > 0 ? { jenis: mi.jenis, arah: mi.arah, p: Math.min(1, Math.max(0, f / mi.T)) } : null}
+      keluar={mo && mo.T > 0 ? { jenis: mo.jenis, arah: mo.arah, p: Math.min(1, Math.max(0, (f - scene.durationInFrames) / mo.T)) } : null}
+    >
+      {children}
+    </LapisTransisi>
   );
 };

@@ -43,7 +43,8 @@ export const collectSfx = (resolved: ResolvedProject, fps: number): SfxEvent[] =
   const ev: SfxEvent[] = [];
   for (const s of resolved.scenes) {
     // potongan adegan sinematik: desis transisi tepat saat potong-zoom
-    if (s.spec.cinematic && s.from > 0) ev.push({ frame: Math.max(0, s.from - 2), name: s.matchIn ? "swoosh" : "transit", volume: s.matchIn ? 0.35 : 0.55 });
+    // transisi modern punya SFX sendiri dari pustaka (AinemoVideo → SfxTransisi), jadi "transit" tidak diputar dobel
+    if (s.spec.cinematic && s.from > 0 && !s.modernIn) ev.push({ frame: Math.max(0, s.from - 2), name: s.matchIn ? "swoosh" : "transit", volume: s.matchIn ? 0.35 : 0.55 });
     if (s.whipOut) ev.push({ frame: s.from + s.durationInFrames - Math.round(WHIP_SEC * fps) - 2, name: "whoosh", volume: 0.9 });
     for (const o of s.spec.foreground) {
       for (const a of o.anim) {

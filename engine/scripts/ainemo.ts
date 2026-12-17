@@ -16,7 +16,7 @@ import { analyzeCoverage, coverageProblem } from "./lib/coverage.ts";
 import { alignToScript, dedupeOverlaps, narrationText, readJson, readNarration, toSrt, transcribeVoice } from "./lib/captions.ts";
 import { generateMusic } from "./lib/music.ts";
 import { checkGaya, GAYA_LABEL } from "./lib/gaya-bahasa.ts";
-import { BRAND, ENGINE, PUBLIC, ROOT, findStrayVoice, findUserMusic, proj } from "./lib/paths.ts";
+import { BRAND, ENGINE, OUTPUT, PROJECTS, PUBLIC, ROOT, findStrayVoice, findUserMusic, proj } from "./lib/paths.ts";
 import { requireLicense, requireStudio } from "./lib/license.ts";
 import { narasiDariCaption, pindahProyekSuara, tulisNarasi } from "./lib/pindah-suara.ts";
 import { studioDariNaskah } from "../src/scene/studios.ts";
@@ -34,6 +34,11 @@ import { edition } from "./lib/edition.ts";
 import { studioDariKategori as studioKat } from "../src/scene/studios.ts";
 import { FORMAT_IDS, FORMATS, formatDariNaskah, isFormat, moodFormat } from "../src/scene/format.ts";
 import { ANATOMI_TEMPLATES, ensureAnatomi } from "./lib/anatomi-data.ts";
+import { ambilArtikel, ambilCommons, ambilPexels, detik, dirAset, indeksAset, jalankanBelanja, periksaWajah, potongKlip, salinAsetPakai, siapkanFoto } from "./lib/aset.ts";
+import { saveSecret } from "./lib/assets.ts";
+import { bacaPustaka, pilihLagu } from "./lib/pustaka.ts";
+const pilihLaguId = (id: string) => bacaPustaka().lagu.find((l) => l.id === id && l.terpasang) ?? null;
+import { periksaHukum } from "./lib/penjaga-hukum.ts";
 
 const [, , cmd, ...rest] = process.argv;
 const flags: Record<string, string | true> = {};
@@ -53,7 +58,7 @@ for (let i = 0; i < rest.length; i++) {
  */
 const activityFile = (() => {
   const slug = pos[0];
-  if (!slug || !/^[a-z0-9-]+$/.test(slug) || ["new", "catalog", "sfx", "music-test", "demo", "asset", "asset-search", "cek-mesin", "geo-data"].includes(cmd ?? "")) return null;
+  if (!slug || !/^[a-z0-9-]+$/.test(slug) || ["new", "catalog", "sfx", "music-test", "demo", "asset", "asset-search", "cek-mesin", "geo-data", "uji-transisi"].includes(cmd ?? "")) return null;
   return join(proj(slug).build, "activity.log");
 })();
 const activity = (line: string) => {
@@ -132,14 +137,37 @@ const moodOf = (pr: ProjectSpec, slug?: string): Mood => {
 };
 
 /** Musik: milik pengguna bila ada, jika tidak dibuat (ulang bila mood/durasi berubah). */
+/**
+ * Musik latar: (1) file musik milik pengguna di audio/, (2) lagu PUSTAKA sesuai mood (CC0, pemilik 2026-12-18; lagu yang
+ * baru dipakai video sebelumnya dihindari, favorit didahulukan, mood bisa dikoreksi di tab Pustaka), (3) generator kode.
+ * Tulis `- Musik: generator` di kepala script.md untuk memaksa generator.
+ */
 const ensureMusic = (slug: string, pr: ProjectSpec, seconds: number, accents: number[] = []) => {
   const p = proj(slug);
   const user = findUserMusic(p.audioDir);
   if (user) return { file: user, user: true };
   const metaPath = join(p.build, "music.json");
   const mood = moodOf(pr, slug);
+  const paksaGenerator = existsSync(p.script) && /^-\s*Musik:\s*generator/im.test(readFileSync(p.script, "utf8"));
+  const riwayatF = join(ROOT, "aset-saya", "riwayat-musik.json");
+  const riwayat = existsSync(riwayatF) ? readJson<{ slug: string; id: string }[]>(riwayatF) : [];
+  const have = existsSync(metaPath) ? readJson<{ mood: string; seconds: number; lagu?: string }>(metaPath) : null;
+  const lagu = paksaGenerator ? null : (have?.lagu && have.mood === mood ? pilihLaguId(have.lagu) : null) ?? pilihLagu(mood, slug, seconds, riwayat.filter((r) => r.slug !== slug).slice(-12).map((r) => r.id));
+  if (lagu) {
+    const want = { mood, seconds: Math.ceil(seconds), lagu: lagu.id, judul: lagu.judul, sumber: lagu.sumber, lisensi: lagu.lisensi };
+    if (!existsSync(p.music) || JSON.stringify(have) !== JSON.stringify(want)) {
+      mkdirSync(p.build, { recursive: true });
+      log(`• musik pustaka "${lagu.judul}" (${lagu.sumber}, ${lagu.lisensi}) mood "${mood}" ${want.seconds} dtk…`);
+      const s = want.seconds;
+      const r = spawnSync("ffmpeg", ["-hide_banner", "-v", "error", "-y", "-stream_loop", "-1", "-i", join(ENGINE, "public", lagu.file), "-t", String(s), "-af", `afade=t=in:d=1.2,afade=t=out:st=${Math.max(0, s - 3)}:d=3,loudnorm=I=-18.5:TP=-2:LRA=11`, "-ar", "48000", "-ac", "2", p.music], { encoding: "utf8" });
+      if (r.status !== 0) die(`gagal menyiapkan musik pustaka: ${r.stderr}`);
+      writeFileSync(metaPath, JSON.stringify(want));
+      mkdirSync(join(ROOT, "aset-saya"), { recursive: true });
+      writeFileSync(riwayatF, JSON.stringify([...riwayat.filter((x) => x.slug !== slug), { slug, id: lagu.id }].slice(-60), null, 1));
+    }
+    return { file: p.music, user: false };
+  }
   const want = { mood, seconds: Math.ceil(seconds), seed: slug, accents: accents.map((a) => Math.round(a * 100) / 100) };
-  const have = existsSync(metaPath) ? readJson<typeof want>(metaPath) : null;
   if (!existsSync(p.music) || JSON.stringify(have) !== JSON.stringify(want)) {
     mkdirSync(p.build, { recursive: true });
     log(`• membuat musik mood "${mood}" ${want.seconds} dtk…`);
@@ -188,6 +216,8 @@ const prepare = (slug: string, opts: { requireVoice: boolean }) => {
     visualSalt: pilihGaram(pr, slug, log),
   };
   writeFileSync(join(p.publicDir, "manifest.json"), JSON.stringify(manifest, null, 2));
+  const nAset = salinAsetPakai(slug, p.publicDir); // studio 3D Explainer Documentary: klip & foto pilihan
+  if (nAset) log(`• aset nyata: ${nAset} file → public/projects/${slug}/aset/`);
   log(`✔ prepare ${slug}: suara ${withVoice ? `${voiceDur!.toFixed(1)} dtk` : "—"}, musik ${music.user ? "milik pengguna" : "generator"}`);
   return { pr, manifest };
 };
@@ -253,7 +283,7 @@ const styleFlag = () => {
 };
 
 /** perintah produksi yang butuh lisensi di edisi jual (edisi pribadi: tidak pernah diperiksa) */
-const LICENSED = new Set(["new", "paket", "asset-search", "asset", "naskah", "music", "music-test", "transcribe", "pindah-suara", "validate", "prepare", "still", "storyboard", "demo", "studio", "render", "sfx"]);
+const LICENSED = new Set(["new", "paket", "asset-search", "asset", "naskah", "music", "music-test", "transcribe", "pindah-suara", "validate", "prepare", "still", "storyboard", "demo", "studio", "render", "sfx", "aset", "ambil-aset", "klip", "foto", "wajah", "belanja", "cek-hukum"]);
 
 /** proyek studio Geografi? (kategori Geografi) — dipakai gerbang storyboard & galeri */
 const proyekGeo = (pr: ProjectSpec) => studioKat(pr.category) === "geografi-3d";
@@ -822,6 +852,119 @@ const main = async () => {
       log(`✔ dihapus:\n  ${removed.join("\n  ") || "(tidak ada)"}\n✔ disimpan: ${kept.length ? kept.join(", ") : "tidak ada video (proyek dibuang)"}`);
       break;
     }
+    case "aset": {
+      // indeks aset nyata: potong shot, lembar kontak, transkrip (AI melihat lembar kontak, bukan video utuh)
+      const slug = need(pos[0], "slug");
+      await indeksAset(slug, { transkrip: !!flags.transkrip, bahasa: flags.bahasa as string | undefined, model: flags.model as string | undefined, log });
+      log(`→ baca projects/${slug}/aset/indeks.md lalu lihat lembar kontaknya`);
+      break;
+    }
+    case "ambil-aset": {
+      if (typeof flags["pexels-key"] === "string") {
+        saveSecret("pexels", flags["pexels-key"] as string);
+        log("✔ API key Pexels disimpan (engine/.secrets.json)");
+        if (!pos[0]) break;
+      }
+      const slug = need(pos[0], "slug");
+      const urls = rest.flatMap((a, i) => (a === "--url" ? [rest[i + 1]] : a.startsWith("--url=") ? [a.slice(6)] : [])).filter(Boolean);
+      const cari = rest.flatMap((a, i) => (a === "--cari" ? [rest[i + 1]] : a.startsWith("--cari=") ? [a.slice(7)] : [])).filter(Boolean);
+      if (!urls.length && !cari.length) die('beri --url <artikel> dan/atau --cari "<kata kunci>"');
+      const jumlah = Number(flags.jumlah ?? 6);
+      const sumber = (flags.sumber as string) ?? "commons";
+      const video = !!flags.video;
+      for (const u of urls) {
+        try {
+          await ambilArtikel(slug, u, log);
+        } catch (e) {
+          log(`! artikel gagal: ${u} — ${(e as Error).message}`);
+        }
+      }
+      for (const k of cari) {
+        for (const s of sumber === "semua" ? ["commons", "pexels"] : [sumber]) {
+          try {
+            if (s === "pexels") await ambilPexels(slug, k, { jumlah, video, log });
+            else await ambilCommons(slug, k, { jumlah, video, log });
+          } catch (e) {
+            log(`! ${s} "${k}": ${(e as Error).message}`);
+          }
+        }
+      }
+      log(`→ lanjut: npm run ainemo -- aset ${slug}   (folder: ${dirAset(slug).d})`);
+      break;
+    }
+    case "klip": {
+      const slug = need(pos[0], "slug");
+      const id = need(pos[1], "id shot (mis. V2-07)");
+      const r = potongKlip(slug, id, {
+        mulai: typeof flags.mulai === "string" ? detik(flags.mulai) : undefined,
+        selesai: typeof flags.selesai === "string" ? detik(flags.selesai) : undefined,
+        suara: !!flags.suara,
+        nama: flags.nama as string | undefined,
+      });
+      log(`✔ klip ${r.durasi.toFixed(1)} dtk → ${r.out}${r.sumber ? ` (sumber: ${r.sumber})` : " ⚠ sumber belum dicatat"}`);
+      break;
+    }
+    case "uji-transisi": {
+      // klip uji transisi modern di studio 3D (pemilik 2026-12-18) — dirender di GPU pemilik, tanpa suara
+      const daftar = (pos.length ? pos : readdirSync(PROJECTS).filter((d) => d.startsWith("uji-tr-"))).filter((d) => existsSync(proj(d).scene));
+      if (!daftar.length) die("tidak ada proyek uji-tr-* di projects/");
+      // prepare DULU semua proyek: bundle menyalin public/ saat dibuat, jadi manifest harus sudah ada sebelum bundle
+      // data berat yang dipakai templat (anatomi asli) diunduh dulu — sama seperti still/render
+      if (daftar.some((d) => ANATOMI_TEMPLATES.some((k) => readFileSync(proj(d).scene, "utf8").includes(`"${k}"`)))) await ensureAnatomi(log);
+      const siap = daftar.map((slug) => ({ slug, pr: prepare(slug, { requireVoice: false }).pr }));
+      const serveUrl = await makeBundle(log);
+      const dirOut = join(OUTPUT, "uji");
+      mkdirSync(dirOut, { recursive: true });
+      for (const { slug, pr } of siap) {
+        const res = resolveProject(pr, [], pr.durationSec, VIDEO.fps);
+        const tr = res.scenes.filter((s) => s.modernIn);
+        if (!tr.length) {
+          log(`! ${slug}: tidak ada transisi modern`);
+          continue;
+        }
+        const a = Math.max(0, tr[0].from - 45);
+        const b = tr[tr.length - 1].from + tr[tr.length - 1].modernIn!.T + 45;
+        const out = join(dirOut, `transisi-${slug.replace(/^uji-tr-/, "")}.mp4`);
+        log(`• ${slug}: ${tr.map((s) => s.modernIn!.jenis).join(", ")} (frame ${a}–${b})`);
+        await renderVideo({ serveUrl, compId: "Ainemo", inputProps: { slug, style: "auto" }, output: out, concurrency: Number(flags.concurrency ?? 6), frameRange: [a, b], log });
+        log(`✔ ${out}`);
+      }
+      break;
+    }
+    case "cek-hukum": {
+      // ide 4: angka bersumber + kata tuduhan berstatus hukum (galat = wajib diperbaiki sebelum render)
+      const slug = need(pos[0], "slug");
+      const p = proj(slug);
+      if (!existsSync(p.script)) die(`script.md belum ada: ${p.script}`);
+      const tm = periksaHukum(readFileSync(p.script, "utf8"), p.dir);
+      for (const x of tm) log(`${x.tingkat === "galat" ? "✖" : "!"} [hukum] ${x.pesan}`);
+      const g = tm.filter((x) => x.tingkat === "galat").length;
+      if (g) die(`cek-hukum: ${g} galat`);
+      log(`✔ cek-hukum ${slug}: lolos${tm.length ? ` (${tm.length} peringatan)` : ""}`);
+      break;
+    }
+    case "belanja": {
+      // ide 1: ambil otomatis semua kebutuhan footage di aset/belanja.json, sisanya jadi daftar cek pemilik
+      const slug = need(pos[0], "slug");
+      await jalankanBelanja(slug, { jumlah: Number(flags.jumlah ?? 2), log });
+      break;
+    }
+    case "wajah": {
+      const slug = need(pos[0], "slug");
+      const kode = need(pos[1], "kode foto (mis. F3)");
+      const r = await periksaWajah(slug, kode, log);
+      log(`✔ ${r.wajah.length} wajah terdeteksi → pratinjau bernomor ${r.pratinjau}`);
+      log(`→ buramkan: npm run ainemo -- foto ${slug} ${kode} --buram-wajah [--wajah 1,3]   (tanpa --wajah = semua)`);
+      break;
+    }
+    case "foto": {
+      const slug = need(pos[0], "slug");
+      const kode = need(pos[1], "kode foto (mis. F3)");
+      const bw = flags["buram-wajah"] ? (typeof flags.wajah === "string" ? flags.wajah.split(",").map(Number) : null) : undefined;
+      const r = await siapkanFoto(slug, kode, { potong: !!flags.potong, siluet: !!flags.siluet, buramWajah: bw, kedalaman: !!flags.kedalaman, log });
+      log(`✔ foto → ${r.out}${r.sumber ? ` (sumber: ${r.sumber})` : " ⚠ sumber belum dicatat"}`);
+      break;
+    }
     default:
       log(`ainemo — perintah:
   new <slug> --title "…" --category "…" --duration 60|80|100|120 [--format penjelasan|mitos-fakta|what-if|how-to|kisah]
@@ -851,6 +994,15 @@ const main = async () => {
   uji-bumi                       klip uji Geografi v2 "Bumi Sinematik" → output/uji/uji-bumi-sinematik.mp4
   cek-mesin [--tanpa-whisper] [--tanpa-uji]   (cek komputer, pilih mode GPU, render uji 3 dtk, unduh Whisper)
   render <slug> [--style s] [--concurrency 6] [--force]   (cek layar penuh dulu; --force melewati)
+  aset <slug> [--transkrip] [--bahasa english]   indeks foto/video di projects/<slug>/aset/ (shot, lembar kontak, transkrip)
+  ambil-aset <slug> [--url <artikel>]… [--cari "<kata>"]… [--sumber commons|pexels|semua] [--jumlah 6] [--video]
+  ambil-aset [<slug>] --pexels-key <key>   simpan API key Pexels
+  klip <slug> <id-shot> [--mulai m:ss --selesai m:ss] [--suara]   potong klip → aset/.pakai/
+  foto <slug> <kode> [--potong | --siluet] [--buram-wajah [--wajah 1,3]] [--kedalaman]   siapkan foto → aset/.pakai/
+  uji-transisi [slug…]           render klip uji transisi modern proyek projects/uji-tr-* → output/uji/transisi-<studio>.mp4
+  cek-hukum <slug>               penjaga hukum: angka di narasi wajib bersumber, kata tuduhan wajib berstatus hukum
+  belanja <slug> [--jumlah 2]    ambil otomatis kebutuhan footage di aset/belanja.json → aset/BELANJA.md (sisa untuk pemilik)
+  wajah <slug> <kode>            deteksi wajah + pratinjau bernomor (pilih wajah anak yang wajib diburamkan)
   clean <slug> --yes             hapus semua kecuali output/<slug>.mp4/.srt
 root: ${ROOT}`);
   }

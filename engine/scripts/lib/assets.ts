@@ -99,6 +99,8 @@ export const sketchfabToken = () => process.env.SKETCHFAB_TOKEN || readSecrets()
 export const anthropicKey = () => readSecrets().anthropic || null;
 /** API KEY pribadi dari ainemo.store (gateway 99 model, format Anthropic untuk Claude Code). Disimpan lokal. */
 export const ainemoKey = () => readSecrets().ainemo || null;
+/** API key Pexels (gratis, pexels.com/api) untuk `ambil-aset --sumber pexels` */
+export const pexelsKey = () => process.env.PEXELS_API_KEY || readSecrets().pexels || null;
 export const saveSecret = (key: string, value: string | null) => {
   const s = readSecrets();
   if (value) s[key] = value;

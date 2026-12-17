@@ -95,7 +95,11 @@ export const SHOTS = {
 } as const;
 export type ShotType = keyof typeof SHOTS;
 
-export const TRANSITIONS = ["whip-pan", "cut", "fade", "match", "larut"] as const;
+/**
+ * Transisi keluar adegan. "otomatis" (default sejak 2026-12-18) = sutradara transisi memilih jenis modern sesuai palet studio
+ * (src/scene/sutradara-transisi.ts); jenis modern juga boleh ditulis langsung. whip-pan/fade/match/larut = jenis lama.
+ */
+export const TRANSITIONS = ["otomatis", "whip-pan", "cut", "fade", "match", "larut", "dorong", "kibas", "geser-meja", "tembus", "fokus", "tempel", "sobek", "balik", "glitch", "cahaya", "iris", "zoom-mundur", "putar", "tirai"] as const;
 export type Transition = (typeof TRANSITIONS)[number];
 
 /**
@@ -141,7 +145,7 @@ export const ANIMS = {
 } as const;
 export type AnimType = keyof typeof ANIMS;
 
-export const SFX = ["whoosh", "pop", "ding", "swoosh", "tick", "sparkle", "thud", "impact", "blip", "data", "servo", "zap", "transit", "hum", "motor", "fan", "hiss", "liquid", "seal", "click"] as const;
+export const SFX = ["whoosh", "pop", "ding", "swoosh", "tick", "sparkle", "thud", "impact", "blip", "data", "servo", "zap", "transit", "hum", "motor", "fan", "hiss", "liquid", "seal", "click", "kertas", "glitch", "fokus"] as const;
 export type SfxName = (typeof SFX)[number];
 
 /**

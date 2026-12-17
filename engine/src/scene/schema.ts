@@ -148,7 +148,7 @@ export const sceneSchema = z
     .default({}),
   shots: z.array(shotSchema).default([]),
   // eslint-disable-next-line @remotion/non-pure-animation -- field skema (jenis transisi adegan), bukan CSS transition
-  transition: z.enum(TRANSITIONS).default("whip-pan"),
+  transition: z.enum(TRANSITIONS).default("otomatis"),
   background: z.array(objectSchema).default([]),
   midground: z.array(objectSchema).default([]),
   foreground: z.array(objectSchema).default([]),

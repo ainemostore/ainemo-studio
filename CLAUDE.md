@@ -265,8 +265,14 @@ Gaya lama (hanya bila pemilik memintanya eksplisit): Gaya: `lowpoly` (flatShadin
 
 ## Audio
 - Voice-over direkam pengguna di ElevenLabs → `projects/<slug>/audio/voice.mp3` (wajib ada sebelum render).
-- Musik latar & SFX **dibuat otomatis dengan kode** (generator per mood kategori, bebas royalti), musik di-duck saat narasi.
-  Jika pengguna menaruh file musik sendiri di folder proyek, file itu dipakai.
+- **Pustaka aset (keputusan pemilik 2026-12-18, semua studio, HANYA CC0):** ±900 SFX (`engine/public/pustaka/sfx/katalog.json`:
+  Wyzowl SFX Kit + Kenney + generator ainemo) dan ±300 lagu FreePD (`engine/public/pustaka/musik-katalog.json`, mood otomatis,
+  bisa dikoreksi pemilik di tab 🎧 Pustaka studio; favorit didahulukan). Bukti lisensi tiap file di katalog (`LISENSI.md`).
+- Musik latar, urutan: (1) file musik milik pengguna di `projects/<slug>/audio/`, (2) lagu pustaka sesuai mood (lagu video
+  sebelumnya dihindari, `aset-saya/riwayat-musik.json`), (3) generator kode per mood. `- Musik: generator` di kepala script.md
+  memaksa generator. Musik di-duck saat narasi; kredit lagu otomatis di paket unggah.
+- SFX transisi diambil dari pustaka (titik sinkron jatuh di puncak gerak). Pembeli: SFX ikut kit; musik dipasang per mood
+  dari ZIP `ainemo-musik-<mood>-<versi>.zip` (tab Pustaka → Pasang paket musik). Aset milik pengguna di `aset-saya/`.
 
 ## Struktur folder
 ```

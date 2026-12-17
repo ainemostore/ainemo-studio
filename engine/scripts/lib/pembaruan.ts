@@ -43,6 +43,8 @@ export const WILAYAH_PEMBELI = [
   "engine/src/cinematic/pribadi/",
   "engine/public/projects/",
   "engine/public/brand/",
+  "engine/public/pustaka/musik/", // lagu pustaka dipasang pembeli per mood (paket musik), tidak ada di gudang rilis
+  "aset-saya/", // aset audio milik pembeli + favorit/ubahan mood pustaka
   "engine/node_modules/",
   "node_modules/",
   "engine/.bundle/",

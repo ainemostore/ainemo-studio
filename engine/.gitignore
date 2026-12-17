@@ -9,3 +9,4 @@ out
 # ainemo
 .bundle
 public/projects
+.cache

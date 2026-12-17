@@ -9,6 +9,9 @@ import { UJI_MESIN_FRAMES, UjiMesin } from "./UjiMesin.tsx";
 import { UJI_BUMI_DETIK, UjiBumi } from "./UjiBumi.tsx";
 import { UjiGeo } from "./UjiGeo.tsx";
 import { GALERI_DETIK, GaleriGeo, hitungGaleri, type GaleriProps } from "./GaleriGeo.tsx";
+import { UJI_KOLASE_FRAMES, UjiKolase } from "./kolase/UjiKolase.tsx";
+import { UJI_TRANSISI_FRAMES, UjiTransisi } from "./dokumenter/UjiTransisi.tsx";
+import { SampulDokumenter, UJI_DOKUMENTER_FRAMES, UjiDokumenter } from "./dokumenter/UjiDokumenter.tsx";
 
 const demoSchema = z.object({
   style: z.enum(["auto", ...STYLES]).describe("auto = tiap adegan memakai gayanya sendiri"),
@@ -45,6 +48,26 @@ export const RemotionRoot: React.FC = () => (
     />
     {/* Uji mesin 3 detik — dipakai `ainemo cek-mesin` (pilih mode GPU + ukur kecepatan render) */}
     <Composition id="UjiMesin" component={UjiMesin} durationInFrames={UJI_MESIN_FRAMES} fps={VIDEO.fps} width={VIDEO.width} height={VIDEO.height} />
+    {/* Klip uji studio Kolase Berita (studio ke-5, 2026-12-18) — foto uji di public/kolase-uji (hanya uji internal) */}
+    <Composition id="UjiKolase" component={UjiKolase} durationInFrames={UJI_KOLASE_FRAMES} fps={VIDEO.fps} width={VIDEO.width} height={VIDEO.height} />
+    <Composition id="UjiTransisi" component={UjiTransisi} durationInFrames={UJI_TRANSISI_FRAMES} fps={VIDEO.fps} width={VIDEO.width} height={VIDEO.height} />
+    <Composition id="UjiDokumenter" component={UjiDokumenter} durationInFrames={UJI_DOKUMENTER_FRAMES} fps={VIDEO.fps} width={VIDEO.width} height={VIDEO.height} />
+    <Composition
+      id="SampulDokumenter"
+      component={SampulDokumenter}
+      durationInFrames={1}
+      fps={VIDEO.fps}
+      width={VIDEO.width}
+      height={VIDEO.height}
+      defaultProps={{
+        foto: "dokumenter-uji/foto-3.jpg",
+        kedalaman: "dokumenter-uji/foto-3-kedalaman.png",
+        judul: [[{ t: "masih", gaya: "serif" as const }], [{ t: "23 JUTA", gaya: "besar" as const, warna: "pink" as const }], [{ t: "orang miskin", gaya: "serif" as const }]],
+        media: "Katadata",
+        tanggal: "5 Agu 2026",
+        berita: "BPS: Jumlah Penduduk Miskin Turun Jadi [[22,93 Juta Orang]] pada Maret 2026",
+      }}
+    />
     {/* Klip uji Geografi versi 2 "Bumi Sinematik" (2026-12-16) */}
     <Composition id="UjiGeo" component={UjiGeo} defaultProps={{ kunci: "globe", params: {}, dur: 6 }} durationInFrames={VIDEO.fps * 6} fps={VIDEO.fps} width={VIDEO.width} height={VIDEO.height} />
     {/* Galeri uji Buku Visual Geografi (2026-12-17): satu klip per adegan andalan — `ainemo galeri` */}
