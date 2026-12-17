@@ -271,8 +271,8 @@ Gaya lama (hanya bila pemilik memintanya eksplisit): Gaya: `lowpoly` (flatShadin
 - Musik latar, urutan: (1) file musik milik pengguna di `projects/<slug>/audio/`, (2) lagu pustaka sesuai mood (lagu video
   sebelumnya dihindari, `aset-saya/riwayat-musik.json`), (3) generator kode per mood. `- Musik: generator` di kepala script.md
   memaksa generator. Musik di-duck saat narasi; kredit lagu otomatis di paket unggah.
-- SFX transisi diambil dari pustaka (titik sinkron jatuh di puncak gerak). Pembeli: SFX ikut kit; musik dipasang per mood
-  dari ZIP `ainemo-musik-<mood>-<versi>.zip` (tab Pustaka → Pasang paket musik). Aset milik pengguna di `aset-saya/`.
+- SFX transisi diambil dari pustaka (titik sinkron jatuh di puncak gerak). Pembeli: SFX ikut kit; musik dipasang dari SATU
+  ZIP `ainemo-musik-<versi>.zip` (semua mood) (tab Pustaka → Pasang paket musik). Aset milik pengguna di `aset-saya/`.
 
 ## Struktur folder
 ```

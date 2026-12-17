@@ -2,7 +2,7 @@
  * PUSTAKA ASET ainemo (keputusan pemilik 2026-12-18): SFX + musik + transisi untuk SEMUA studio.
  *   engine/public/pustaka/sfx/katalog.json        ±900 SFX (CC0: Wyzowl SFX Kit, Kenney) + SFX generator ainemo
  *   engine/public/pustaka/musik-katalog.json      ±300 lagu (CC0: FreePD) dengan mood otomatis (tempo/energi/kunci)
- *   engine/public/pustaka/musik/<id>.ogg          file lagu (pembeli: dipasang per mood dari ZIP ainemo-musik-<mood>-<versi>.zip)
+ *   engine/public/pustaka/musik/<id>.ogg          file lagu (pembeli: dipasang dari satu ZIP ainemo-musik-<versi>.zip)
  *   aset-saya/sfx/, aset-saya/musik/              aset milik pengguna sendiri (tanggung jawab lisensinya ada pada pengguna)
  *   aset-saya/pustaka.json                        favorit + koreksi mood oleh pengguna (tidak pernah disentuh pembaruan)
  */
@@ -81,7 +81,7 @@ export const pilihSfx = (opsi: { kategori?: string; tag?: string[]; kunci: strin
   return [...c].sort((a, b) => (favorit.includes(b.id) ? 1 : 0) - (favorit.includes(a.id) ? 1 : 0) || random(`${opsi.kunci}${a.id}`) - random(`${opsi.kunci}${b.id}`))[0];
 };
 
-/** Pasang paket musik per mood (ZIP ainemo-musik-<mood>-<versi>.zip berisi paket-musik.json + file lagu) */
+/** Pasang paket musik (ZIP ainemo-musik-<versi>.zip berisi paket-musik.json + file lagu semua mood) */
 export const pasangMusik = (zip: string, sidikFn: (buf: Buffer, rel: string) => string, log: (s: string) => void = () => {}) => {
   const tmp = join(ROOT, `.musik-sementara-${Date.now()}`);
   mkdirSync(tmp, { recursive: true });

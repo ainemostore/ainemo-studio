@@ -2245,7 +2245,7 @@ const renderPustaka = async () => {
   } else if (u.tab === "musik") {
     const L = P.lagu.filter((x) => (!u.mood || x.mood === u.mood) && (!u.fav || fav.has(x.id)) && (!q || x.judul.toLowerCase().includes(q)));
     const belum = P.lagu.filter((x) => !x.terpasang).length;
-    isi = `${belum ? `<div class="callout">${belum} lagu belum terpasang di komputer ini. Pasang paket musik per mood (ZIP <code>ainemo-musik-&lt;mood&gt;-&lt;versi&gt;.zip</code>): <label class="btn sm primary" style="cursor:pointer">Pasang paket musik<input type="file" id="pus-musik-zip" accept=".zip" hidden /></label></div>` : ""}
+    isi = `${belum ? `<div class="callout">${belum} lagu belum terpasang di komputer ini. Pasang paket musik (ZIP <code>ainemo-musik-&lt;versi&gt;.zip</code>, semua mood dalam satu file): <label class="btn sm primary" style="cursor:pointer">Pasang paket musik<input type="file" id="pus-musik-zip" accept=".zip" hidden /></label></div>` : ""}
       <p class="hint">Mood ditentukan otomatis dari tempo, energi, dan kunci lagu. Kalau kurang pas, ganti mood-nya di sini — AI akan memakai pilihanmu. ★ favorit didahulukan.</p>
       <div class="pus-chips">${[["", "Semua"], ...Object.entries(MOOD_LABEL)].map(([k, n]) => `<button class="chip ${u.mood === k ? "on" : ""}" data-pus-mood="${esc(k)}">${esc(n)} <small>${k ? P.lagu.filter((x) => x.mood === k).length : P.lagu.length}</small></button>`).join("")}</div>
       <div class="pus-list">${L.map((x) => `<div class="pus-row">${x.terpasang ? putar(x.file, x.id) : `<span class="btn sm ghost" title="belum terpasang">⤓</span>`}<div class="pus-main"><b>${esc(x.judul)}</b> <span class="muted">${fmtSec(x.durasi)} · ±${x.tempo} bpm · energi ${esc(x.energi)}</span></div>
