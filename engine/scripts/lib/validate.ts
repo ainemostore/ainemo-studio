@@ -6,6 +6,22 @@ import { projectSchema, type CaptionWord, type ProjectSpec } from "../../src/sce
 import { resolveProject, resolveStyle } from "../../src/scene/timing.ts";
 import { countWords } from "./captions.ts";
 import { kategoriDiterima, STUDIOS, studioDariKategori, studioDariNaskah, studioDariTemplat } from "../../src/scene/studios.ts";
+import { periksaGeo, type KotaRingkas } from "../../src/scene/periksa-geo.ts";
+import type { Negara } from "../../src/cinematic/geo-core.ts";
+import { join } from "node:path";
+import { PUBLIC } from "./paths.ts";
+
+/** data peta untuk pemeriksa Geografi (null bila belum diunduh) */
+const bacaGeo = <T,>(nama: string): T[] | null => {
+  const f = join(PUBLIC, "geo", `${nama}.json`);
+  if (!existsSync(f)) return null;
+  try {
+    const d = JSON.parse(readFileSync(f, "utf8")) as { f?: T[] } | T[];
+    return Array.isArray(d) ? d : (d.f ?? null);
+  } catch {
+    return null;
+  }
+};
 
 export type Report = { errors: string[]; warnings: string[]; info: string[]; project: ProjectSpec | null };
 
@@ -103,6 +119,13 @@ export const validateProject = (opts: {
   }
   const res = resolveProject(p, caps, totalSec, VIDEO.fps);
   if (caps.length) errors.push(...res.problems);
+  // PEMERIKSA WAJIB studio Geografi (pemilik 2026-12-17): Buku Visual, larangan kode khusus, negara disebut, globe, HUD
+  if (studioDariKategori(p.category) === "geografi-3d") {
+    const g = periksaGeo({ project: p, scenes: res.scenes, captions: caps, negara: bacaGeo<Negara>("negara-50m"), kota: bacaGeo<KotaRingkas>("kota") });
+    errors.push(...g.errors);
+    warnings.push(...g.warnings);
+    info.push(...g.info);
+  }
   // aturan layar penuh: setiap adegan memakai set lingkungan (otomatis bila tidak ditulis)
   const setCount = new Map<string, number>();
   for (const s of res.scenes) setCount.set(s.set, (setCount.get(s.set) ?? 0) + 1);

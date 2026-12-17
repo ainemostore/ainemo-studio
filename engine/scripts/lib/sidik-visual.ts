@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 import { BATAS_MIRIP, kemiripanSidik, rencanaVisualGeo, sidikVisual } from "../../src/scene/rencana-geo.ts";
 import type { ProjectSpec } from "../../src/scene/schema.ts";
 import { studioDariKategori } from "../../src/scene/studios.ts";
+import { terapkanAndalan } from "../../src/scene/buku-visual.ts";
 import { ROOT } from "./paths.ts";
 
 export const RIWAYAT_VISUAL = join(ROOT, "docs", "riwayat-visual-geo.json");
@@ -30,7 +31,7 @@ export const pilihGaram = (pr: ProjectSpec, slug: string, log: (s: string) => vo
   const lain = baca().filter((e) => e.slug !== slug);
   let terbaik = { garam: 0, mirip: Infinity };
   for (let g = 0; g < 60; g++) {
-    const sid = sidikVisual(rencanaVisualGeo(pr.scenes, slug, g));
+    const sid = sidikVisual(rencanaVisualGeo(terapkanAndalan(pr.scenes, pr.category), slug, g, pr.category));
     const mirip = lain.reduce((m, e) => Math.max(m, kemiripanSidik(sid, e.sidik)), 0);
     if (mirip < terbaik.mirip) terbaik = { garam: g, mirip };
     if (mirip < BATAS_MIRIP) break;
@@ -42,7 +43,7 @@ export const pilihGaram = (pr: ProjectSpec, slug: string, log: (s: string) => vo
 export const catatSidik = (pr: ProjectSpec, slug: string, garam: number) => {
   if (!pakaiSidik(pr)) return;
   const semua = baca().filter((e) => e.slug !== slug);
-  semua.push({ slug, tanggal: new Date().toISOString().slice(0, 10), garam, sidik: sidikVisual(rencanaVisualGeo(pr.scenes, slug, garam)) });
+  semua.push({ slug, tanggal: new Date().toISOString().slice(0, 10), garam, sidik: sidikVisual(rencanaVisualGeo(terapkanAndalan(pr.scenes, pr.category), slug, garam, pr.category)) });
   mkdirSync(dirname(RIWAYAT_VISUAL), { recursive: true });
   writeFileSync(RIWAYAT_VISUAL, JSON.stringify(semua, null, 1));
 };

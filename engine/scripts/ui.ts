@@ -27,6 +27,12 @@ import { BRAND, ENGINE, OUTPUT, PROJECTS, ROOT, findStrayVoice, findUserMusic, l
 import { pindahProyekSuara, slugTerkini } from "./lib/pindah-suara.ts";
 import { edition, isKit, readConfig, writeConfig } from "./lib/edition.ts";
 import { activateLicense, licenseStatus, studioBerlisensi } from "./lib/license.ts";
+import { bacaSetuju, bacaStoryboard, buatTokenPemilik, hashStoryboard } from "./lib/pemilik.ts";
+import { GALERI_DIR, TITIK_GALERI, bacaGaleri, gerbangGaleri, sidikMesin } from "./lib/galeri.ts";
+import { SEMUA_ANDALAN } from "../src/scene/buku-visual.ts";
+
+/** token persetujuan pemilik (storyboard & galeri): baru tiap studio menyala, hanya diberikan ke proses tombol pemilik */
+const TOKEN_PEMILIK = buatTokenPemilik();
 
 const args = process.argv.slice(2);
 const PORT = Number(args[args.indexOf("--port") + 1]) || 4800;
@@ -331,6 +337,30 @@ const projectDetail = (slug: string) => {
         }
       : null,
     storyboard,
+    geoSb: (() => {
+      // Geografi (pemilik 2026-12-17, nomor 5): storyboard WAJIB disetujui pemilik sebelum render penuh
+      if (studioDariNaskah(md) !== "geografi-3d") return null;
+      const sb = bacaStoryboard(slug);
+      const jpg = join(p.build, "storyboard.jpg");
+      const kini = sb ? hashStoryboard(slug, sb.garam) === sb.hash : false;
+      const ok = bacaSetuju(slug);
+      return {
+        ada: !!sb && existsSync(jpg),
+        url: existsSync(jpg) ? `/media/${slug}/storyboard.jpg?v=${statSync(jpg).mtimeMs | 0}` : null,
+        at: sb?.at ?? null,
+        adegan: sb?.adegan ?? 0,
+        masalah: sb?.masalah ?? [],
+        bersih: !!sb?.ok,
+        basi: !!sb && !kini,
+        disetujui: !!sb && kini && ok?.hash === sb.hash,
+        // galeri berjalan otomatis saat render; yang perlu pemilik hanya tampilan andalan yang berubah/baru/bermasalah
+        galeri: (() => {
+          if (edition().edition === "kit") return null;
+          const n = Object.values(bacaGaleri()?.item ?? {}).filter((it) => it.status !== "sama").length;
+          return n ? `${n} tampilan andalan perlu kamu tinjau` : null;
+        })(),
+      };
+    })(),
     stills: { at: stillReport?.at ?? null, items: stills },
     gate: gate ? { at: gate.at, bad: gate.entries.filter((e) => !e.ok) } : null,
     output: {
@@ -367,10 +397,10 @@ const JOBS: Record<string, (body: Record<string, unknown>) => string[]> = {
   paket: () => [],
 };
 
-const startJob = (cmd: string, slug: string, extra: string[], script = "scripts/ainemo.ts", onClose?: (code: number) => void) => {
+const startJob = (cmd: string, slug: string, extra: string[], script = "scripts/ainemo.ts", onClose?: (code: number) => void, envTambah: Record<string, string> = {}) => {
   const a = script === "scripts/ainemo.ts" ? [script, cmd, slug, ...extra] : [script, ...extra];
   const j: Job = { id: ++jobSeq, cmd, slug, args: extra, startedAt: Date.now(), endedAt: null, code: null, proc: null, tail: [] };
-  const child = spawn(process.execPath, a, { cwd: ENGINE, env: { ...process.env, FORCE_COLOR: "0" } });
+  const child = spawn(process.execPath, a, { cwd: ENGINE, env: { ...process.env, FORCE_COLOR: "0", ...envTambah } });
   j.proc = child;
   const keep = (buf: Buffer) => {
     for (const line of buf.toString("utf8").split(/\r?\n/)) if (line.trim()) j.tail.push(line);
@@ -639,7 +669,13 @@ const CLAUDE_TOOLS = [
   "TodoWrite",
   ...["npm run", "npx tsc", "npx eslint", "node", "ffmpeg", "ffprobe", "python", "ls", "cat", "head", "tail", "grep", "sed", "wc", "sort", "find", "mkdir", "cp", "mv", "cd", "echo", "pwd", "test", "diff"].map((c) => `Bash(${c}:*)`),
 ];
-const MODE_TEMPLAT = "MODE TEMPLAT HIBRIDA (edisi pembeli, 2026-12-15; per studio sejak 2026-12-16): susun adegan dari templat siap pakai MILIK STUDIO PROYEK di scene.json lebih dulu — studio Sinematik: `manekin-aksi` (params latar rumah|dapur|lorong|studio × aksi berdiri|tunjuk|jalan|lari|duduk|bangun|angkat|dorong|tarik|merangkak|jongkok, kamera lebar|dekat|samping|depan, mulai, arah, palet, asap, api, kulkas) dan templat infografik (stat-hero, crowd-ratio, compare-bars, cycle, hero-headline, xray-organ, benar-salah, kurva-data, ikon-kaca); studio Bedah Mekanisme: cutaway-model, model-showcase, bongkar-mesin, aliran-dalam; studio Geografi 3D: peta-dunia, globe, peta-negara, zoom-angkasa, ukuran-asli, manekin-skala, rute, peta-data. Templat studio lain ditolak validator. Kode adegan baru (engine/src/cinematic/pribadi/<slug>.tsx) HANYA untuk bagian cerita yang tidak bisa diwakili templat, MAKSIMAL 3 adegan per video, dan wajib lolos still (layar penuh + QA). Sebutkan di ringkasan adegan mana yang memakai kode baru beserta alasannya.";
+const MODE_TEMPLAT = "MODE TEMPLAT HIBRIDA (edisi pembeli, 2026-12-15; per studio sejak 2026-12-16): susun adegan dari templat siap pakai MILIK STUDIO PROYEK di scene.json lebih dulu — studio Sinematik: `manekin-aksi` (params latar rumah|dapur|lorong|studio × aksi berdiri|tunjuk|jalan|lari|duduk|bangun|angkat|dorong|tarik|merangkak|jongkok, kamera lebar|dekat|samping|depan, mulai, arah, palet, asap, api, kulkas) dan templat infografik (stat-hero, crowd-ratio, compare-bars, cycle, hero-headline, xray-organ, benar-salah, kurva-data, ikon-kaca); studio Bedah Mekanisme: cutaway-model, model-showcase, bongkar-mesin, aliran-dalam; studio Geografi 3D: HANYA adegan andalan Buku Visual kategori proyek (params.andalan, src/scene/buku-visual.ts) — kode adegan baru DILARANG di studio Geografi. Templat studio lain ditolak validator. Kode adegan baru (engine/src/cinematic/pribadi/<slug>.tsx) HANYA untuk bagian cerita yang tidak bisa diwakili templat, MAKSIMAL 3 adegan per video, dan wajib lolos still (layar penuh + QA). Sebutkan di ringkasan adegan mana yang memakai kode baru beserta alasannya.";
+const ATURAN_GEO = [
+  "STUDIO GEOGRAFI 3D MAPS (keputusan pemilik 2026-12-17, WAJIB bila script.md berisi '- Style video: geografi-3d'):",
+  "(1) scene.json HANYA dirakit dari ADEGAN ANDALAN Buku Visual kategori proyek (src/scene/buku-visual.ts; panduan .claude/skills/ainemo/references/geografi-3d.md): setiap adegan wajib params.andalan + templat andalan itu; isi params tampilan dikunci andalan. DILARANG menulis kode adegan (src/cinematic/pribadi/) untuk studio ini.",
+  "(2) Pemeriksa wajib (validate/still/storyboard/render menolak): negara/wilayah yang tampil wajib disebut di narasi adegan itu; globe mengisi ≥ 80 % tinggi layar dan maks. 25 % durasi; templat sama maks. 2× berturut-turut; tepi peta/kutub/langit tidak boleh terlihat; angka HUD wajib sama dengan angka yang diucapkan; wilayah harus muat (globe besar / peta 9:16). Perbaiki scene.json sampai bersih; jangan diakali dan jangan memakai --force.",
+  "(3) Setelah validate & still bersih, jalankan `npm run ainemo -- storyboard <slug>` sampai bersih lalu BERHENTI: JANGAN menjalankan render, galeri-setujui, atau setujui-storyboard. Pemilik menyetujui storyboard di studio dan render berjalan otomatis setelahnya. Tulis di ringkasan bahwa storyboard menunggu persetujuan pemilik (Langkah 3).",
+].join(" ");
 const SYSTEM_BASE = [
   "Kamu dijalankan otomatis dari ainemo studio (UI localhost) atas permintaan pemilik channel. Tidak ada chat langsung:",
   "jangan bertanya dan jangan menunggu jawaban; ambil keputusan terbaik sendiri sesuai CLAUDE.md, skill ainemo, dan",
@@ -651,6 +687,7 @@ const SYSTEM_BASE = [
   "ATURAN PEMILIK 2026-12-16: TOKOH UTAMA = karakter kapsul <TokohUtama> dari engine/src/cinematic/kapsul.tsx (cowok ±24 th, rambut crop + fade hitam kecokelatan, kaos hitam, levis, sepatu hitam; tampilan terkunci) — manekin kayu TIDAK dipakai lagi.",
   "Karakter tambahan/lain (ibu-ibu, bapak-bapak, warga, penjual, pembeli, petugas, pejabat, presiden, kerumunan) wajib dipisahkan dan memakai <Kapsul jenis=bapak|ibu|cowok|cewek> sesuai gender & umur, tampil beda dari tokoh utama; gerak memakai pustaka gerak yang sudah di-ACC (rangka sama).",
   "Style video proyek tercatat di script.md ('- Style video: <id>', kosong = sinematik-manekin): sebelum menyusun storyboard/adegan, baca styles/<id>/STYLE.md dan ikuti; jangan mencampur style.",
+  ATURAN_GEO,
   "Jangan pernah memakai --force, jangan menghapus file, jangan menjalankan perintah clean. Bila cek layar penuh menolak adegan yang memang sengaja gelap, berhenti dan sebutkan adegannya di ringkasan: pemilik punya tombol 'Render paksa' di studio.",
   "Balas pemilik dalam bahasa Indonesia.",
   "Pesan akhirmu tampil di studio: tulis ringkasan singkat (apa yang dikerjakan, hasilnya, dan apa yang perlu pemilik lakukan",
@@ -687,6 +724,7 @@ const AGY_DENY = [
   "command(regex:.*--force.*)",
   "command(regex:.*--dangerously.*)",
   "command(regex:.*ainemo.*\\sclean(\\s|$).*)",
+  "command(regex:.*(setujui-storyboard|galeri-setujui|AINEMO_PEMILIK).*)",
   "command(regex:.*(\\.secrets\\.json|kit[\\\\/]keys|lisensi-terbit).*)",
   "command(sudo)",
   ...SECRET_REL.flatMap((s) => [`read_file(${ROOT_FWD}/${s})`, `write_file(${ROOT_FWD}/${s})`]),
@@ -851,7 +889,15 @@ const naskahAbsurdPrompt = (slug: string, b: Record<string, unknown>) => {
   ].join(" ");
 };
 
-const claudePrompt = (task: string, slug: string, b: Record<string, unknown>) => [ownerSettings(slug, b), claudePrompt0(task, slug, b)].join(" ");
+const claudePrompt = (task: string, slug: string, b: Record<string, unknown>) => {
+  const p = proj(slug);
+  const geo = existsSync(p.script) && studioDariNaskah(readFileSync(p.script, "utf8")) === "geografi-3d";
+  // studio Geografi: render penuh hanya setelah pemilik menyetujui storyboard (nomor 5) — instruksi render di bawah diganti
+  const geoTugas = geo && (task === "video" || task === "ask" || task === "lanjut")
+    ? "PENTING (studio Geografi): instruksi 'render MP4' / 'render ulang' di bawah DIGANTI menjadi: jalankan storyboard sampai bersih lalu berhenti (render dijalankan studio setelah pemilik menyetujui storyboard). Ikuti ATURAN STUDIO GEOGRAFI."
+    : "";
+  return [ownerSettings(slug, b), geoTugas, claudePrompt0(task, slug, b)].filter(Boolean).join(" ");
+};
 const claudePrompt0 = (task: string, slug: string, b: Record<string, unknown>) => {
   const p = proj(slug);
   if (task === "naskah" && b.alur === "absurd") return naskahAbsurdPrompt(slug, b);
@@ -1464,6 +1510,13 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
     return f ? sendFile(req, res, f) : fail(res, 404, "logo belum ada");
   }
 
+  // --- galeri uji Geografi (gambar/klip kini & acuan yang disetujui)
+  if (method === "GET" && seg[0] === "galeri-media" && (seg[1] === "kini" || seg[1] === "disetujui") && seg[2]) {
+    const dir = join(GALERI_DIR, seg[1]);
+    const f = resolve(dir, seg[2]);
+    if (!f.startsWith(dir + sep) || !/\.(png|mp4)$/.test(f) || !existsSync(f)) return fail(res, 404, "tidak ada");
+    return sendFile(req, res, f);
+  }
   // --- media proyek
   if (method === "GET" && seg[0] === "media" && seg[1]) {
     const slug = seg[1];
@@ -1479,6 +1532,7 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
       return sendFile(req, res, f);
     }
     if (seg[2] === "voice") return sendFile(req, res, p.voice);
+    if (seg[2] === "storyboard.jpg") return sendFile(req, res, join(p.build, "storyboard.jpg"));
     if (seg[2] === "paket" && seg[3]) {
       const dir = paketDir(slug);
       const f = resolve(dir, seg[3]);
@@ -1721,6 +1775,40 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
     });
   }
   if (method === "GET" && path === "/api/projects") return send(res, 200, listProjects());
+  // --- galeri uji Buku Visual Geografi (pemilik 2026-12-17, nomor 4)
+  if (method === "GET" && path === "/api/galeri") {
+    const g = bacaGaleri();
+    const v = (f: string) => (existsSync(f) ? `?v=${statSync(f).mtimeMs | 0}` : null);
+    const item = SEMUA_ANDALAN.map(({ kategori, andalan: a }) => {
+      const it = g?.item[a.id] ?? null;
+      const gambar = (d: "kini" | "disetujui") =>
+        TITIK_GALERI.map((_, i) => {
+          const q = v(join(GALERI_DIR, d, `${a.id}-${i + 1}.png`));
+          return q ? `/galeri-media/${d}/${a.id}-${i + 1}.png${q}` : null;
+        }).filter(Boolean);
+      const klip = (d: "kini" | "disetujui") => {
+        const q = v(join(GALERI_DIR, d, `${a.id}.mp4`));
+        return q ? `/galeri-media/${d}/${a.id}.mp4${q}` : null;
+      };
+      return { id: a.id, nama: a.nama, kategori, templat: a.templat, untuk: a.untuk, status: it?.status ?? "belum", ssim: it?.ssim ?? [], qa: it?.qa ?? [], kini: gambar("kini"), acuan: gambar("disetujui"), klip: klip("kini"), klipAcuan: klip("disetujui"), disetujui: g?.disetujui[a.id]?.at ?? null };
+    });
+    return send(res, 200, { mesin: sidikMesin(), galeriMesin: g?.mesin ?? null, at: g?.at ?? null, gerbang: gerbangGaleri(), kit: edition().edition === "kit", item });
+  }
+  if (method === "POST" && path === "/api/galeri/render") {
+    if (job && job.endedAt === null) return fail(res, 409, `tunggu dulu: ${job.cmd} ${job.slug} masih berjalan`);
+    const b = JSON.parse((await readBody(req)) || "{}") as { video?: boolean; andalan?: string[] };
+    const ids = (Array.isArray(b.andalan) ? b.andalan : []).filter((x) => /^[a-z0-9-]+$/.test(x));
+    const j = startJob("galeri", "galeri", [...(b.video ? ["--video"] : []), ...(ids.length ? ["--andalan", ids.join(",")] : [])]);
+    return send(res, 200, { job: { id: j.id, cmd: j.cmd } });
+  }
+  if (method === "POST" && path === "/api/galeri/setujui") {
+    if (job && job.endedAt === null) return fail(res, 409, `tunggu dulu: ${job.cmd} ${job.slug} masih berjalan`);
+    const b = JSON.parse((await readBody(req)) || "{}") as { andalan?: string[] | "semua" };
+    const arg = b.andalan === "semua" ? "semua" : (Array.isArray(b.andalan) ? b.andalan : []).filter((x) => /^[a-z0-9-]+$/.test(x)).join(",");
+    if (!arg) return fail(res, 400, "pilih andalan yang disetujui");
+    const j = startJob("galeri-setujui", arg, [], "scripts/ainemo.ts", undefined, { AINEMO_PEMILIK: TOKEN_PEMILIK });
+    return send(res, 200, { job: { id: j.id, cmd: j.cmd } });
+  }
   // mesin AI: auto (Claude, cadangan Antigravity saat kuota habis) / claude / agy
   if (method === "GET" && path === "/api/ai") return send(res, 200, aiInfo());
   if (method === "POST" && path === "/api/ai") {
@@ -2001,6 +2089,15 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
       } catch (e) {
         return fail(res, 400, (e as Error).message);
       }
+    }
+    // Geografi (nomor 5): pemilik menyetujui storyboard → persetujuan dicatat (token pemilik) → render penuh otomatis
+    if (method === "POST" && seg[3] === "storyboard-setujui") {
+      if (job && job.endedAt === null) return fail(res, 409, `tunggu dulu: ${job.cmd} ${job.slug} masih berjalan`);
+      if (!existsSync(p.voice)) return fail(res, 400, "voice.mp3 belum ada");
+      const j = startJob("setujui-storyboard", slug, [], "scripts/ainemo.ts", (code) => {
+        if (code === 0) startJob("render", slug, []);
+      }, { AINEMO_PEMILIK: TOKEN_PEMILIK });
+      return send(res, 200, { job: { id: j.id, cmd: j.cmd } });
     }
     if (method === "POST" && seg[3] === "review-ok") {
       if (!existsSync(p.outMp4)) return fail(res, 400, "render video dulu");

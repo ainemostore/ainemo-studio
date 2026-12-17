@@ -132,7 +132,7 @@ export const SceneCanvas: React.FC<{ scene: ResolvedScene }> = ({ scene }) => {
       );
     return (
       <CineEntry first={scene.from === 0} match={scene.matchIn} larut={scene.larutIn || (scene.from === 0 && scene.ekor > 0) ? scene.larutIn : undefined} kilat={scene.visual?.masuk === "kilat"}>
-        <SutradaraProvider value={{ rencana: scene.visual, dur: scene.durationInFrames / fps, ekor: scene.ekor / fps, index: scene.index }}>
+        <SutradaraProvider value={{ rencana: scene.visual, dur: scene.durationInFrames / fps, ekor: scene.ekor / fps, index: scene.index, id: scene.spec.id, mulaiDtk: scene.startSec }}>
           <Cine
             beats={scene.spec.beats}
             dur={scene.durationInFrames / fps}

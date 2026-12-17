@@ -16,6 +16,8 @@ import { borderGeo, extrude, load, lonLatVec, shapesOf, worldProj, type Proj } f
 import { glowTex } from "./look.ts";
 import { BUMI_FILES, GURUN, rampWarna, riakTex, satSampler, warnaLaut, teksturLaut } from "./citra-bumi.ts";
 import { LabelNegara, TitikPin } from "./gaya-geo.tsx";
+import { qaSekali, useSutradara } from "./sutradara.tsx";
+import { temaById } from "../scene/buku-visual.ts";
 
 // ------------------------------------------------------------------ citra Bumi (domain publik NASA)
 export { BUMI_FILES };
@@ -281,6 +283,8 @@ export type MedanData = {
   /** tinggi permukaan (satuan dunia) di titik lon/lat */
   tinggi: (lon: number, lat: number) => number;
   P: (lon: number, lat: number) => [number, number];
+  /** kebalikan P (satuan dunia → lon/lat), untuk daratan/laut di luar kotak medan */
+  inv: (x: number, z: number) => [number, number];
 };
 
 /** bangun medan sekali (geometri + warna); `siang` = citra satelit untuk warna dasar berskala besar */
@@ -416,20 +420,39 @@ export const bangunMedan = (box: Box, dem: DemBox, negara: Negara[], siang: HTML
     const iz = Math.round(((z + H / 2) / H) * SZ);
     return Math.max(0, at(ix, iz));
   };
-  return { geo: plane, W, H, tinggi, P };
+  return { geo: plane, W, H, tinggi, P, inv };
 };
 
 /** medan + permukaan laut mengilap */
-export const MedanEmas: React.FC<{ data: MedanData }> = ({ data }) => {
+export const MedanEmas: React.FC<{ data: MedanData; siang?: THREE.Texture | null }> = ({ data, siang = null }) => {
   const mats = useMemo(
     () => ({
-      medan: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.0 }),
-      air: new THREE.MeshStandardMaterial({ color: "#0a2a36", roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.38, depthWrite: false, normalMap: riakTex(), normalScale: new THREE.Vector2(0.18, 0.18) }),
+      // laut dalam diangkat ke biru-toska bertekstur (galeri uji 2026-12-17: laut gelap polos terbaca "layar kosong")
+      medan: teksturLaut(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.0 }), { skala: 4.5, cerah: 0.9, kuat: 1.6, gelap: false }),
+      air: new THREE.MeshStandardMaterial({ color: "#1d6a86", emissive: "#0a3a52", emissiveIntensity: 0.45, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.3, depthWrite: false, normalMap: riakTex(), normalScale: new THREE.Vector2(0.3, 0.3) }),
+      sekitar: siang ? teksturLaut(new THREE.MeshStandardMaterial({ map: siang, color: "#efe2c8", roughness: 0.95, metalness: 0 }), { skala: 3, cerah: 0.9 }) : null,
     }),
-    [],
+    [siang],
   );
+  // DARATAN & LAUT DI LUAR KOTAK MEDAN (galeri uji 2026-12-17): bidang luas bercitra satelit yang menyambung dengan medan,
+  // sehingga tepi kotak medan tidak pernah terlihat saat kamera terbang tinggi/menoleh balik
+  const sekitar = useMemo(() => {
+    if (!siang) return null;
+    const S = Math.max(data.W, data.H) * 8;
+    const g = new THREE.PlaneGeometry(S, S, 96, 96);
+    g.rotateX(-Math.PI / 2);
+    const pos = g.attributes.position;
+    const uv = g.attributes.uv;
+    for (let i = 0; i < pos.count; i++) {
+      const [lon, lat] = data.inv(pos.getX(i), pos.getZ(i));
+      uv.setXY(i, (((lon + 180) % 360) + 360) % 360 / 360, (lat + 90) / 180);
+    }
+    uv.needsUpdate = true;
+    return g;
+  }, [data, siang]);
   return (
     <group>
+      {sekitar && mats.sekitar ? <mesh geometry={sekitar} material={mats.sekitar} position={[0, -0.006, 0]} /> : null}
       <mesh geometry={data.geo} material={mats.medan} />
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.0005, 0]} material={mats.air} renderOrder={2}>
         <planeGeometry args={[data.W * 1.02, data.H * 1.02]} />
@@ -679,10 +702,14 @@ export const GlobeFoto: React.FC<{
   labelEkstra?: { lon: number; lat: number; nama: string; warna: string; a3?: string | null }[];
   /** 0..1 munculnya label & titik */
   muncul?: number;
+  /** titik (lon/lat) yang WAJIB utuh di layar — pemeriksa "terpotong" di globe besar (pemilik 2026-12-17) */
+  periksa?: { lon: number; lat: number }[];
   children?: React.ReactNode;
-}> = ({ negara, sorot, fokus, putar, titik = [], accent, radius = 2, warna, angkat = 0.12, warnaSorot, label = true, labelEkstra = [], muncul = 1, children }) => {
+}> = ({ negara, sorot, fokus, putar, titik = [], accent, radius = 2, warna, angkat = 0.12, warnaSorot, label = true, labelEkstra = [], muncul = 1, periksa, children }) => {
   const tex = useBumiTex();
   const t = useCurrentFrameSec();
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
+  const { dur: durAdegan, id: idAdegan = "?" } = useSutradara();
   const over = useMemo(() => new THREE.MeshBasicMaterial({ map: sorotTex(negara, sorot, accent, warna, warnaSorot), transparent: true, depthWrite: false, toneMapped: true }), [negara, sorot, accent, warna, warnaSorot]);
   const pin = useMemo(() => new THREE.MeshBasicMaterial({ color: "#fff4d6" }), []);
   const glow = useMemo(() => new THREE.SpriteMaterial({ map: glowTex(), color: accent, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }), [accent]);
@@ -694,6 +721,24 @@ export const GlobeFoto: React.FC<{
   if (!tex) return null;
   void pin;
   void glow;
+  // negara/rute di belahan depan globe besar wajib utuh di layar (x 2–98 %, y 3–97 %)
+  if (periksa && periksa.length && t > 0.25 && t < durAdegan - 0.02) {
+    camera.updateMatrixWorld(true);
+    const q = new THREE.Vector3();
+    const langkah = Math.max(1, Math.floor(periksa.length / 300));
+    for (let i = 0; i < periksa.length; i += langkah) {
+      const p = periksa[i];
+      q.copy(lonLatVec(p.lon, p.lat, radius)).applyQuaternion(rot);
+      if (q.clone().sub(camera.position).dot(q) > 0) continue; // sisi belakang bola (tidak terlihat)
+      q.project(camera);
+      const sx = (q.x + 1) / 2;
+      const sy = (1 - q.y) / 2;
+      if (sx < 0.02 || sx > 0.98 || sy < 0.03 || sy > 0.97) {
+        qaSekali(`globe-potong:${idAdegan}`, `adegan "${idAdegan}": negara/rute di globe terpotong tepi layar di detik ${t.toFixed(2)} — pakai andalan peta atau ubah fokus`);
+        break;
+      }
+    }
+  }
   // hanya titik/label di belahan yang menghadap kamera (+z) yang tampil
   const hadap = (lon: number, lat: number) => {
     const z = lonLatVec(lon, lat, 1).applyQuaternion(rot).z;
@@ -740,6 +785,7 @@ export const PetaSatelit: React.FC<{ negara: NegaraG[]; sorot: NegaraG[]; naik: 
   label = true,
 }) => {
   const tex = useBumiTex();
+  const warnaPeta = temaById(useSutradara().rencana?.tema)?.peta ?? "#f4f0e8";
   const peta = useMemo(() => {
     if (!tex) return null;
     if (!mercator) return { map: tex.siang, bump: tex.relief, w: 360, h: 180, cy: 0 };
@@ -753,14 +799,14 @@ export const PetaSatelit: React.FC<{ negara: NegaraG[]; sorot: NegaraG[]; naik: 
   }
   const mats = useMemo(
     () => ({
-      peta: peta ? teksturLaut(new THREE.MeshStandardMaterial({ map: peta.map, bumpMap: peta.bump, bumpScale: 3, roughness: 0.9, metalness: 0, color: "#f4f0e8" }), { skala: 6, cerah: 0.8 }) : null,
+      peta: peta ? teksturLaut(new THREE.MeshStandardMaterial({ map: peta.map, bumpMap: peta.bump, bumpScale: 3, roughness: 0.9, metalness: 0, color: warnaPeta }), { skala: 6, cerah: 0.8 }) : null,
       batas: new THREE.LineBasicMaterial({ color: "#fff4e0", transparent: true, opacity: 0.22 }),
       // Atlas 3D modern (2026-12-17): negara terangkat padat seperti keping 3D, sisi sedikit gelap, tepi atas putih bercahaya
       hi: new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 0.32, roughness: 0.38, metalness: 0.05 }),
       hiPer: Object.fromEntries(Object.entries(warnaSorot ?? {}).map(([a3, w]) => [a3, new THREE.MeshStandardMaterial({ color: w, emissive: w, emissiveIntensity: 0.32, roughness: 0.38, metalness: 0.05 })])) as Record<string, THREE.MeshStandardMaterial>,
       hiGaris: new THREE.LineBasicMaterial({ color: "#fff4d6" }),
     }),
-    [peta, accent, warnaSorot],
+    [peta, accent, warnaSorot, warnaPeta],
   );
   const borders = useMemo(() => borderGeo(negara.map((x) => x.g), proj, 0.004), [negara, proj]);
   const hi = useMemo(() => negara.filter((x) => set.has(x.a3 + x.n)).map((x) => ({ x, fill: extrude(shapesOf(x.g, proj), 0.07), line: borderGeo([x.g], proj, 0.072) })), [negara, sorot, proj]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -811,14 +857,17 @@ const bungkus = (t: THREE.Texture | null | undefined, cermin: boolean) => {
   t.needsUpdate = true;
 };
 
-/** citra ekuirektangular → Mercator (lintang ±82°), untuk peta ukuran asli */
+/**
+ * citra ekuirektangular → Mercator (lintang ±88°), untuk peta ukuran asli. Sampai 88° (bukan 85° seperti peta web) agar negara
+ * dekat kutub (Greenland, Svalbard) tetap bisa utuh di layar 9:16 tanpa melihat tepi peta (pemeriksa nomor 2, 2026-12-17).
+ */
 const mercCache = new Map<string, { map: THREE.CanvasTexture; bump: THREE.CanvasTexture; h: number; cy: number }>();
-const MERC_LAT = 82;
+const MERC_LAT = 88;
 const mercY = (lat: number) => (Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) * 180) / Math.PI;
 const mercatorTex = (siang: HTMLImageElement, relief: HTMLImageElement) => {
   const hit = mercCache.get("m");
   if (hit) return hit;
-  const W = 4096;
+  const W = 3072;
   const YM = mercY(MERC_LAT);
   const H = Math.round((W * (2 * YM)) / 360);
   const one = (src: HTMLImageElement) => {

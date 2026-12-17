@@ -6,6 +6,97 @@ spesifikasi, teknis, QA, audio, pembersihan, lisensi) tetap dari `CLAUDE.md`. At
 teks di layar, tata letak 9:16, kamera selalu bergerak, layar penuh, QA) TETAP berlaku; yang diatur ulang di sini: kategori,
 tokoh, latar, palet, templat.
 
+## VERSI 4 "BUKU VISUAL" (disetujui pemilik 2026-12-17, usulan nomor 1–5) — WAJIB, menimpa aturan lama yang bertentangan
+Latar: video "Peta Dunia Selama Ini Menipu Kita" monoton (8/20 adegan globe kecil, 6 peta miring sama), Indonesia muncul
+tanpa disebut, atas/bawah layar kosong, adegan kode khusus `pd-proyeksi` rusak. Prinsip: kurangi kebebasan, perketat pemeriksa.
+
+1. **Buku Visual per kategori** (`engine/src/scene/buku-visual.ts`, satu-satunya sumber): tiap kategori punya **tema tampilan**
+   sendiri (pewarnaan film, warna peta & laut, aksen HUD, keluarga gerak kamera) dan **4 adegan andalan** (templat + params
+   tampilan dikunci). Setiap adegan scene.json WAJIB `"params": {"andalan": "<id>", …isi…}` dengan templat andalan itu.
+   Andalan bertanda "tanpa … = peta umum" boleh dipakai tanpa subjek untuk kalimat yang tidak menyebut tempat.
+2. **Pemeriksa wajib** (validate, storyboard, render menolak; `engine/src/scene/periksa-geo.ts`, pengawas per frame di
+   `panggung-bumi.tsx`/`bumi.tsx`):
+   - negara/wilayah yang tampil (sorot, fokus, negara, data, kelompok, tujuan, bendera titik) WAJIB disebut di kalimat narasi
+     adegan itu (nama negara atau nama benuanya untuk data satu benua);
+   - **globe mengisi ≥ 80 % tinggi layar** (bola 84–90 % tinggi, sisi kiri-kanan boleh terpotong), kecuali pembuka ≤ 2 dtk;
+     globe maks. **25 %** durasi video; wilayah di globe harus muat di belahan depan (negara sangat lebar → peta);
+   - peta datar: tepi peta/kutub/langit tidak boleh terlihat; wilayah harus muat di 9:16 (±60–70° bujur di dekat khatulistiwa);
+   - templat yang sama maks. **2× berturut-turut**;
+   - **angka HUD wajib sama dengan angka yang diucapkan** di adegan itu; mesin membuat hitungannya penuh TEPAT saat diucapkan.
+   Kasus uji tetap: `npm run ainemo -- uji-pemeriksa` (wajib lulus setelah pemeriksa diubah).
+3. **Kode adegan khusus DILARANG** di studio ini (`src/cinematic/pribadi/` tidak boleh dipakai video Geografi).
+4. **Galeri uji tetap** (`docs/galeri-geo`, `npm run ainemo -- galeri [--video]`; TIDAK ada di Pengaturan — berjalan di dalam sistem,
+   halaman tinjau `#/galeri` dibuka lewat pemberitahuan "🧪 N tampilan perlu ditinjau" di header):
+   satu klip per andalan, disetujui pemilik sekali; setiap kali mesin (`engine/src`) berubah, galeri dirender ulang dan
+   dibandingkan (SSIM ≥ 0,985 = sama). OTOMATIS: saat render video Geografi dan mesin berubah, galeri dirender ulang &
+   dibandingkan dulu tanpa tombol; hanya bila ada tampilan berubah/baru/bermasalah render berhenti dan studio menampilkan
+   "🧪 N tampilan perlu ditinjau". Persetujuan tetap hanya oleh pemilik. Tokoh skala hanya untuk wilayah ≥ ±15 km.
+5. **Storyboard wajib disetujui pemilik** di studio (Langkah 3 → "Setujui storyboard & render") sebelum render penuh. Hanya
+   tombol studio yang bisa menyetujui (token pemilik); AI berhenti setelah storyboard bersih. Scene/caption berubah sesudah
+   disetujui → storyboard harus disetujui ulang.
+
+Catatan teknis: label pusat globe = tengah kotak negara (`pusatNegara`); pulau kecil jauh (mis. Kep. Prince Edward) tidak
+ikut dibingkai (`intiNegara`); peta Mercator `ukuran-asli` sampai ±88° dan kamera mengikuti siluet (asal → tujuan);
+`peta-data` `"bentuk": "batang"` = batang 3D dari tengah negara (maks. 8 negara); peta umum = wilayah 60° × 60° yang
+berganti per adegan. Fase medan `terbang-bumi` (terbang rendah berkabut, disetujui pemilik) dikecualikan dari cek cakrawala.
+
+### Daftar andalan (otomatis dari buku-visual.ts)
+
+### Negara & Perbatasan Unik — tema **Relief Emas Hangat (emas tua, bayangan toska)**
+
+| andalan (`params.andalan`) | templat | jenis | dikunci | wajib diisi | kapan dipakai |
+|---|---|---|---|---|---|
+| `nb-menukik` Menukik ke negara | `zoom-angkasa` | angkasa | `{"relief":0.9,"lamaGlobe":1.6}` | `negara` | pembuka / memperkenalkan satu negara: globe besar lalu menukik ke negara berelief emas |
+| `nb-relief` Relief negara & garis batas | `peta-negara` | peta | `{"relief":0.9,"tetangga":true,"sungai":true,"danau":true,"ibukota":true}` | `negara` | bentuk & garis batas satu negara dengan medan berelief asli |
+| `nb-bertetangga` Keping negara bertetangga | `peta-dunia` | peta | `{}` | — | 2–4 negara yang berbatasan / dibandingkan letaknya (keping 3D berwarna, semua disebut di narasi); tanpa sorot = peta umum untuk kalimat tanpa nama negara |
+| `nb-garis` Garis batas di peta | `rute` | peta | `{"tampilan":"peta","gaya":"putus"}` | — | garis batas, zona waktu, atau garis tanggal yang ditarik titik ke titik di peta; tanpa titik = peta umum untuk kalimat tanpa nama tempat |
+
+### Perbandingan Ukuran & Skala — tema **Atlas Siang Cerah (terang, laut biru jernih)**
+
+| andalan (`params.andalan`) | templat | jenis | dikunci | wajib diisi | kapan dipakai |
+|---|---|---|---|---|---|
+| `uk-seret-siluet` Siluet diseret di peta | `ukuran-asli` | peta | `{}` | — | ukuran asli negara: siluetnya diseret ke lintang lain di peta Mercator lalu menciut/membesar (isi negara + ke); tanpa negara = peta Mercator umum untuk kalimat tentang peta/proyeksi |
+| `uk-tokoh-skala` Tokoh sebagai skala | `manekin-skala` | peta | `{"aksi":"jalan"}` | `negara` | seberapa kecil/besar sebuah tempat: tokoh utama berjalan di atas wilayahnya |
+| `uk-globe-asli` Ukuran asli di bola bumi | `globe` | globe | `{"putar":1}` | — | proporsi asli di bola bumi besar (tanpa distorsi peta); satu negara/wilayah yang muat di belahan depan — negara sangat lebar (mis. Rusia) hanya bisa utuh di sini; tanpa sorot = bumi untuk kalimat umum |
+| `uk-luas-kelompok` Luas per kelompok | `peta-data` | peta | `{"tampilan":"peta","tinggi":false}` | — | luas gabungan beberapa negara (mis. satu benua) dibanding negara lain, warna per kelompok; tanpa data = peta umum untuk kalimat tanpa nama tempat |
+
+### Rute & Jalur Dunia — tema **Bumi Sinematik (biru-toska, sorotan hangat)**
+
+| andalan (`params.andalan`) | templat | jenis | dikunci | wajib diisi | kapan dipakai |
+|---|---|---|---|---|---|
+| `rt-terbang-rendah` Terbang rendah menyusuri jalur | `terbang-bumi` | angkasa | `{}` | `fokus`, `wilayah`, `rute` | satu jalur (terusan, selat, sungai, jalan): globe → tembus awan → terbang rendah di atas medan mengikuti rute |
+| `rt-rute-peta` Rute di peta | `rute` | peta | `{"tampilan":"peta"}` | — | jalur antar kota/negara dalam satu wilayah (pesawat atau putus-putus mengalir); tanpa titik = peta umum |
+| `rt-rute-globe` Rute melengkung di globe | `rute` | globe | `{"tampilan":"globe"}` | `titik` | jalur antarbenua yang terlalu lebar untuk peta datar (globe besar mengisi layar) |
+| `rt-negara-dilalui` Negara yang dilalui jalur | `peta-dunia` | peta | `{}` | — | negara/wilayah yang dilalui atau dihubungkan jalur disorot (keping 3D); tanpa sorot = peta umum |
+
+### Peta Data & Statistik — tema **Data Malam (peta redup, data menyala)**
+
+| andalan (`params.andalan`) | templat | jenis | dikunci | wajib diisi | kapan dipakai |
+|---|---|---|---|---|---|
+| `dt-batang` Batang 3D tumbuh dari negara | `peta-data` | peta | `{"tampilan":"peta","tinggi":true,"bentuk":"batang"}` | `data` | peringkat/angka beberapa negara (≤ 8): batang 3D tumbuh dari tengah tiap negara |
+| `dt-wilayah-warna` Peta warna data | `peta-data` | peta | `{"tampilan":"peta","tinggi":false}` | — | sebaran nilai di banyak negara satu kawasan (warna makin terang = makin besar); tanpa data = peta umum |
+| `dt-sorot` Negara peringkat disorot | `peta-dunia` | peta | `{}` | — | 1–4 negara peringkat teratas/terbawah disorot dengan angkanya di HUD; tanpa sorot = peta umum |
+| `dt-sebaran` Sebaran di dalam negara | `peta-negara` | peta | `{"relief":0.3,"tetangga":true,"sungai":false,"danau":false}` | `negara`, `sebaran` | kepadatan/penduduk/kota di dalam satu negara (ikon menyebar dari satu arah) |
+
+### Tempat Ekstrem & Flyover — tema **Dramatis Senja (kontras tinggi, oranye senja)**
+
+| andalan (`params.andalan`) | templat | jenis | dikunci | wajib diisi | kapan dipakai |
+|---|---|---|---|---|---|
+| `ek-flyover` Flyover medan ekstrem | `terbang-bumi` | angkasa | `{"relief":1.4}` | `fokus`, `wilayah`, `rute` | terbang dari angkasa lalu meluncur rendah di atas tempat ekstrem (lembah, gurun, pegunungan) |
+| `ek-menukik` Menukik ke tempat ekstrem | `zoom-angkasa` | angkasa | `{"relief":1,"lamaGlobe":1.6}` | `negara`, `titik` | pembuka: dari globe menukik ke negara tempat ekstrem berada, titik lokasinya menyala |
+| `ek-peta` Letak tempat ekstrem | `peta-dunia` | peta | `{}` | — | negara tempat ekstrem itu berada disorot di peta (keping 3D); tanpa sorot = peta umum |
+| `ek-jalur` Jalur menuju tempat ekstrem | `rute` | peta | `{"tampilan":"peta","gaya":"pesawat"}` | — | perjalanan/jalur menuju tempat ekstrem (titik ke titik); tanpa titik = peta umum |
+
+### Sejarah di Peta — tema **Perkamen Sejarah (sepia, warna pudar)**
+
+| andalan (`params.andalan`) | templat | jenis | dikunci | wajib diisi | kapan dipakai |
+|---|---|---|---|---|---|
+| `sj-wilayah` Wilayah masa lalu | `peta-dunia` | peta | `{}` | — | wilayah/negara pada satu masa (urut waktu: satu adegan per masa, tahun di HUD teks); tanpa sorot = peta umum |
+| `sj-globe` Globe masa lalu | `globe` | globe | `{"putar":1}` | — | letak satu wilayah bersejarah di bola bumi (wilayah harus muat di belahan depan) |
+| `sj-ekspedisi` Jalur ekspedisi | `rute` | peta | `{"tampilan":"peta","gaya":"putus"}` | `titik` | perjalanan/penjelajahan bersejarah dari titik ke titik |
+| `sj-negara` Negara di masa itu | `peta-negara` | peta | `{"relief":0.4,"tetangga":true,"sungai":true,"danau":false,"ibukota":true}` | `negara` | satu negara/wilayah yang sedang diceritakan sejarahnya |
+
+
 ## Identitas studio
 - **Fokus: bumi, peta, dan skala.** Setiap adegan berupa globe, peta dunia, peta negara berelief asli, rute, data per negara,
   atau perbandingan ukuran.
@@ -162,5 +253,4 @@ transisi menyambung). Kode inti: `engine/src/cinematic/sutradara.tsx`, `engine/s
   Cesium ion gratis, dan Google 3D Tiles DILARANG (non-komersial / berbayar).
 - **E. Pratinjau storyboard** sebelum render penuh: `npm run ainemo -- storyboard <slug>` → `projects/<slug>/build/storyboard.jpg`
   (3 gambar per adegan: awal/tengah/akhir) — cek komposisi, keutuhan negara, dan variasi.
-- Adegan kode khusus (`src/cinematic/pribadi/`) di studio ini WAJIB memakai `useArahan` (sutradara.tsx) + `GeoPanggung
-  arahan={...}`, bukan `shots` titik kunci tetap.
+- (Diganti VERSI 4, 2026-12-17) adegan kode khusus (`src/cinematic/pribadi/`) DILARANG di studio ini.

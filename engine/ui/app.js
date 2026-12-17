@@ -380,7 +380,7 @@ const renderSide = () => {
     ? `<a class="runchip" href="#/p/${esc(j.slug)}"><span class="live on"><i></i></span><span><b>${esc(jobLabel(j))}</b><small>${esc(j.slug)}</small></span></a>`
     : "";
   const myTurn = L.projects.filter((p) => p.steps.some((x) => x.state === "active")).length;
-  $("#top-status").innerHTML = `<span class="pill" title="Mesin AI · ubah di Pengaturan">🧠 ${esc(aiName())}${modelLabel(S.meta?.ai?.next) ? ` · ${esc(modelLabel(S.meta.ai.next))}` : ""}</span>${myTurn ? `<a class="pill warn" href="#/">⏳ ${myTurn} menunggu kamu</a>` : ""}${j?.running ? "" : `<span class="pill ok">● siaga</span>`}`;
+  $("#top-status").innerHTML = `<span class="pill" title="Mesin AI · ubah di Pengaturan">🧠 ${esc(aiName())}${modelLabel(S.meta?.ai?.next) ? ` · ${esc(modelLabel(S.meta.ai.next))}` : ""}</span>${myTurn ? `<a class="pill warn" href="#/">⏳ ${myTurn} menunggu kamu</a>` : ""}${S.galeriPerlu ? `<a class="pill warn" href="#/galeri" title="Tampilan adegan andalan Geografi berbeda dari yang kamu setujui">🧪 ${S.galeriPerlu} tampilan perlu ditinjau</a>` : ""}${j?.running ? "" : `<span class="pill ok">● siaga</span>`}`;
   queueMicrotask(() => brandAI());
 };
 const loadList = async () => {
@@ -675,6 +675,133 @@ const renderProject = () => {
 
 const running = () => S.job?.running;
 const claudeRunning = (d, task) => S.job?.running && S.job.slug === d.slug && (task ? S.job.cmd === `claude:${task}` : S.job.cmd.startsWith("claude"));
+// ---------------------------------------------------------------- Geografi: storyboard wajib disetujui pemilik (2026-12-17, nomor 5)
+const geoSbCard = (d) => {
+  const g = d.geoSb;
+  if (!g) return "";
+  const status = !g.ada
+    ? `<span class="chip">belum ada</span>`
+    : g.basi
+      ? `<span class="chip bad">kedaluwarsa · scene diubah sesudahnya</span>`
+      : g.disetujui
+        ? `<span class="chip ok">✔ disetujui</span>`
+        : g.bersih
+          ? `<span class="chip warn">menunggu persetujuanmu</span>`
+          : `<span class="chip bad">✖ ${g.masalah.length} masalah</span>`;
+  const bisa = g.ada && g.bersih && !g.basi && !g.disetujui && !running() && d.voice.exists;
+  return `
+    <div class="card">
+      <div class="card-head"><h2>Storyboard Geografi ${status}</h2>
+        <div class="inline">${g.ada ? `<a class="btn ghost" href="${g.url}" target="_blank">Buka besar</a>` : ""}<button class="btn primary" data-sb-ok ${bisa ? "" : "disabled"}>✅ Setujui storyboard &amp; render</button></div></div>
+      <p class="hint" style="margin-top:0">Studio Geografi: render penuh baru berjalan setelah kamu menyetujui storyboard ini (3 gambar per adegan: awal · tengah · akhir). Bila ada yang kurang, tulis revisinya di kotak pesan Langkah 4 / panel Claude — Claude membuat storyboard baru dan berhenti lagi di sini.</p>
+      ${g.masalah.length ? `<div class="callout"><b>Pemeriksa menemukan masalah (Claude wajib memperbaikinya dulu)</b><ul style="margin:6px 0 0;padding-left:18px">${g.masalah.map((m) => `<li>${esc(m)}</li>`).join("")}</ul></div>` : ""}
+      ${g.galeri ? `<div class="callout"><b>Galeri uji Geografi:</b> ${esc(g.galeri)} — render ditolak sampai kamu menyetujuinya. <a href="#/galeri">Tinjau →</a></div>` : ""}
+      ${g.url ? `<img src="${g.url}" alt="storyboard" style="width:100%;border-radius:10px;margin-top:10px" />` : `<p class="hint">Belum ada storyboard. Claude membuatnya di langkah ini setelah adegan lolos pemeriksa.</p>`}
+      ${g.at ? `<p class="hint">Dibuat ${fmtDate(g.at)} · ${g.adegan} adegan</p>` : ""}
+    </div>`;
+};
+
+// ---------------------------------------------------------------- galeri uji Buku Visual Geografi (2026-12-17, nomor 4)
+const STATUS_GALERI = { sama: ["ok", "✔ sama dengan acuan"], baru: ["warn", "baru · belum disetujui"], berubah: ["bad", "berubah · tinjau"], masalah: ["bad", "✖ bermasalah"], belum: ["", "belum dirender"] };
+const renderGaleri = async () => {
+  const g = (S.galeri = await api("/api/galeri").catch((e) => ({ galat: e.message })));
+  if (g.galat) return ($("#view").innerHTML = `<div class="card"><p class="err">${esc(g.galat)}</p></div>`);
+  const kat = [...new Set(g.item.map((x) => x.kategori))];
+  const jalan = running();
+  $("#view").innerHTML = `
+    <div class="card">
+      <div class="card-head"><h2>🧪 Galeri uji Geografi · Buku Visual</h2>
+        <div class="inline"><button class="btn" data-galeri-render ${jalan ? "disabled" : ""}>Render ulang galeri (gambar)</button><button class="btn" data-galeri-render="video" ${jalan ? "disabled" : ""}>Render galeri + klip</button>
+        <button class="btn primary" data-galeri-ok="semua" ${jalan || !g.item.some((x) => x.status === "baru" || x.status === "berubah") ? "disabled" : ""}>Setujui semua yang baru/berubah</button></div></div>
+      <p class="hint" style="margin-top:0">Satu klip uji per adegan andalan (isi tetap). Setujui sekali; setiap kali mesin diubah galeri dirender ulang dan dibandingkan dengan acuanmu. Video Geografi hanya bisa dirender bila semua andalan <b>sama dengan acuan</b>.</p>
+      <div class="callout" style="${g.gerbang ? "" : "border-color:var(--green)"}"><b>${g.gerbang ? "Gerbang render Geografi: TERTUTUP" : "Gerbang render Geografi: TERBUKA"}</b> ${g.gerbang ? esc(g.gerbang) : "semua andalan sama dengan acuan untuk mesin ini"} <span class="chip">mesin ${esc(g.mesin)}</span>${g.at ? ` <span class="chip">galeri ${fmtDate(g.at)}</span>` : ""}</div>
+    </div>
+    ${kat
+      .map(
+        (k) => `<div class="card"><h2>${esc(k)}</h2>${g.item
+          .filter((x) => x.kategori === k)
+          .map((x) => {
+            const [cls, txt] = STATUS_GALERI[x.status] ?? ["", x.status];
+            return `<div class="scene" style="display:block">
+              <div class="inline" style="justify-content:space-between"><b>${esc(x.nama)}</b> <span class="chip ${cls}">${txt}</span></div>
+              <div class="hint">${esc(x.id)} · ${esc(x.templat)} — ${esc(x.untuk)}${x.ssim.length ? ` · SSIM ${x.ssim.join(" / ")}` : ""}</div>
+              ${x.qa.length ? `<div class="err">${x.qa.map(esc).join("<br>")}</div>` : ""}
+              <div class="gallery" style="margin-top:8px">${x.kini.map((u) => `<div class="shot" data-img="${u}" data-cap="${esc(x.nama)} · sekarang"><img src="${u}" loading="lazy" alt="" /><div class="cap">sekarang</div></div>`).join("")}${
+                x.status === "berubah" ? x.acuan.map((u) => `<div class="shot" data-img="${u}" data-cap="${esc(x.nama)} · acuan disetujui"><img src="${u}" loading="lazy" alt="" /><div class="cap">acuan</div></div>`).join("") : ""
+              }</div>
+              ${x.klip ? `<video controls preload="none" src="${x.klip}" style="max-width:240px;margin-top:6px"></video>` : ""}
+              ${x.status === "baru" || x.status === "berubah" ? `<button class="btn sm primary" data-galeri-ok="${esc(x.id)}" ${jalan ? "disabled" : ""}>Setujui tampilan ini</button>` : ""}
+            </div>`;
+          })
+          .join("")}</div>`,
+      )
+      .join("")}`;
+};
+// GALERI OTOMATIS (pemilik 2026-12-17): galeri tidak ada di Pengaturan — berjalan sendiri di dalam sistem; pemberitahuan
+// di header (tautan ke halaman tinjau #/galeri) hanya muncul bila ada tampilan andalan yang berubah/baru/bermasalah
+const cekGaleri = async () => {
+  const g = await api("/api/galeri").catch(() => null);
+  if (!g) return;
+  const perlu = g.item.filter((x) => ["baru", "berubah", "masalah"].includes(x.status)).length;
+  if (perlu !== (S.galeriPerlu ?? 0)) {
+    S.galeriPerlu = perlu;
+    try {
+      renderSide();
+    } catch {
+      /* tampilan belum siap: digambar ulang saat meta dimuat */
+    }
+  }
+};
+cekGaleri();
+setInterval(cekGaleri, 20000);
+let galeriJalan = false;
+setInterval(async () => {
+  if (location.hash !== "#/galeri") return;
+  const st = await api("/api/job").catch(() => null);
+  const j = st?.job;
+  const jalan = !!(j && j.running && /^galeri/.test(j.cmd));
+  if (galeriJalan && !jalan) {
+    renderGaleri();
+    cekGaleri();
+  }
+  galeriJalan = jalan;
+}, 4000);
+document.addEventListener("click", async (e) => {
+  const sb = e.target.closest("[data-sb-ok]");
+  if (sb && S.detail) {
+    if (!confirm("Setujui storyboard ini dan mulai render penuh?")) return;
+    try {
+      await api(`/api/projects/${S.detail.slug}/storyboard-setujui`, { method: "POST" });
+      toast("Storyboard disetujui · render dimulai");
+    } catch (err) {
+      toast(err.message, true);
+    }
+    return;
+  }
+  const gr = e.target.closest("[data-galeri-render]");
+  if (gr) {
+    try {
+      await api("/api/galeri/render", { method: "POST", body: JSON.stringify({ video: gr.dataset.galeriRender === "video" }) });
+      toast("Galeri uji sedang dirender · pantau panel Aktivitas");
+    } catch (err) {
+      toast(err.message, true);
+    }
+    return;
+  }
+  const go = e.target.closest("[data-galeri-ok]");
+  if (go) {
+    const id = go.dataset.galeriOk;
+    if (!confirm(id === "semua" ? "Setujui semua tampilan baru/berubah sebagai acuan galeri?" : `Setujui tampilan "${id}" sebagai acuan galeri?`)) return;
+    try {
+      await api("/api/galeri/setujui", { method: "POST", body: JSON.stringify({ andalan: id === "semua" ? "semua" : [id] }) });
+      toast("Disetujui");
+      setTimeout(() => location.hash === "#/galeri" && renderGaleri(), 2500);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+});
+
 const runBtn = (cmd, label, cls = "primary", extra = "") => `<button class="btn ${cls}" data-run="${cmd}" ${running() ? "disabled" : ""} ${extra}>${label}</button>`;
 const claudeBtn = (task, label, cls = "primary", extra = "") =>
   `<button class="btn ${cls}" data-claude="${task}" ${running() || !S.meta.claude ? "disabled" : ""} ${extra}>${label}</button>`;
@@ -855,6 +982,7 @@ const PANELS = {
           ])
     }
     ${working(d, "Ini bagian terlama.")}
+    ${geoSbCard(d)}
     <div class="card">
       <div class="card-head"><h2>Animasi & render</h2>
         <div class="inline">${d.output.mp4 ? nextBtn(d, "review", "Tonton hasilnya") : d.sumberSuara && (running() || !d.captions || d.claude?.pending) ? "" : claudeBtn("video", d.sumberSuara ? "🎬 Mulai animasi & render" : "🎬 Buat animasi & render", "primary", d.voice.exists ? "" : "disabled")}</div></div>
@@ -2031,6 +2159,14 @@ const route = async () => {
   }
   if (S.meta?.edition === "kit" && (!S.setup?.license?.ok || !S.setup?.done)) {
     location.hash = "#/setup";
+    return;
+  }
+  if (kind === "galeri") {
+    S.slug = null;
+    S.detail = null;
+    if (!S.es || S.es.url.includes("slug=")) connect(null);
+    await renderGaleri();
+    renderSide();
     return;
   }
   if (kind === "baru") {

@@ -12,7 +12,30 @@ import { LangitBumi } from "./langit-bumi.tsx";
 import { glowTex, ramp, rnd } from "./look.ts";
 import { Backdrop, Camera, CineCanvas, Dots, useSec, type CamKey } from "./stage.tsx";
 import { useThree } from "@react-three/fiber";
-import type { ArahanFn } from "./sutradara.tsx";
+import { ISI_GLOBE_MIN, periksaTepiPeta, qaSekali, tinggiBolaDiLayar, useSutradara, type ArahanFn, type BatasLihat } from "./sutradara.tsx";
+import { temaById } from "../scene/buku-visual.ts";
+
+/**
+ * PENGAWAS GEOGRAFI (pemeriksa nomor 2, pemilik 2026-12-17) — tiap frame, dari kamera yang sebenarnya:
+ *  - adegan globe: bola WAJIB mengisi ≥ 80 % tinggi layar (kecuali pembuka video ≤ 2 dtk);
+ *  - adegan peta: tepi & sudut layar tidak boleh menatap langit/cakrawala atau melewati tepi peta/kutub.
+ * Temuan → `[QA] …` → gerbang still/storyboard/render menolak. Selama larut-silang (0,25 dtk awal & ekor) tidak diperiksa.
+ */
+export const PengawasGeo: React.FC<{ globe: boolean; r: number; batas?: BatasLihat | null }> = ({ globe, r, batas }) => {
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
+  const t = useSec();
+  const { dur, mulaiDtk = 0, id = "?" } = useSutradara();
+  if (t < 0.25 || t > dur - 0.02) return null;
+  camera.updateMatrixWorld(true);
+  if (globe) {
+    const f = tinggiBolaDiLayar(camera, r);
+    if (f < ISI_GLOBE_MIN && mulaiDtk + t > 2.0) qaSekali(`globe:${id}`, `adegan "${id}": globe hanya mengisi ${Math.round(f * 100)} % tinggi layar di detik ${t.toFixed(2)} (min. 80 %, kecuali pembuka ≤ 2 dtk)`);
+  } else if (batas) {
+    const m = periksaTepiPeta(camera, batas);
+    if (m) qaSekali(`peta:${id}`, `adegan "${id}": ${m} di detik ${t.toFixed(2)}`);
+  }
+  return null;
+};
 
 /** bidang rekonstruksi kabur gerak: 0 = peta (y = 0), 1 = bola bumi radius r */
 const Bidang: React.FC<{ mode: number; r: number }> = ({ mode, r }) => {
@@ -54,8 +77,15 @@ export const PanggungBumi: React.FC<{
   arahan?: ArahanFn | null;
   /** radius bola untuk kabur gerak adegan globe */
   radiusBola?: number;
-}> = ({ shots, children, floor, extra, hud, dur = 6, lamaHitung = 2.2, arahan = null, radiusBola = 2.1 }) => {
+  /** batas bidang peta yang boleh terlihat (pengawas tepi peta); globe diperiksa dari radiusBola */
+  batasLihat?: BatasLihat | null;
+}> = ({ shots, children, floor, extra, hud, dur = 6, lamaHitung = 2.2, arahan = null, radiusBola = 2.1, batasLihat = null }) => {
   const t = useSec();
+  // BUKU VISUAL: tema tampilan kategori (pewarnaan, laut, aksen HUD) + hitungan HUD penuh saat angkanya diucapkan
+  const { rencana } = useSutradara();
+  const tema = temaById(rencana?.tema);
+  const penuh = rencana?.hudPenuh ?? null;
+  const hitung = penuh === null ? ramp(t, 0.35, 0.35 + lamaHitung) : penuh < 0.6 ? 1 : ramp(t, Math.max(0.3, penuh - lamaHitung), penuh);
   // citra Bumi dimuat SEBELUM kanvas dipasang (komponen di dalam kanvas memakainya langsung tanpa render ulang)
   const tex = useBumiTex();
   const siang = useSiangImg();
@@ -63,26 +93,27 @@ export const PanggungBumi: React.FC<{
   const mats = useMemo(
     () => ({
       // biru samudra senada citra satelit (tidak ada wilayah hitam kosong di sekitar peta)
-      laut: teksturLaut(new THREE.MeshStandardMaterial({ color: "#0d2a5a", emissive: "#061a3d", emissiveIntensity: 0.6, roughness: 0.35, metalness: 0.1 }), { paksa: true, skala: 4 }),
+      laut: teksturLaut(new THREE.MeshStandardMaterial({ color: tema?.laut ?? "#0d2a5a", emissive: new THREE.Color(tema?.laut ?? "#0d2a5a").multiplyScalar(0.47), emissiveIntensity: 0.6, roughness: 0.35, metalness: 0.1 }), { paksa: true, skala: 4 }),
       silau: new THREE.SpriteMaterial({ map: glowTex(), color: "#ffd9a0", blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.5 }),
     }),
-    [],
+    [tema?.laut],
   );
   if (!tex || !siang) return null;
   return (
     <CineCanvas
       bg="#010205"
-      exposure={globe ? 0.95 : 1.18}
+      exposure={(globe ? 0.95 : 1.18) * (tema?.eksposur ?? 1)}
       env={0.3}
-      fx={{ dof: globe ? 0.3 : 0.45, bloom: 0.55, ao: globe ? 0 : 0.55, grain: 1, grade: 1, blur: arahan ? 1 : 0 }}
+      fx={{ dof: globe ? 0.3 : 0.45, bloom: 0.55, ao: globe ? 0 : 0.55, grain: 1, grade: 1, blur: arahan ? 1 : 0, tema: tema?.grade ?? null }}
       overlay={
         <>
           {extra}
-          {hud ? <HudData isi={hud} muncul={ramp(t, 0.25, 0.75) * (1 - ramp(t, dur - 0.4, dur))} hitung={ramp(t, 0.35, 0.35 + lamaHitung)} accent={EMAS} /> : null}
+          {hud ? <HudData isi={hud} muncul={ramp(t, 0.25, 0.75) * (1 - ramp(t, dur - 0.4, dur))} hitung={hitung} accent={tema?.aksen ?? EMAS} /> : null}
         </>
       }
     >
       <Camera shots={shots} shake={0.3} halus arahan={arahan} />
+      <PengawasGeo globe={globe} r={radiusBola} batas={batasLihat} />
       <Bidang mode={globe ? 1 : 0} r={radiusBola} />
       <ambientLight intensity={globe ? 0.05 : 0.18} />
       <hemisphereLight args={["#b8d4f0", "#3a2a18", globe ? 0.1 : 0.75]} />

@@ -27,6 +27,9 @@ import { HudData, TembusAwan, type HudIsi } from "./hud-geo.tsx";
 import { clamp01, glowTex, ramp, rnd } from "./look.ts";
 import { Backdrop, CineCanvas, Dots, useSec } from "./stage.tsx";
 import type { CineProps } from "./templates.tsx";
+import { PengawasGeo } from "./panggung-bumi.tsx";
+import { useSutradara } from "./sutradara.tsx";
+import { temaById } from "../scene/buku-visual.ts";
 
 const EMAS = "#ffb347";
 
@@ -92,7 +95,8 @@ const KameraTerbang: React.FC<{
   if (t < cut || !jalur) {
     const u = clamp01(t / cut);
     const k = Math.pow(u, 1.7); // makin cepat
-    const d = Math.exp(Math.log(10.5) + (Math.log(2.75) - Math.log(10.5)) * k);
+    // globe besar sejak frame pertama (pemeriksa nomor 2: ≥ 80 % tinggi layar): mulai 9,0 → menukik ke 2,75
+    const d = Math.exp(Math.log(9.0) + (Math.log(2.75) - Math.log(9.0)) * k);
     p = new THREE.Vector3(0.35 * (1 - k), 0.25 * (1 - k) + 0.08, d);
     l = new THREE.Vector3(0, 0, Math.max(0, d - 3.2) * 0.0 + (d < 4 ? (4 - d) * 0.95 : 0));
     fov = 30 + 6 * k;
@@ -222,6 +226,12 @@ export const TerbangBumi: React.FC<CineProps> = ({ dur, params = {} }) => {
   const sunGlobe = useMemo(() => new THREE.Vector3(-0.9, 0.3, 0.32).normalize(), []);
   const glareMat = useMemo(() => new THREE.SpriteMaterial({ map: glowTex(), color: "#ffd9a0", blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 }), []);
 
+  // BUKU VISUAL: tema kategori + angka HUD penuh tepat saat diucapkan narasi
+  const { rencana } = useSutradara();
+  const tema = temaById(rencana?.tema);
+  const penuh = rencana?.hudPenuh ?? null;
+  const hitungMedan = penuh === null ? reveal : penuh < cut + 0.6 ? Math.max(reveal, ramp(t, cut + 0.3, cut + 0.6)) : Math.max(reveal, ramp(t, Math.max(cut + 0.3, penuh - 2.2), penuh));
+  const aksen = tema?.aksen ?? EMAS;
   const hudGlobe = (params.hudGlobe ?? null) as HudIsi | null;
   const hudMedan = (params.hudMedan ?? null) as HudIsi | null;
   const span = Math.max(medan?.W ?? UK, medan?.H ?? UK);
@@ -230,19 +240,22 @@ export const TerbangBumi: React.FC<CineProps> = ({ dur, params = {} }) => {
   return (
     <CineCanvas
       bg="#010205"
-      exposure={diMedan ? 0.92 : 1.0}
+      exposure={(diMedan ? 0.92 : 1.0) * (tema?.eksposur ?? 1)}
       env={diMedan ? 0.22 : 0.4}
-      fx={{ dof: diMedan ? 0.4 : 0.3, bloom: 0.6, ao: diMedan ? 0.7 : 0, grain: 1, grade: 1, shadows: false }}
+      fx={{ dof: diMedan ? 0.4 : 0.3, bloom: 0.6, ao: diMedan ? 0.7 : 0, grain: 1, grade: 1, shadows: false, tema: tema?.grade ?? null }}
       overlay={
         <>
-          {hudGlobe ? <HudData isi={{ ...hudGlobe, sub: hudGlobe.sub ? `${hudGlobe.sub} · ${koordinat(fokus.lon, fokus.lat)}` : koordinat(fokus.lon, fokus.lat) }} muncul={ramp(t, 0.15, 0.7) * (1 - ramp(t, cut - 0.75, cut - 0.35))} hitung={1} accent={EMAS} /> : null}
-          {hudMedan ? <HudData isi={hudMedan} muncul={ramp(t, cut + 0.45, cut + 1.0) * (1 - ramp(t, Math.min(dur - 0.6, r1 + 2.0), Math.min(dur, r1 + 2.6)))} hitung={reveal} accent={EMAS} /> : null}
+          {hudGlobe ? <HudData isi={{ ...hudGlobe, sub: hudGlobe.sub ? `${hudGlobe.sub} · ${koordinat(fokus.lon, fokus.lat)}` : koordinat(fokus.lon, fokus.lat) }} muncul={ramp(t, 0.15, 0.7) * (1 - ramp(t, cut - 0.75, cut - 0.35))} hitung={1} accent={aksen} /> : null}
+          {hudMedan ? <HudData isi={hudMedan} muncul={ramp(t, cut + 0.45, cut + 1.0) * (1 - ramp(t, Math.min(dur - 0.6, r1 + 2.0), Math.min(dur, r1 + 2.6)))} hitung={hitungMedan} accent={aksen} /> : null}
           <TembusAwan k={awanK} t={t} />
         </>
       }
     >
       <KameraTerbang t={t} cut={cut} jalur={jalur} />
-      <Kabut on={diMedan} color="#5e4a3a" near={span * 0.7} far={span * 2.6} />
+      {/* fase globe: bola ≥ 80 % tinggi layar; fase medan = terbang rendah berkabut (tampilan yang disetujui pemilik 2026-12-17) */}
+      {!diMedan ? <PengawasGeo globe r={2} /> : null}
+      {/* kabut lebih tipis (galeri uji 2026-12-17): laut jauh tetap bertekstur, tidak terbaca sebagai layar kosong */}
+      <Kabut on={diMedan} color="#5e4a3a" near={span * 1.2} far={span * 4.2} />
       {!diMedan ? (
         <group>
           <Backdrop top="#02040a" bottom="#010205" glow="#0a1830" />
@@ -257,7 +270,7 @@ export const TerbangBumi: React.FC<CineProps> = ({ dur, params = {} }) => {
           <ambientLight intensity={0.05} />
           <hemisphereLight args={["#9db7d8", "#2a1c10", 0.32]} />
           <MatahariMedan span={span} />
-          <MedanEmas data={medan} />
+          <MedanEmas data={medan} siang={tex.siang} />
           {geoRute && geoRute.length > 1 ? <RuteMenyala pts={geoRute} color={TITIK} width={0.016 * (span / UK)} reveal={reveal} head={head} /> : null}
           {titik.map((p, i) => {
             const [x, z] = medan.P(p.lon, p.lat);

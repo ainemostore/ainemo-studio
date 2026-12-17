@@ -147,7 +147,7 @@ export const ensureBendera = async (log: (s: string) => void) => {
 export const ensureDem = async (sceneJson: string, log: (s: string) => void) => {
   const { cariNegara, demPath, demTiles, viewBox, DEM_URL } = await import("../../src/cinematic/geo-core.ts");
   const spec = JSON.parse(readFileSync(sceneJson, "utf8")) as { scenes?: { cinematic?: string; params?: { negara?: string } }[] };
-  const SKALA_SPAN = 0.002; // manekin-skala: peta seukuran negara aslinya (tanpa rentang minimum)
+  const SKALA_SPAN = 0.002; // manekin-skala: peta seukuran negara aslinya (sama dengan templat-geo2.tsx)
   const wanted = (spec.scenes ?? [])
     .filter((s) => DEM_TEMPLATES.includes(s.cinematic ?? ""))
     .map((s) => `${s.cinematic === "manekin-skala" ? "S|" : "N|"}${String(s.params?.negara ?? (s.cinematic === "manekin-skala" ? "Vatikan" : "Indonesia"))}`);
@@ -180,6 +180,8 @@ export const ensureDem = async (sceneJson: string, log: (s: string) => void) => 
  * citra satelit detail Sentinel-2 cloudless 2016 (EOX, CC BY 4.0 — keputusan pemilik 2026-12-17) untuk peta negara:
  * diunduh sekali per ubin ke engine/public/geo/sat (tidak ikut ZIP pembeli), kredit otomatis di paket unggah.
  */
+/** sama dengan SKALA_SPAN manekin-skala (templat-geo2.tsx) */
+const SKALA_SPAN_SAT = 0.002;
 export const ensureSat = async (sceneJson: string, log: (s: string) => void) => {
   const { cariNegara, satBox, satPath, satTiles, viewBox, SAT_URL } = await import("../../src/cinematic/geo-core.ts");
   const spec = JSON.parse(readFileSync(sceneJson, "utf8")) as { scenes?: { cinematic?: string; params?: { negara?: string } }[] };
@@ -192,7 +194,7 @@ export const ensureSat = async (sceneJson: string, log: (s: string) => void) => 
   for (const key of new Set(wanted)) {
     const x = cariNegara(list, key.slice(2));
     if (!x) throw new Error(`negara "${key.slice(2)}" tidak ditemukan di data peta`);
-    const t = satTiles(satBox(viewBox(x, key.startsWith("S|") ? 0.002 : undefined).view));
+    const t = satTiles(satBox(viewBox(x, key.startsWith("S|") ? SKALA_SPAN_SAT : undefined).view));
     for (const [tx, ty] of t.tiles) {
       const f = join(PUBLIC, satPath(t.z, tx, ty));
       if (existsSync(f)) continue;

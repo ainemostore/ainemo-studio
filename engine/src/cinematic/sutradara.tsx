@@ -14,9 +14,9 @@ import type { GerakGeo, RencanaAdegan, TransisiGeo } from "../scene/rencana-geo.
 export type Pose = { pos: THREE.Vector3; look: THREE.Vector3; fov: number; roll: number; up: THREE.Vector3 };
 export type ArahanFn = (t: number) => Pose;
 
-/** batas peta dunia datar (ekuirektangular, K = 0,036) dan Mercator (±82°) */
+/** batas peta dunia datar (ekuirektangular, K = 0,036) dan Mercator (±88°, y = 231,9°) */
 export const BATAS_DUNIA = { zMin: -90 * 0.036, zMax: 90 * 0.036 };
-export const BATAS_MERCATOR = { zMin: -139.6 * 0.036, zMax: 139.6 * 0.036 };
+export const BATAS_MERCATOR = { zMin: -231.9 * 0.036, zMax: 231.9 * 0.036 };
 /** area aman (pecahan layar, y dari atas): subtitle di ±0,78–0,85, HUD di ±0,10–0,23, logo kanan atas */
 export const AMAN_HUD = { x0: 0.07, x1: 0.93, y0: 0.255, y1: 0.745 };
 export const AMAN = { x0: 0.07, x1: 0.93, y0: 0.2, y1: 0.745 };
@@ -25,7 +25,7 @@ const ASPEK = 1080 / 1920;
 
 // ------------------------------------------------------------------ konteks adegan (diisi SceneCanvas)
 /** dur & ekor dalam DETIK */
-export type KonteksSutradara = { rencana: RencanaAdegan | null; dur: number; ekor: number; index: number };
+export type KonteksSutradara = { rencana: RencanaAdegan | null; dur: number; ekor: number; index: number; id?: string; mulaiDtk?: number };
 const Ctx = createContext<KonteksSutradara>({ rencana: null, dur: 6, ekor: 0, index: 0 });
 export const SutradaraProvider: React.FC<{ value: KonteksSutradara; children: React.ReactNode }> = ({ value, children }) => <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 export const useSutradara = () => useContext(Ctx);
@@ -174,6 +174,88 @@ export const bingkai = (pts: THREE.Vector3[], o: Orientasi, aman: Aman, pusat0?:
   return { pos, look: T, muat, kotak };
 };
 
+/**
+ * GLOBE BESAR (pemeriksa nomor 2, pemilik 2026-12-17): bola bumi selalu mengisi 84–97 % TINGGI layar (sisi kiri-kanan bola
+ * boleh terpotong) — tidak ada lagi globe kecil di tengah langit hitam. Negara di depan bola diputar ke tengah oleh templat;
+ * az/el gerak globe diperkecil (×0,12, maks. ±4°) agar negara tetap di tengah. `isi` gerak (0,72–1,0) → isi tinggi 0,84–0,90 (makin besar bola, makin sempit wilayah yang muat).
+ */
+export const ISI_GLOBE_MIN = 0.8;
+export const isiTinggiGlobe = (isi: number) => 0.84 + (isi - 0.72) * 0.2;
+export const bingkaiGlobe = (subjek: THREE.Vector3[], o: Orientasi, hud: boolean): HasilBingkai => {
+  const R = subjek.reduce((m, p) => Math.max(m, p.length()), 0.01);
+  const fill = Math.max(0.05, isiTinggiGlobe(o.isi));
+  const tanV = Math.tan((o.fov * Math.PI) / 360);
+  const alpha = Math.atan(Math.min(fill, 6) * tanV);
+  const d = R / Math.sin(Math.max(0.01, alpha));
+  const dir = arahKamera(o.az * 0.12, o.el * 0.12);
+  const C = new THREE.Vector3(0, 0, 0);
+  const pos = C.clone().addScaledVector(dir, d);
+  // dengan HUD di atas: pusat bola sedikit di bawah tengah layar (3 % tinggi)
+  const up = new THREE.Vector3(0, 1, 0).sub(dir.clone().multiplyScalar(dir.y)).normalize();
+  const look = C.clone().addScaledVector(up, hud ? 0.06 * d * tanV : 0);
+  return { pos, look, muat: true, kotak: { x0: 0, y0: 0, x1: 1, y1: 1 } };
+};
+
+/** pecahan TINGGI layar yang tertutup bola (pusat di titik asal, radius r) dari kamera saat ini */
+export const tinggiBolaDiLayar = (c: THREE.PerspectiveCamera, r: number) => {
+  const P = c.position.clone();
+  const d = P.length();
+  if (d <= r * 1.0001) return 1;
+  const n = P.clone().normalize();
+  const cs = n.clone().multiplyScalar((r * r) / d);
+  const rs = r * Math.sqrt(1 - (r * r) / (d * d));
+  const u = new THREE.Vector3(0, 1, 0).cross(n);
+  if (u.lengthSq() < 1e-6) u.set(1, 0, 0);
+  u.normalize();
+  const v = n.clone().cross(u).normalize();
+  let y0 = Infinity;
+  let y1 = -Infinity;
+  const q = new THREE.Vector3();
+  for (let i = 0; i < 96; i++) {
+    const a = (i / 96) * Math.PI * 2;
+    q.copy(cs).addScaledVector(u, Math.cos(a) * rs).addScaledVector(v, Math.sin(a) * rs).project(c);
+    if (q.z > 1 || q.z < -1) continue;
+    y0 = Math.min(y0, Math.max(-1, Math.min(1, q.y)));
+    y1 = Math.max(y1, Math.max(-1, Math.min(1, q.y)));
+  }
+  return Number.isFinite(y0) ? (y1 - y0) / 2 : 0;
+};
+/** batas isi bidang peta yang boleh terlihat (z utara negatif); di luarnya = tepi peta / kutub */
+export type BatasLihat = { x0: number; x1: number; z0: number; z1: number };
+export const LIHAT_DUNIA: BatasLihat = { x0: -19.4, x1: 19.4, z0: BATAS_DUNIA.zMin, z1: BATAS_DUNIA.zMax };
+export const LIHAT_MERCATOR: BatasLihat = { x0: -19.4, x1: 19.4, z0: BATAS_MERCATOR.zMin, z1: BATAS_MERCATOR.zMax };
+export const LIHAT_NEGARA: BatasLihat = { x0: -29, x1: 29, z0: -29, z1: 29 };
+/** periksa tepi & sudut layar: menatap langit/cakrawala atau melewati batas peta → teks masalah, null = bersih */
+export const periksaTepiPeta = (c: THREE.PerspectiveCamera, batas: BatasLihat): string | null => {
+  const titik: [number, number][] = [
+    [-1, 1],
+    [0, 1],
+    [1, 1],
+    [-1, 0],
+    [1, 0],
+    [-1, -1],
+    [0, -1],
+    [1, -1],
+  ];
+  for (const [x, y] of titik) {
+    const dirr = new THREE.Vector3(x, y, 0.5).unproject(c).sub(c.position).normalize();
+    const tepi = `${y > 0 ? "atas" : y < 0 ? "bawah" : "tengah"}-${x < 0 ? "kiri" : x > 0 ? "kanan" : "tengah"}`;
+    if (dirr.y > -0.01) return `langit/cakrawala terlihat di tepi ${tepi} layar`;
+    const k = -c.position.y / dirr.y;
+    const hx = c.position.x + dirr.x * k;
+    const hz = c.position.z + dirr.z * k;
+    if (hx < batas.x0 || hx > batas.x1 || hz < batas.z0 || hz > batas.z1) return `tepi peta / kutub terlihat di tepi ${tepi} layar (titik ${hx.toFixed(2)}, ${hz.toFixed(2)}; batas z ${batas.z0.toFixed(2)}…${batas.z1.toFixed(2)})`;
+  }
+  return null;
+};
+/** catat temuan QA sekali per adegan & jenis (dikumpulkan render.ts dari konsol browser) */
+const sudahQa = new Set<string>();
+export const qaSekali = (kunci: string, pesan: string) => {
+  if (sudahQa.has(kunci)) return;
+  sudahQa.add(kunci);
+  console.warn(`[QA] ${pesan}`);
+};
+
 /** sinar dari sudut/tepi layar (NDC x,y) memotong bidang y = 0 → {sudut di bawah cakrawala, z titik potong} */
 const sinar = (x: number, y: number) => {
   const d = new THREE.Vector3(x, y, 0.5).unproject(kam).sub(kam.position).normalize();
@@ -191,56 +273,88 @@ export type BatasPeta = { zMin: number; zMax: number };
 const lolosPeta = (b: HasilBingkai, o: Orientasi, batas?: BatasPeta) => {
   pasang(kam, b.pos, b.look, o.fov, o.roll);
   let ok = true;
+  // jarak aman sebanding jarak kamera: guncang genggam (0,35 % jarak) tidak boleh memperlihatkan tepi peta
+  const tepi = 0.05 + 0.016 * b.pos.distanceTo(b.look);
   for (const x of [-1, 0, 1]) {
     const atas = sinar(x, 1);
     if (atas.sudut < 14) return false;
     if (batas) {
-      if (atas.z < batas.zMin) ok = false;
+      if (atas.z < batas.zMin + tepi) ok = false;
       const bawah = sinar(x, -1);
-      if (bawah.z > batas.zMax) ok = false;
+      if (bawah.z > batas.zMax - tepi) ok = false;
     }
   }
   return ok;
 };
 export const bingkaiPeta = (pts: THREE.Vector3[], o: Orientasi, aman: Aman, minTinggi: number, batas?: BatasPeta): HasilBingkai => {
   const solve = (oo: Orientasi) => bingkai(pts, oo, aman, undefined, 0.05, minTinggi);
-  const b0 = solve(o);
-  if (lolosPeta(b0, o, batas)) return b0;
+  const lolos = (oo: Orientasi) => {
+    const b = solve(oo);
+    return lolosPeta(b, oo, batas) ? b : null;
+  };
+  const b0 = lolos(o);
+  if (b0) return b0;
+  // tahap 1 (2026-12-17): kurangi putaran peta (az) — peta makin tegak utara-atas, sudut kamera tetap (putaran terbesar yang lolos)
+  const kurangiPutar = (oo: Orientasi) => {
+    const nol = lolos({ ...oo, az: 0 });
+    if (!nol) return null;
+    let lo = 0;
+    let hi = 1;
+    let best = nol;
+    for (let i = 0; i < 7; i++) {
+      const mid = (lo + hi) / 2;
+      const b = lolos({ ...oo, az: oo.az * mid });
+      if (b) {
+        lo = mid;
+        best = b;
+      } else hi = mid;
+    }
+    return best;
+  };
+  const r1 = kurangiPutar(o);
+  if (r1) return r1;
+  // tahap 2: kamera lebih tegak — el terkecil yang lolos (dengan putaran sebesar mungkin)
   const oTop = { ...o, el: Math.max(o.el, 88) };
-  const bTop = solve(oTop);
-  if (lolosPeta(bTop, oTop, batas)) {
+  const rTop = kurangiPutar(oTop);
+  if (rTop) {
     let lo = o.el;
     let hi = 88;
-    let best = bTop;
-    for (let i = 0; i < 9; i++) {
+    let best = rTop;
+    for (let i = 0; i < 7; i++) {
       const mid = (lo + hi) / 2;
-      const b = solve({ ...o, el: mid });
-      if (lolosPeta(b, { ...o, el: mid }, batas)) {
+      const b = kurangiPutar({ ...o, el: mid });
+      if (b) {
         hi = mid;
         best = b;
       } else lo = mid;
     }
     return best;
   }
-  if (!batas) return bTop;
-  // tegak dari atas pun masih lewat kutub → geser subjek ke arah kutub di dalam area aman
-  pasang(kam, bTop.pos, bTop.look, oTop.fov, oTop.roll);
-  const keUtara = sinar(0, 1).z < batas.zMin;
-  const maks = Math.max(0, (1 - oTop.isi) / 2);
-  const tanda = keUtara ? -1 : 1;
-  let lo = 0;
-  let hi = maks;
-  let best = solve({ ...oTop, oy: tanda * maks });
-  for (let i = 0; i < 9; i++) {
-    const mid = (lo + hi) / 2;
-    const oo = { ...oTop, oy: tanda * mid };
-    const b = solve(oo);
-    if (lolosPeta(b, oo, batas)) {
-      hi = mid;
-      best = b;
-    } else lo = mid;
+  if (!batas) return solve({ ...oTop, az: 0 });
+  // tahap 3: tegak & lurus pun masih lewat kutub → geser subjek ke arah kutub di area aman, lalu perbesar isi subjek
+  const lurus = { ...oTop, az: 0 };
+  const bL = solve(lurus);
+  pasang(kam, bL.pos, bL.look, lurus.fov, lurus.roll);
+  const tanda = sinar(0, 1).z < batas.zMin ? -1 : 1;
+  for (const isi of [lurus.isi, 0.9, 0.95, 1]) {
+    const maks = Math.max(0, (1 - isi) / 2);
+    const penuh = lolos({ ...lurus, isi, oy: tanda * maks });
+    if (!penuh) continue;
+    let lo = 0;
+    let hi = maks;
+    let best = penuh;
+    for (let i = 0; i < 7; i++) {
+      const mid = (lo + hi) / 2;
+      const b = lolos({ ...lurus, isi, oy: tanda * mid });
+      if (b) {
+        hi = mid;
+        best = b;
+      } else lo = mid;
+    }
+    return best;
   }
-  return best;
+  // mustahil (subjek terlalu tinggi untuk peta 9:16): tampilan terbaik — pengawas mencatat [QA] tepi peta
+  return solve({ ...lurus, isi: 1, oy: 0 });
 };
 
 /** titik garis negara (lon/lat → dunia lewat `ke`), diringkas ke ±`maks` titik */
@@ -284,7 +398,7 @@ export type OpsiArahan = {
   minTinggi?: number;
   /** guncang genggam (0 = mati) */
   guncang?: number;
-  /** batas isi peta (z dunia) — peta dunia ekuirektangular ±90°·K, Mercator ±82° */
+  /** batas isi peta (z dunia) — peta dunia ekuirektangular ±90°·K, Mercator ±88° */
   batas?: BatasPeta;
   /** arahan baru mulai di detik ini (fase sebelumnya diatur templat, mis. menukik dari angkasa) — tanpa transisi masuk */
   mulai?: number;
@@ -314,12 +428,13 @@ export const useArahan = (subjek: THREE.Vector3[] | null, opsi: OpsiArahan): Ara
       o = { ...o, isi: o.isi * (opsi.isiKali ?? 1) };
       if (t < MASUK_DTK && !m0) o = ubahTransisi(o, rencana?.masuk ?? null, t / MASUK_DTK, false, globe);
       if (t > dur && ekor > 0) o = ubahTransisi(o, rencana?.keluar ?? null, c01((t - dur) / ekor), true, globe);
-      let b = globe ? bingkai(subjek, o, aman, undefined, 0.05) : bingkaiPeta(subjek, o, aman, opsi.minTinggi ?? 0.04, opsi.batas);
+      let b = globe ? bingkaiGlobe(subjek, o, !!opsi.hud) : bingkaiPeta(subjek, o, aman, opsi.minTinggi ?? 0.04, opsi.batas);
       if (opsi.subjekAkhir && opsi.subjekAkhir.length) {
         const m = halus(((t - (opsi.pindahMulai ?? dur * 0.4)) / Math.max(0.2, (opsi.pindahSelesai ?? dur * 0.9) - (opsi.pindahMulai ?? dur * 0.4))));
         if (m > 0) {
           const b2 = bingkaiPeta(opsi.subjekAkhir, o, aman, opsi.minTinggi ?? 0.01, opsi.batas);
-          b = { ...b, pos: b.pos.clone().lerp(b2.pos, m), look: b.look.clone().lerp(b2.look, m) };
+          // keutuhan dinilai pada bingkai yang dominan (awal → asal, akhir → tujuan)
+          b = { ...b, pos: b.pos.clone().lerp(b2.pos, m), look: b.look.clone().lerp(b2.look, m), muat: m < 0.5 ? b.muat : b2.muat, kotak: m < 0.5 ? b.kotak : b2.kotak };
         }
       }
       // guncang genggam halus (deterministik)
@@ -329,7 +444,7 @@ export const useArahan = (subjek: THREE.Vector3[] | null, opsi: OpsiArahan): Ara
       pos.x += Math.sin(t * 1.3) * s + Math.sin(t * 2.9 + 1) * s * 0.4;
       pos.y += Math.sin(t * 1.7 + 2) * s * 0.6;
       const inti = t > (opsi.mulai ?? 0) + MASUK_DTK + 0.1 && t < dur - 0.05;
-      if (inti && !b.muat && !cache.has(-1)) {
+      if (inti && !globe && !b.muat && !cache.has(-1)) {
         cache.set(-1, null as unknown as Pose);
         console.warn(`[QA] subjek terpotong di detik ${t.toFixed(2)} (gerak ${gerak}) — kotak ${b.kotak.x0.toFixed(2)}–${b.kotak.x1.toFixed(2)} × ${b.kotak.y0.toFixed(2)}–${b.kotak.y1.toFixed(2)}`);
       }

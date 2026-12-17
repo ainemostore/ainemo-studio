@@ -22,7 +22,7 @@ const norm = (s: string) =>
     .replace(/[̀-ͯ]/g, "")
     .replace(/[^a-z0-9]/g, "");
 /** nama sehari-hari → kode ISO-3 (nama resmi di data kadang panjang, mis. "Republik Rakyat Tiongkok") */
-const ALIAS: Record<string, string> = {
+export const ALIAS: Record<string, string> = {
   tiongkok: "CHN",
   cina: "CHN",
   china: "CHN",
@@ -111,7 +111,19 @@ export const intiNegara = (x: Negara) => {
     }
     return Math.hypot(cx / r.length - x.lx, cy / r.length - x.ly) < 45;
   });
-  return keep.length ? keep : x.g;
+  const dasar = keep.length ? keep : x.g;
+  // pulau kecil yang jauh dari daratan utama dibuang (mis. Kep. Prince Edward milik Afrika Selatan di 47° LS):
+  // poligon kecil (< 0,5 % luas) hanya dipakai bila letaknya ≤ 3° dari kotak gabungan poligon besar (2026-12-17)
+  const luas = dasar.map((p) => Math.abs(ringArea(p[0])));
+  const total = luas.reduce((a, b) => a + b, 0) || 1;
+  const besar = dasar.filter((_, i) => luas[i] >= total * 0.005);
+  if (!besar.length || besar.length === dasar.length) return dasar;
+  const kb = bboxOf(besar);
+  return dasar.filter((p, i) => {
+    if (luas[i] >= total * 0.005) return true;
+    const b = bboxOf([p]);
+    return b.x1 >= kb.x0 - 3 && b.x0 <= kb.x1 + 3 && b.y1 >= kb.y0 - 3 && b.y0 <= kb.y1 + 3;
+  });
 };
 
 export const MIN_SPAN = 0.8; // derajat: negara sangat kecil (Vatikan, Singapura) diperlihatkan bersama sekitarnya
@@ -308,4 +320,14 @@ export const tengahNegara = (g: number[][][][]): { lon: number; lat: number } =>
   const out = { lon, lat: A ? Y / A : 0 };
   tengahCache.set(g, out);
   return out;
+};
+
+/**
+ * pusat bidikan globe untuk sebuah negara: tengah kotak batas bagian utamanya (titik label Natural Earth bisa melenceng,
+ * mis. Indonesia di Sumatra) — dipakai globe besar agar negara berada tepat di tengah bola (Buku Visual 2026-12-17)
+ */
+export const pusatNegara = (x: Negara): { lon: number; lat: number } => {
+  const b = bboxOf(intiNegara(x));
+  if (b.x1 - b.x0 > 300) return { lon: x.lx, lat: x.ly }; // melintasi antimeridian: pakai titik label
+  return { lon: (b.x0 + b.x1) / 2, lat: (b.y0 + b.y1) / 2 };
 };

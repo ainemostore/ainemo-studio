@@ -7,6 +7,8 @@ import { buildSet, resolveSet, type Dressing } from "./sets.ts";
 import type { CaptionWord, ProjectSpec, SceneSpec } from "./schema.ts";
 import { studioDariKategori } from "./studios.ts";
 import { rencanaVisualGeo, type RencanaAdegan } from "./rencana-geo.ts";
+import { terapkanAndalan } from "./buku-visual.ts";
+import { angkaHud, waktuUcapAngka } from "./angka-ucap.ts";
 
 export type ResolvedScene = {
   spec: SceneSpec;
@@ -149,11 +151,13 @@ export const resolveProject = (
   const geo = studioDariKategori(project.category) === "geografi-3d";
   const trans = (sp: SceneSpec) => (geo && sp.transition !== "cut" ? "larut" : sp.transition);
   const ekorF = Math.round(LARUT_DTK * fps);
-  const rencana = geo ? rencanaVisualGeo(project.scenes, vis?.slug ?? project.slug, vis?.salt ?? 0) : null;
-  const scenes: ResolvedScene[] = project.scenes.map((spec, i) => {
+  // BUKU VISUAL (pemilik 2026-12-17): params tampilan andalan dikunci — templat menerima params yang sudah digabung
+  const specs = geo ? terapkanAndalan(project.scenes, project.category) : project.scenes;
+  const rencana = geo ? rencanaVisualGeo(specs, vis?.slug ?? project.slug, vis?.salt ?? 0, project.category) : null;
+  const scenes: ResolvedScene[] = specs.map((spec, i) => {
     const from = frames[i];
     const end = i + 1 < frames.length ? frames[i + 1] : durationInFrames;
-    const prev = i > 0 ? project.scenes[i - 1] : null;
+    const prev = i > 0 ? specs[i - 1] : null;
     const style = resolveStyle(project, spec, styleOverride);
     const set = resolveSet(project, spec, style);
     return {
@@ -176,5 +180,13 @@ export const resolveProject = (
       visual: rencana ? rencana[i] : null,
     };
   });
+  // angka HUD: hitungan penuh TEPAT saat angkanya diucapkan narasi (pemeriksa nomor 2, pemilik 2026-12-17)
+  if (rencana && captions.length)
+    for (const sc of scenes) {
+      const a = angkaHud(sc.spec.params);
+      if (a === null || !sc.visual) continue;
+      const w = waktuUcapAngka(captions, a, sc.startSec * 1000, sc.endSec * 1000);
+      sc.visual = { ...sc.visual, hudPenuh: w.hit ? Math.max(0, w.hit.mulaiMs / 1000 - sc.startSec) : null };
+    }
   return { scenes, durationInFrames, totalSec, problems };
 };

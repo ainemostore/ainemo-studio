@@ -8,6 +8,7 @@ import { STYLES, VIDEO } from "./scene/catalog.ts";
 import { UJI_MESIN_FRAMES, UjiMesin } from "./UjiMesin.tsx";
 import { UJI_BUMI_DETIK, UjiBumi } from "./UjiBumi.tsx";
 import { UjiGeo } from "./UjiGeo.tsx";
+import { GALERI_DETIK, GaleriGeo, hitungGaleri, type GaleriProps } from "./GaleriGeo.tsx";
 
 const demoSchema = z.object({
   style: z.enum(["auto", ...STYLES]).describe("auto = tiap adegan memakai gayanya sendiri"),
@@ -46,6 +47,17 @@ export const RemotionRoot: React.FC = () => (
     <Composition id="UjiMesin" component={UjiMesin} durationInFrames={UJI_MESIN_FRAMES} fps={VIDEO.fps} width={VIDEO.width} height={VIDEO.height} />
     {/* Klip uji Geografi versi 2 "Bumi Sinematik" (2026-12-16) */}
     <Composition id="UjiGeo" component={UjiGeo} defaultProps={{ kunci: "globe", params: {}, dur: 6 }} durationInFrames={VIDEO.fps * 6} fps={VIDEO.fps} width={VIDEO.width} height={VIDEO.height} />
+    {/* Galeri uji Buku Visual Geografi (2026-12-17): satu klip per adegan andalan — `ainemo galeri` */}
+    <Composition<z.ZodTypeAny, GaleriProps>
+      id="GaleriGeo"
+      component={GaleriGeo}
+      defaultProps={{ kategori: "Rute & Jalur Dunia", andalan: "rt-rute-peta", detik: GALERI_DETIK }}
+      calculateMetadata={hitungGaleri}
+      durationInFrames={VIDEO.fps * GALERI_DETIK}
+      fps={VIDEO.fps}
+      width={VIDEO.width}
+      height={VIDEO.height}
+    />
     <Composition id="UjiBumi" component={UjiBumi} defaultProps={{ demZoom: 11 }} durationInFrames={VIDEO.fps * UJI_BUMI_DETIK} fps={VIDEO.fps} width={VIDEO.width} height={VIDEO.height} />
     {/* Demo empat gaya tanpa audio — untuk uji engine */}
     <Composition

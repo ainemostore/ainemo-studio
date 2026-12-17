@@ -8,6 +8,7 @@
  * Penimpaan manual per adegan: params.gerak = nama gerak, params.transisi = transisi MASUK adegan itu.
  */
 import type { SceneSpec } from "./schema.ts";
+import { temaKategori } from "./buku-visual.ts";
 
 /** gerak kamera untuk adegan PETA (bidang datar / medan) */
 export const GERAK_PETA = [
@@ -39,6 +40,10 @@ export type RencanaAdegan = {
   /** arah dasar kamera (derajat) — berbeda tiap adegan agar komposisi tidak kembar */
   az0: number;
   seed: number;
+  /** BUKU VISUAL (pemilik 2026-12-17): id tema tampilan kategori (pewarnaan, warna peta/laut, aksen HUD) */
+  tema: string | null;
+  /** detik (sejak awal adegan) saat angka HUD diucapkan narasi → hitungan HUD penuh tepat di detik itu (diisi timing.ts) */
+  hudPenuh: number | null;
 };
 
 export const hashStr = (s: string) => {
@@ -75,15 +80,17 @@ export const jenisAdegan = (s: SceneSpec): JenisAdeganGeo => {
 const isGerak = (v: unknown): v is GerakGeo => typeof v === "string" && ([...GERAK_PETA, ...GERAK_GLOBE] as string[]).includes(v);
 const isTrans = (v: unknown): v is TransisiGeo => typeof v === "string" && (TRANSISI_GEO as readonly string[]).includes(v);
 
-export const rencanaVisualGeo = (scenes: SceneSpec[], slug: string, salt = 0): RencanaAdegan[] => {
+export const rencanaVisualGeo = (scenes: SceneSpec[], slug: string, salt = 0, kategori = ""): RencanaAdegan[] => {
+  const tema = temaKategori(kategori);
   const rnd = acak(hashStr(`${slug}#${salt}`));
   const out: RencanaAdegan[] = [];
   let prevGerak: string | null = null;
   let prevTrans: string | null = null;
   // urutan pustaka diacak per video → kombinasi berbeda walau jumlah adegan sama
   const kocok = <T,>(xs: readonly T[]) => xs.map((x) => ({ x, k: rnd() })).sort((a, b) => a.k - b.k).map((o) => o.x);
-  const antrePeta = kocok(GERAK_PETA);
-  const antreGlobe = kocok(GERAK_GLOBE);
+  // keluarga gerak kamera milik tema kategori (Buku Visual) → bahasa kamera tiap kategori berbeda
+  const antrePeta = kocok(tema?.gerakPeta ?? GERAK_PETA);
+  const antreGlobe = kocok(tema?.gerakGlobe ?? GERAK_GLOBE);
   let ip = 0;
   let ig = 0;
   scenes.forEach((s, i) => {
@@ -111,7 +118,7 @@ export const rencanaVisualGeo = (scenes: SceneSpec[], slug: string, salt = 0): R
       prev.keluar = masuk;
       prevTrans = masuk;
     }
-    out.push({ jenis, gerak, masuk, keluar: null, az0: Math.round((rnd() * 2 - 1) * 24), seed: Math.floor(rnd() * 1e9) });
+    out.push({ jenis, gerak, masuk, keluar: null, az0: Math.round((rnd() * 2 - 1) * 24), seed: Math.floor(rnd() * 1e9), tema: tema?.id ?? null, hudPenuh: null });
     prevGerak = gerak;
   });
   return out;

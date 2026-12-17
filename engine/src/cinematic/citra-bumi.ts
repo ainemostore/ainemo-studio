@@ -145,7 +145,9 @@ export const siangTex = (img: HTMLImageElement) => {
  * material peta. `paksa` = seluruh permukaan dianggap laut; tanpa itu laut dikenali dari warna citra (biru gelap).
  * `skala` = frekuensi dasar per satuan dunia. Deterministik (tanpa waktu & acak).
  */
-export const teksturLaut = (mat: THREE.MeshStandardMaterial, opts: { paksa?: boolean; skala?: number; kuat?: number; cerah?: number } = {}) => {
+export const teksturLaut = (mat: THREE.MeshStandardMaterial, opts: { paksa?: boolean; skala?: number; kuat?: number; cerah?: number; gelap?: boolean } = {}) => {
+  // gelap = piksel hampir hitam dianggap laut dalam (citra satelit); matikan untuk medan berbayang (bayangan gunung bukan laut)
+  const gelap = opts.gelap === false ? 0 : 1;
   const paksa = opts.paksa ? 1 : 0;
   // Atlas 3D modern (2026-12-17): laut dangkal-dalam lebih cerah & biru seperti peta batimetri
   const cerah = opts.cerah ?? 0;
@@ -171,7 +173,7 @@ float fL(vec2 p){ float a=.5,s=0.; for(int i=0;i<6;i++){ s+=a*vL(p); p=p*2.07+ve
 {
   vec3 cL = diffuseColor.rgb;
   float lumL = dot(cL, vec3(.3,.55,.15));
-  float lautL = ${paksa}.0 > .5 ? 1. : smoothstep(.01,.05, cL.b - max(cL.r, cL.g*.92)) * (1. - smoothstep(.2,.3,lumL));
+  float lautL = ${paksa}.0 > .5 ? 1. : max(smoothstep(.01,.05, cL.b - max(cL.r, cL.g*.92)) * (1. - smoothstep(.2,.3,lumL)), ${gelap}.0 * (1. - smoothstep(.025, .06, lumL)));
   vec2 pL = vWPosL.xz * ${skala.toFixed(3)};
   float dalam = fL(pL*.35 + 7.);
   float riakL = fL(pL*4.1 + 13.);
@@ -179,9 +181,12 @@ float fL(vec2 p){ float a=.5,s=0.; for(int i=0;i<6;i++){ s+=a*vL(p); p=p*2.07+ve
   float m = (.74 + .42*dalam + .3*(riakL-.5)) ;
   diffuseColor.rgb = mix(cL, cL*m + vec3(.006,.012,.022)*riakL + vec3(.5,.55,.6)*kilau*.35, lautL * ${kuat.toFixed(2)});
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.05, 1.55, 2.1) + vec3(.0, .035, .09) * (.6 + .4 * dalam), lautL * ${cerah.toFixed(2)});
+  // laut sangat dalam (citra hampir hitam) diangkat ke biru samudra bertekstur → tidak ada wilayah gelap kosong (pemilik 2026-12-17)
+  float gelapL = 1. - smoothstep(.02, .1, dot(diffuseColor.rgb, vec3(.3,.55,.15)));
+  diffuseColor.rgb += vec3(.012, .045, .1) * (.55 + .9 * dalam + .5 * (riakL - .5)) * gelapL * lautL * ${cerah.toFixed(2)};
 }`,
       );
   };
-  mat.customProgramCacheKey = () => `laut-${paksa}-${skala}-${kuat}-${cerah}`;
+  mat.customProgramCacheKey = () => `laut-${paksa}-${skala}-${kuat}-${cerah}-${gelap}`;
   return mat;
 };

@@ -33,7 +33,11 @@ export type FxOpts = {
   grade?: number;
   /** KABUR GERAK kamera (Geografi 2026-12-17): 0 = mati, 1 = rana 180°. Butuh kamera arahan (camera.userData.prevVP) */
   blur?: number;
+  /** BUKU VISUAL Geografi (pemilik 2026-12-17): pewarnaan per kategori — geser bayangan/sorotan, saturasi, kontras-S */
+  tema?: { lo: [number, number, number]; hi: [number, number, number]; sat: number; kontras: number } | null;
 };
+/** pewarnaan bawaan (Geografi v2, disetujui pemilik) — dipakai bila tanpa tema */
+const GRADE_ASLI = { lo: [-0.012, 0.01, 0.028] as [number, number, number], hi: [0.03, 0.008, -0.03] as [number, number, number], sat: 1.08, kontras: 0.38 };
 
 /**
  * Kabur gerak dari kecepatan kamera: posisi dunia tiap piksel direkonstruksi dari sinar kamera yang memotong BIDANG peta
@@ -74,9 +78,19 @@ const BlurShader = {
 };
 
 const FinishShader = {
-  uniforms: { tDiffuse: { value: null }, uSeed: { value: 0 }, uGrain: { value: 0.03 }, uCA: { value: 0.0022 }, uGrade: { value: 0 } },
+  uniforms: {
+    tDiffuse: { value: null },
+    uSeed: { value: 0 },
+    uGrain: { value: 0.03 },
+    uCA: { value: 0.0022 },
+    uGrade: { value: 0 },
+    uLo: { value: new THREE.Vector3(...GRADE_ASLI.lo) },
+    uHi: { value: new THREE.Vector3(...GRADE_ASLI.hi) },
+    uSat: { value: GRADE_ASLI.sat },
+    uKontras: { value: GRADE_ASLI.kontras },
+  },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uSeed; uniform float uGrain; uniform float uCA; uniform float uGrade; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uSeed; uniform float uGrain; uniform float uCA; uniform float uGrade; uniform vec3 uLo; uniform vec3 uHi; uniform float uSat; uniform float uKontras; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + uSeed) * 43758.5453); }
     void main(){
       vec2 d = vUv - 0.5;
@@ -85,12 +99,12 @@ const FinishShader = {
       if (uGrade > 0.0) {
         float l0 = dot(c, vec3(0.2126, 0.7152, 0.0722));
         vec3 g = c;
-        g += mix(vec3(-0.012, 0.010, 0.028), vec3(0.030, 0.008, -0.030), smoothstep(0.15, 0.75, l0));
+        g += mix(uLo, uHi, smoothstep(0.15, 0.75, l0));
         g = clamp(g, 0.0, 1.0);
-        g = mix(g, g * g * (3.0 - 2.0 * g), 0.38);
+        g = mix(g, g * g * (3.0 - 2.0 * g), uKontras);
         g = max(g - 0.012, 0.0) / 0.988;
         float l1 = dot(g, vec3(0.2126, 0.7152, 0.0722));
-        g = mix(vec3(l1), g, 1.08);
+        g = mix(vec3(l1), g, uSat);
         c = mix(c, g, uGrade);
       }
       float n = h(floor(vUv * vec2(1080.0, 1920.0))) - 0.5;
@@ -142,7 +156,7 @@ const isLitMaterial = (m: THREE.Material | THREE.Material[]) => {
   return (one as THREE.MeshStandardMaterial).isMeshStandardMaterial === true && !one.transparent && one.blending === THREE.NormalBlending;
 };
 
-export const PostFX: React.FC<FxOpts> = ({ bloom = 0.3, dof = 1, ao = 1, grain = 1, shadows = true, grade = 0, blur = 0 }) => {
+export const PostFX: React.FC<FxOpts> = ({ bloom = 0.3, dof = 1, ao = 1, grain = 1, shadows = true, grade = 0, blur = 0, tema = null }) => {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
@@ -199,6 +213,13 @@ export const PostFX: React.FC<FxOpts> = ({ bloom = 0.3, dof = 1, ao = 1, grain =
     u.maxblur.value = 0.007 * Math.min(1.6, dof);
   }
   fx.finish.uniforms.uSeed.value = (frame % 997) * 1.618;
+  {
+    const g = tema ?? GRADE_ASLI;
+    (fx.finish.uniforms.uLo.value as THREE.Vector3).set(...g.lo);
+    (fx.finish.uniforms.uHi.value as THREE.Vector3).set(...g.hi);
+    fx.finish.uniforms.uSat.value = g.sat;
+    fx.finish.uniforms.uKontras.value = g.kontras;
+  }
   if (fx.gerak) {
     const u = fx.gerak.uniforms;
     const prev = camera.userData.prevVP as THREE.Matrix4 | undefined;

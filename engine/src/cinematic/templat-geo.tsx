@@ -18,8 +18,9 @@ import { GlobeFoto, PetaSatelit } from "./bumi.tsx";
 import { bacaSebaran, useBendera, warnaNegara } from "./gaya-geo.tsx";
 import { useSec, type CamKey, type V3 } from "./stage.tsx";
 import * as THREE from "three";
-import { intiNegara } from "./geo-core.ts";
-import { BATAS_DUNIA, titikBola, titikSubjek, useArahan } from "./sutradara.tsx";
+import { intiNegara, pusatNegara } from "./geo-core.ts";
+import { BATAS_DUNIA, LIHAT_DUNIA, LIHAT_NEGARA, titikBola, titikSubjek, useArahan, useSutradara, type BatasLihat } from "./sutradara.tsx";
+import { kotakUmumLL } from "../scene/buku-visual.ts";
 
 /**
  * subjek peta datar dengan BATAS LEBAR: peta 9:16 tidak bisa menampilkan rentang > ±130° bujur tanpa melihat lewat kutub.
@@ -51,7 +52,7 @@ export const wajib = (all: Negara[], q: string) => {
 
 /** Panggung semua templat geografi = latar studio Geografi 3D "angkasa & atlas" (keputusan pemilik 2026-12-16). */
 /** panggung semua templat geografi — VERSI 2 "Bumi Sinematik" (disetujui pemilik 2026-12-17); `hud` = HUD data opsional */
-export const GeoPanggung: React.FC<{ shots: CamKey[][]; pal: Pal; children: React.ReactNode; floor?: number; extra?: React.ReactNode; hud?: unknown; dur?: number; arahan?: import("./sutradara.tsx").ArahanFn | null; radiusBola?: number }> = ({
+export const GeoPanggung: React.FC<{ shots: CamKey[][]; pal: Pal; children: React.ReactNode; floor?: number; extra?: React.ReactNode; hud?: unknown; dur?: number; arahan?: import("./sutradara.tsx").ArahanFn | null; radiusBola?: number; batasLihat?: BatasLihat | null }> = ({
   shots,
   children,
   floor,
@@ -60,8 +61,9 @@ export const GeoPanggung: React.FC<{ shots: CamKey[][]; pal: Pal; children: Reac
   dur,
   arahan,
   radiusBola,
+  batasLihat,
 }) => (
-  <PanggungBumi shots={shots} floor={floor} extra={extra} hud={hud && typeof hud === "object" ? (hud as HudIsi) : null} dur={dur} arahan={arahan} radiusBola={radiusBola}>
+  <PanggungBumi shots={shots} floor={floor} extra={extra} hud={hud && typeof hud === "object" ? (hud as HudIsi) : null} dur={dur} arahan={arahan} radiusBola={radiusBola} batasLihat={batasLihat}>
     {children}
   </PanggungBumi>
 );
@@ -91,15 +93,18 @@ export const TemplatPetaDunia: React.FC<CineProps> = ({ dur, params = {} }) => {
   }, [fokus, dur]);
   const warna = useWarnaNegara(negara, sorot.map((x) => x.a3), params.warna);
   const benderaSiap = useBendera(sorot.map((x) => x.a3), !!data);
+  const benih = useSutradara().rencana?.seed ?? 0;
   // Sutradara (2026-12-17): semua negara disorot + fokus SELALU utuh & di tengah layar
   const subjek = useMemo(() => {
     const xs = [...sorot, ...(fokus && !sorot.includes(fokus) ? [fokus] : [])];
-    return xs.length ? subjekPetaAman(xs, fokus ?? xs[0]) : null;
-  }, [sorot, fokus]);
+    if (xs.length) return subjekPetaAman(xs, fokus ?? xs[0]);
+    // tanpa sorot (kalimat umum, Buku Visual): bingkai peta umum 60° × 60° (sama dengan peta-data/rute umum) — lewat Sutradara
+    return kotakUmumLL(benih).map((p) => new THREE.Vector3(p.lon * 0.036, 0.02, -p.lat * 0.036));
+  }, [sorot, fokus, benih]);
   const arahan = useArahan(subjek, { jenis: "peta", hud: !!params.hud, batas: BATAS_DUNIA });
   if (!data || !benderaSiap) return null;
   return (
-    <GeoPanggung shots={shots} pal={pal} hud={params.hud} dur={dur} floor={-0.005} arahan={arahan}>
+    <GeoPanggung shots={shots} pal={pal} hud={params.hud} dur={dur} floor={-0.005} arahan={arahan} batasLihat={LIHAT_DUNIA}>
       <PetaSatelit negara={negara} sorot={sorot} naik={ramp(t, 0.5, 1.6)} accent={PALETTES[pal].accent} warnaSorot={warna} label={params.label !== false} />
     </GeoPanggung>
   );
@@ -125,11 +130,12 @@ export const TemplatGlobe: React.FC<CineProps> = ({ dur, params = {} }) => {
   const benderaSiap = useBendera(sorot.map((x) => x.a3), !!data);
   const bola = useMemo(() => titikBola(2.1), []);
   const arahan = useArahan(bola, { jenis: "globe", hud: !!params.hud });
+  const periksa = useMemo(() => sorot.flatMap((x) => intiNegara(x).flatMap((p) => p[0]).map(([lon, lat]) => ({ lon, lat }))), [sorot]);
   if (!data || !benderaSiap) return null;
   return (
     <GeoPanggung shots={shots} pal={pal} hud={params.hud} dur={dur} floor={-3.2} arahan={arahan} radiusBola={2.1}>
       <group>
-        <GlobeFoto negara={negara} sorot={sorot} fokus={fk ? { lon: fk.lx, lat: fk.ly } : null} putar={(t - dur / 2) * putar} titik={titik} accent={PALETTES[pal].accent} radius={2.1} warnaSorot={warna} label={params.label !== false} muncul={ramp(t, 0.4, 1.0)} />
+        <GlobeFoto negara={negara} sorot={sorot} fokus={fk ? pusatNegara(fk) : null} putar={(t - dur / 2) * putar} titik={titik} accent={PALETTES[pal].accent} radius={2.1} warnaSorot={warna} label={params.label !== false} muncul={ramp(t, 0.4, 1.0)} periksa={periksa} />
       </group>
     </GeoPanggung>
   );
@@ -189,7 +195,7 @@ export const TemplatPetaNegara: React.FC<CineProps> = ({ dur, params = {} }) => 
   const arahan = useArahan(subjek, { jenis: "peta", hud: !!params.hud, isiKali: 0.94 });
   if (!data || !target || !st || !benderaSiap) return null;
   return (
-    <GeoPanggung shots={shots} pal={pal} hud={params.hud} dur={dur} floor={-0.004} arahan={arahan}>
+    <GeoPanggung shots={shots} pal={pal} hud={params.hud} dur={dur} floor={-0.004} arahan={arahan} batasLihat={LIHAT_NEGARA}>
       <PetaNegara
         warna={warna[target.a3]}
         label={params.label !== false}

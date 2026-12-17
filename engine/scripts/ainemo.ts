@@ -28,6 +28,10 @@ import { ensureBendera, ensureBumi, ensureDem, ensureDemKotak, ensureGeoData, en
 import { defaultConcurrency, glMode } from "./lib/mesin.ts";
 import { generateSfx } from "./lib/sfx.ts";
 import { validateFiles } from "./lib/validate.ts";
+import { DETIK_GALERI, TITIK_GALERI, bacaGaleri, daftarGaleri, fileKini, galeriBaru, gerbangGaleri, nilaiItem, setujuiGaleri, sidikMesin, simpanGaleri, tulisSceneData, videoKini } from "./lib/galeri.ts";
+import { bacaSetuju, bacaStoryboard, dariPemilik, hashStoryboard, simpanSetuju, simpanStoryboard } from "./lib/pemilik.ts";
+import { edition } from "./lib/edition.ts";
+import { studioDariKategori as studioKat } from "../src/scene/studios.ts";
 
 const [, , cmd, ...rest] = process.argv;
 const flags: Record<string, string | true> = {};
@@ -241,7 +245,45 @@ const styleFlag = () => {
 };
 
 /** perintah produksi yang butuh lisensi di edisi jual (edisi pribadi: tidak pernah diperiksa) */
-const LICENSED = new Set(["new", "paket", "asset-search", "asset", "naskah", "music", "music-test", "transcribe", "pindah-suara", "validate", "prepare", "still", "demo", "studio", "render", "sfx"]);
+const LICENSED = new Set(["new", "paket", "asset-search", "asset", "naskah", "music", "music-test", "transcribe", "pindah-suara", "validate", "prepare", "still", "storyboard", "demo", "studio", "render", "sfx"]);
+
+/** proyek studio Geografi? (kategori Geografi) — dipakai gerbang storyboard & galeri */
+const proyekGeo = (pr: ProjectSpec) => studioKat(pr.category) === "geografi-3d";
+
+/**
+ * GALERI UJI (nomor 4): render still tiap andalan (+ klip bila `video`, atau klip HANYA untuk andalan yang tidak "sama"
+ * bila `klipBerubah`) lalu bandingkan dengan acuan pemilik. Dipakai perintah `galeri` dan otomatis oleh gerbang render.
+ */
+const jalankanGaleri = async (o: { ids?: string[]; video?: boolean; klipBerubah?: boolean; skala: number }) => {
+  const daftar = daftarGaleri(o.ids);
+  const sj = tulisSceneData(o.ids);
+  await ensureGeoData(log);
+  await ensureBumi(log);
+  await ensureBendera(log);
+  await ensureDem(sj, log);
+  await ensureSat(sj, log);
+  const g = galeriBaru(o.skala);
+  log(`• galeri uji: ${daftar.length} andalan, mesin ${g.mesin}, skala ${o.skala}`);
+  const serveUrl = await makeBundle(log);
+  const fr = TITIK_GALERI.map((u) => Math.round(u * (DETIK_GALERI * VIDEO.fps - 1)));
+  for (const x of daftar) {
+    const a = x.andalan;
+    const tmp = join(tmpdir(), `ainemo-galeri-${a.id}`);
+    rmSync(tmp, { recursive: true, force: true });
+    const inputProps = { kategori: x.kategori, andalan: a.id, detik: DETIK_GALERI };
+    const r = await renderStills({ serveUrl, compId: "GaleriGeo", inputProps, frames: fr, outDir: tmp, prefix: a.id, scale: o.skala, log: () => {} });
+    mkdirSync(join(fileKini(a.id, 0), ".."), { recursive: true });
+    [...r.files].sort().forEach((f, i) => copyFileSync(f, fileKini(a.id, i)));
+    let it = nilaiItem(g, a.id, x.kategori, a.nama, a.templat, r.qa, false);
+    if (o.video || (o.klipBerubah && it.status !== "sama")) {
+      await renderVideo({ serveUrl, compId: "GaleriGeo", inputProps, output: videoKini(a.id), concurrency: Number(flags.concurrency ?? defaultConcurrency()), log: () => {} });
+      it = nilaiItem(g, a.id, x.kategori, a.nama, a.templat, r.qa, true);
+    }
+    simpanGaleri(g);
+    const tanda = it.status === "sama" ? "✔" : it.status === "baru" ? "•" : "✖";
+    log(`${tanda} ${a.id} (${x.kategori} · ${a.templat}): ${it.status}${it.ssim.length ? ` · SSIM ${it.ssim.join(" / ")}` : ""}${it.qa.length ? ` · ${it.qa.join(" · ")}` : ""}${it.kosong.some((k) => k > 8) ? ` · sel kosong ${it.kosong.join("/")}` : ""}`);
+  }
+};
 
 const main = async () => {
   if (cmd && LICENSED.has(cmd)) requireLicense(cmd);
@@ -531,7 +573,11 @@ const main = async () => {
       // untuk menilai komposisi, kamera, dan variasi SEBELUM render penuh. Hasil: projects/<slug>/build/storyboard.jpg
       const slug = need(pos[0], "slug");
       const p = proj(slug);
-      prepare(slug, { requireVoice: false });
+      // pemeriksa wajib dulu (Buku Visual, negara disebut, globe, HUD): storyboard yang melanggar aturan tidak dibuat
+      const vr = validateFiles(p, existsSync(p.voice) && existsSync(p.captions) ? ffprobeDuration(p.voice) : null);
+      printReport(vr);
+      if (vr.errors.length) die("perbaiki error validasi sebelum membuat storyboard");
+      const { manifest: mfSb } = prepare(slug, { requireVoice: false });
       log("• bundling…");
       const serveUrl = await makeBundle(log);
       const meta = sceneFrames(slug, styleFlag(), [0.12, 0.5, 0.92]);
@@ -540,6 +586,12 @@ const main = async () => {
       mkdirSync(dir, { recursive: true });
       const r = await renderStills({ serveUrl, compId: "Ainemo", inputProps: { slug, style: styleFlag() }, frames: meta.map((m) => m.frame), outDir: dir, prefix: "sb", scale: Number(flags.scale ?? 0.25), log });
       reportQa(r.qa, join(dir, "qa.json"));
+      // cek layar penuh tiap gambar storyboard (aturan sama dengan gerbang render)
+      const kosongSb = reportCoverage(r.files, meta, join(dir, "report.json"));
+      const masalahSb = [...r.qa, ...(kosongSb ? [`${kosongSb} gambar melanggar aturan layar penuh (lihat report.json)`] : [])];
+      simpanStoryboard(slug, { hash: hashStoryboard(slug, mfSb.visualSalt ?? 0), garam: mfSb.visualSalt ?? 0, at: new Date().toISOString(), masalah: masalahSb, ok: masalahSb.length === 0, adegan: meta.length / 3 });
+      if (masalahSb.length) log(`✖ storyboard punya ${masalahSb.length} masalah — perbaiki sebelum diajukan ke pemilik`);
+      else log("✔ storyboard bersih — menunggu persetujuan pemilik di studio (tombol Setujui storyboard & render)");
       const files = [...r.files].sort();
       const kolom = 6;
       const baris = Math.ceil(files.length / kolom);
@@ -588,7 +640,24 @@ const main = async () => {
       const r = validateFiles(p, ffprobeDuration(p.voice));
       printReport(r);
       if (r.errors.length) die("perbaiki error validasi sebelum render");
-      prepare(slug, { requireVoice: true });
+      const { pr: prR, manifest: mfR } = prepare(slug, { requireVoice: true });
+      if (proyekGeo(prR)) {
+        // GERBANG STORYBOARD (pemilik 2026-12-17, nomor 5): render penuh hanya setelah pemilik menyetujui storyboard di studio
+        const ok = bacaSetuju(slug);
+        const kini = hashStoryboard(slug, mfR.visualSalt ?? 0);
+        if (!ok) die("storyboard belum disetujui pemilik — jalankan storyboard, lalu pemilik menekan \"Setujui storyboard & render\" di studio");
+        if (ok!.hash !== kini) die("scene.json / caption / rencana visual berubah setelah storyboard disetujui — buat storyboard lagi dan minta persetujuan ulang pemilik");
+        // GERBANG GALERI UJI (pemilik 2026-12-17, nomor 4): mesin yang berubah wajib lolos galeri dulu (edisi pribadi)
+        // OTOMATIS (pemilik 2026-12-17): mesin berubah → galeri dirender ulang & dibandingkan dulu tanpa tombol; pemilik hanya
+        // dihubungi bila ada tampilan andalan yang berubah/baru/bermasalah (studio menampilkan pemberitahuan + Galeri uji)
+        if (edition().edition !== "kit" && gerbangGaleri()) {
+          log("• mesin berubah sejak galeri uji terakhir — galeri uji dirender ulang & dibandingkan otomatis dulu…");
+          await jalankanGaleri({ klipBerubah: true, skala: bacaGaleri()?.skala ?? 0.5 });
+          const gg = gerbangGaleri();
+          if (gg) die(`${gg}\n  Tampilan andalan berbeda dari yang kamu setujui — tinjau di studio (pemberitahuan Galeri uji), lalu render lagi.`);
+          log("✔ galeri uji sama dengan acuan pemilik — render dilanjutkan");
+        }
+      }
       mkdirSync(p.outDir, { recursive: true });
       log("• bundling…");
       const serveUrl = await makeBundle(log);
@@ -633,6 +702,52 @@ const main = async () => {
       );
       log(probe.stdout.trim());
       log(`✔ selesai dalam ${(res.seconds / 60).toFixed(1)} menit → ${p.outMp4} + ${p.outSrt}`);
+      break;
+    }
+    case "setujui-storyboard": {
+      // hanya dari tombol pemilik di studio (token pemilik) — AI tidak bisa menyetujui
+      const slug = need(pos[0], "slug");
+      if (!dariPemilik()) die("persetujuan storyboard hanya bisa dari tombol pemilik di studio");
+      const sb = bacaStoryboard(slug);
+      if (!sb) die("storyboard belum dibuat");
+      if (!existsSync(join(proj(slug).build, "storyboard.jpg"))) die("gambar storyboard belum dibuat — jalankan storyboard dulu");
+      if (!sb!.ok) die(`storyboard masih punya masalah: ${sb!.masalah.join(" · ")}`);
+      if (hashStoryboard(slug, sb!.garam) !== sb!.hash) die("scene.json / caption berubah sejak storyboard dibuat — buat storyboard lagi");
+      simpanSetuju(slug, sb!.hash);
+      log(`✔ storyboard disetujui pemilik (${sb!.adegan} adegan)`);
+      break;
+    }
+    case "galeri": {
+      // GALERI UJI Buku Visual Geografi: still (+ klip dengan --video) tiap andalan, dibandingkan dengan acuan pemilik
+      const ids = flags.andalan ? String(flags.andalan).split(",").map((x) => x.trim()).filter(Boolean) : undefined;
+      if (!daftarGaleri(ids).length) die(`andalan tidak dikenal: ${String(flags.andalan)}`);
+      await jalankanGaleri({ ids, video: !!flags.video, skala: Number(flags.scale ?? 0.5) });
+      const gg = gerbangGaleri();
+      log(gg ? `! ${gg}` : "✔ galeri uji lulus untuk mesin ini");
+      break;
+    }
+    case "galeri-setujui": {
+      if (!dariPemilik()) die("persetujuan galeri hanya bisa dari tombol pemilik di studio");
+      const arg = need(pos[0], "id andalan (pisahkan koma) atau 'semua'");
+      try {
+        const ok = setujuiGaleri(arg === "semua" ? "semua" : arg.split(",").map((x) => x.trim()));
+        log(`✔ disetujui pemilik sebagai acuan galeri: ${ok.join(", ")}`);
+      } catch (e) {
+        die((e as Error).message);
+      }
+      break;
+    }
+    case "uji-pemeriksa": {
+      const { ujiPemeriksa } = await import("./lib/uji-pemeriksa-geo.ts");
+      if (ujiPemeriksa(log)) process.exit(1);
+      break;
+    }
+    case "galeri-status": {
+      const g = bacaGaleri();
+      log(`mesin sekarang ${sidikMesin()} · galeri ${g ? `mesin ${g.mesin}, ${Object.keys(g.item).length} andalan` : "belum ada"}`);
+      for (const [id, it] of Object.entries(g?.item ?? {})) log(`  ${id.padEnd(22)} ${it.status.padEnd(8)} ${it.ssim.join(" / ")} ${it.qa.join(" · ")}`);
+      const gg = gerbangGaleri();
+      log(gg ? `! ${gg}` : "✔ galeri uji lulus untuk mesin ini");
       break;
     }
     case "geo-data": {
@@ -706,7 +821,12 @@ const main = async () => {
   validate <slug>
   prepare <slug>                 salin aset ke public/ + manifest
   still <slug> [--frames 0,90] [--style s] [--scale 0.5]
-  storyboard <slug> [--scale 0.25]   lembar kontak 3 gambar/adegan sebelum render penuh
+  storyboard <slug> [--scale 0.25]   lembar kontak 3 gambar/adegan sebelum render penuh (Geografi: wajib disetujui pemilik)
+  setujui-storyboard <slug>      (hanya dari tombol pemilik di studio)
+  galeri [--andalan a,b] [--video] [--scale 0.5]   galeri uji Buku Visual Geografi (bandingkan dengan acuan pemilik)
+  galeri-setujui <id,…|semua>    (hanya dari tombol pemilik di studio)
+  galeri-status                  status galeri uji & gerbang render Geografi
+  uji-pemeriksa                  kasus uji tetap pemeriksa wajib Geografi (wajib lulus setelah pemeriksa diubah)
   demo [--style s] [--video]     uji engine dengan demo 4 gaya
   studio <slug> [--style s]
   geo-data [--force]   (unduh data peta Natural Earth, domain publik → public/geo)

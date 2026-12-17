@@ -1,0 +1,461 @@
+/**
+ * BUKU VISUAL studio Geografi 3D Maps (keputusan pemilik 2026-12-17, usulan nomor 1).
+ * Tiap kategori Geografi punya:
+ *  - TEMA tampilan sendiri (pewarnaan film, warna peta & laut, aksen HUD, keluarga gerak kamera) sehingga video satu
+ *    kategori tampak beda dari kategori lain, bukan hanya beda gerak kamera;
+ *  - 3–4 ADEGAN ANDALAN: templat + params tampilan yang DIKUNCI. AI hanya boleh merakit video dari andalan kategori
+ *    proyeknya (params.andalan), mengisi isinya (negara, angka, rute), tidak boleh menulis kode adegan sendiri.
+ * Setiap andalan punya `contoh` (isi tetap) yang dirender di GALERI UJI (docs/galeri-geo) dan disetujui pemilik sekali.
+ * Murni (tanpa React/three): dipakai validator Node, timing (browser), galeri, dan studio.
+ */
+import type { GerakGeo } from "./rencana-geo.ts";
+
+export type JenisAndalan = "globe" | "peta" | "angkasa";
+
+export type Andalan = {
+  id: string;
+  nama: string;
+  templat: string;
+  /** jenis tampilan utama (globe dihitung ke kuota globe ≤ 25 % video) */
+  jenis: JenisAndalan;
+  /** params tampilan yang DIKUNCI (menimpa isi scene.json) */
+  wajib: Record<string, unknown>;
+  /** params isi yang WAJIB diisi AI */
+  perlu: string[];
+  /** kapan andalan ini dipakai (panduan AI & studio) */
+  untuk: string;
+  /** isi tetap untuk klip uji galeri */
+  contoh: Record<string, unknown>;
+};
+
+export type TemaGeo = {
+  id: string;
+  nama: string;
+  /** pewarnaan film (PostFX): geser warna bayangan/sorotan, saturasi, kontras-S */
+  grade: { lo: [number, number, number]; hi: [number, number, number]; sat: number; kontras: number };
+  /** warna pengali citra peta satelit (putih = asli) */
+  peta: string;
+  /** warna laut di sekitar peta */
+  laut: string;
+  /** aksen HUD data */
+  aksen: string;
+  /** pengali eksposur */
+  eksposur: number;
+  /** keluarga gerak kamera kategori ini (minimal 4 agar tetap bervariasi antar-video) */
+  gerakPeta: GerakGeo[];
+  gerakGlobe: GerakGeo[];
+};
+
+export type BukuKategori = { tema: TemaGeo; andalan: Andalan[] };
+
+// ------------------------------------------------------------------ tema per kategori
+const TEMA = {
+  // tampilan "Bumi Sinematik" yang DISETUJUI pemilik (klip Terusan Suez 2026-12-17) — dipakai kategori Rute apa adanya
+  sinematik: {
+    id: "bumi-sinematik",
+    nama: "Bumi Sinematik (biru-toska, sorotan hangat)",
+    grade: { lo: [-0.012, 0.01, 0.028], hi: [0.03, 0.008, -0.03], sat: 1.08, kontras: 0.38 },
+    peta: "#f4f0e8",
+    laut: "#0d2a5a",
+    aksen: "#ffb347",
+    eksposur: 1,
+    gerakPeta: ["lintas", "orbit-kanan", "orbit-kiri", "miring-dorong", "dorong"],
+    gerakGlobe: ["globe-orbit", "globe-dorong", "globe-melayang"],
+  },
+  reliefEmas: {
+    id: "relief-emas",
+    nama: "Relief Emas Hangat (emas tua, bayangan toska)",
+    grade: { lo: [0.0, 0.006, 0.02], hi: [0.055, 0.024, -0.04], sat: 1.12, kontras: 0.44 },
+    peta: "#fff0d6",
+    laut: "#0b2a4a",
+    aksen: "#ffc04d",
+    eksposur: 1,
+    gerakPeta: ["crane-turun", "spiral", "putar-atas", "dorong", "orbit-kanan"],
+    gerakGlobe: ["globe-dorong", "globe-naik", "globe-tarik"],
+  },
+  atlasCerah: {
+    id: "atlas-cerah",
+    nama: "Atlas Siang Cerah (terang, laut biru jernih)",
+    grade: { lo: [-0.018, 0.004, 0.03], hi: [0.012, 0.014, 0.004], sat: 1.2, kontras: 0.26 },
+    peta: "#ffffff",
+    laut: "#15508f",
+    aksen: "#6fdcff",
+    eksposur: 1.12,
+    gerakPeta: ["tarik-ungkap", "dorong", "crane-naik", "putar-atas", "orbit-kiri"],
+    gerakGlobe: ["globe-tarik", "globe-dorong", "globe-orbit"],
+  },
+  dataMalam: {
+    id: "data-malam",
+    nama: "Data Malam (peta redup, data menyala)",
+    grade: { lo: [-0.01, 0.0, 0.034], hi: [0.004, 0.006, 0.02], sat: 0.9, kontras: 0.46 },
+    peta: "#76839a",
+    laut: "#06152c",
+    aksen: "#5ff0c8",
+    eksposur: 0.95,
+    gerakPeta: ["putar-atas", "crane-turun", "orbit-kanan", "tarik-ungkap", "spiral"],
+    gerakGlobe: ["globe-orbit", "globe-melayang", "globe-dorong"],
+  },
+  dramatis: {
+    id: "dramatis",
+    nama: "Dramatis Senja (kontras tinggi, oranye senja)",
+    grade: { lo: [0.0, 0.012, 0.045], hi: [0.075, 0.022, -0.055], sat: 1.16, kontras: 0.56 },
+    peta: "#ffe1c2",
+    laut: "#0a2350",
+    aksen: "#ff8a3d",
+    eksposur: 1,
+    gerakPeta: ["miring-dorong", "spiral", "lintas", "crane-turun", "dorong"],
+    gerakGlobe: ["globe-dorong", "globe-naik", "globe-melayang"],
+  },
+  perkamen: {
+    id: "perkamen",
+    nama: "Perkamen Sejarah (sepia, warna pudar)",
+    grade: { lo: [0.03, 0.016, -0.008], hi: [0.065, 0.038, -0.02], sat: 0.5, kontras: 0.3 },
+    peta: "#ecd6ab",
+    laut: "#2a3a48",
+    aksen: "#e6c88a",
+    eksposur: 1.02,
+    gerakPeta: ["orbit-kiri", "crane-naik", "lintas", "tarik-ungkap", "putar-atas"],
+    gerakGlobe: ["globe-melayang", "globe-tarik", "globe-orbit"],
+  },
+} satisfies Record<string, TemaGeo>;
+
+// ------------------------------------------------------------------ andalan per kategori
+// contoh memakai negara/wilayah yang data reliefnya sudah tersedia di folder geo (bisa dirender tanpa unduhan baru)
+const GIBRALTAR = {
+  fokus: { lon: -5.6, lat: 36.0 },
+  wilayah: { x0: -7.2, y0: 35.3, x1: -4.3, y1: 37.0 },
+  rute: [
+    [-6.9, 35.95],
+    [-5.6, 35.93],
+    [-4.6, 36.05],
+  ],
+  titik: [
+    { nama: "TARIFA", lon: -5.6, lat: 36.01 },
+    { nama: "GIBRALTAR", lon: -5.35, lat: 36.14 },
+  ],
+  demZoom: 10,
+  hudGlobe: { kicker: "Gerbang Laut Tengah", teks: "SELAT GIBRALTAR", sub: "Spanyol · Maroko" },
+  hudMedan: { kicker: "Lebar tersempit", angka: 14, satuan: "KM", bar: { kiri: "Samudra Atlantik", kanan: "Laut Tengah" } },
+};
+
+export const BUKU_VISUAL: Record<string, BukuKategori> = {
+  "Negara & Perbatasan Unik": {
+    tema: TEMA.reliefEmas,
+    andalan: [
+      {
+        id: "nb-menukik",
+        nama: "Menukik ke negara",
+        templat: "zoom-angkasa",
+        jenis: "angkasa",
+        wajib: { relief: 0.9, lamaGlobe: 1.6 },
+        perlu: ["negara"],
+        untuk: "pembuka / memperkenalkan satu negara: globe besar lalu menukik ke negara berelief emas",
+        contoh: { negara: "Indonesia" },
+      },
+      {
+        id: "nb-relief",
+        nama: "Relief negara & garis batas",
+        templat: "peta-negara",
+        jenis: "peta",
+        wajib: { relief: 0.9, tetangga: true, sungai: true, danau: true, ibukota: true },
+        perlu: ["negara"],
+        untuk: "bentuk & garis batas satu negara dengan medan berelief asli",
+        contoh: { negara: "Indonesia" },
+      },
+      {
+        id: "nb-bertetangga",
+        nama: "Keping negara bertetangga",
+        templat: "peta-dunia",
+        jenis: "peta",
+        wajib: {},
+        perlu: [],
+        untuk: "2–4 negara yang berbatasan / dibandingkan letaknya (keping 3D berwarna, semua disebut di narasi); tanpa sorot = peta umum untuk kalimat tanpa nama negara",
+        contoh: { sorot: ["Mesir", "Sudan"], fokus: "Sudan" },
+      },
+      {
+        id: "nb-garis",
+        nama: "Garis batas di peta",
+        templat: "rute",
+        jenis: "peta",
+        wajib: { tampilan: "peta", gaya: "putus" },
+        perlu: [],
+        untuk: "garis batas, zona waktu, atau garis tanggal yang ditarik titik ke titik di peta; tanpa titik = peta umum untuk kalimat tanpa nama tempat",
+        contoh: { titik: [{ lat: -2.6, lon: 140.98 }, { lat: -9.1, lon: 141.02 }] },
+      },
+    ],
+  },
+  "Perbandingan Ukuran & Skala": {
+    tema: TEMA.atlasCerah,
+    andalan: [
+      {
+        id: "uk-seret-siluet",
+        nama: "Siluet diseret di peta",
+        templat: "ukuran-asli",
+        jenis: "peta",
+        wajib: {},
+        perlu: [],
+        untuk: "ukuran asli negara: siluetnya diseret ke lintang lain di peta Mercator lalu menciut/membesar (isi negara + ke); tanpa negara = peta Mercator umum untuk kalimat tentang peta/proyeksi",
+        contoh: { negara: "Greenland", ke: "Afrika", hud: { kicker: "Afrika dibanding Greenland", angka: 14, satuan: "KALI LEBIH LUAS" } },
+      },
+      {
+        id: "uk-tokoh-skala",
+        nama: "Tokoh sebagai skala",
+        templat: "manekin-skala",
+        jenis: "peta",
+        wajib: { aksi: "jalan" },
+        perlu: ["negara"],
+        untuk: "seberapa kecil/besar sebuah tempat: tokoh utama berjalan di atas wilayahnya (wilayah ≥ ±15 km; lebih kecil, mis. Vatikan, pakai andalan relief/peta)",
+        contoh: { negara: "Singapura" },
+      },
+      {
+        id: "uk-globe-asli",
+        nama: "Ukuran asli di bola bumi",
+        templat: "globe",
+        jenis: "globe",
+        wajib: { putar: 1 },
+        perlu: [],
+        untuk: "proporsi asli di bola bumi besar (tanpa distorsi peta); satu negara/wilayah yang muat di belahan depan — negara sangat lebar (mis. Rusia) hanya bisa utuh di sini; tanpa sorot = bumi untuk kalimat umum",
+        contoh: { sorot: ["Australia"], fokus: "Australia", hud: { kicker: "Luas Australia", angka: 7.7, desimal: 1, satuan: "JUTA KM²" } },
+      },
+      {
+        id: "uk-luas-kelompok",
+        nama: "Luas per kelompok",
+        templat: "peta-data",
+        jenis: "peta",
+        wajib: { tampilan: "peta", tinggi: false },
+        perlu: [],
+        untuk: "luas gabungan beberapa negara (mis. satu benua) dibanding negara lain, warna per kelompok; tanpa data = peta umum untuk kalimat tanpa nama tempat",
+        contoh: { data: { Indonesia: 1.9, Malaysia: 0.33, Filipina: 0.3 }, kelompok: { Indonesia: ["Indonesia"], "Malaysia dan Filipina": ["Malaysia", "Filipina"] } },
+      },
+    ],
+  },
+  "Rute & Jalur Dunia": {
+    tema: TEMA.sinematik,
+    andalan: [
+      {
+        id: "rt-terbang-rendah",
+        nama: "Terbang rendah menyusuri jalur",
+        templat: "terbang-bumi",
+        jenis: "angkasa",
+        wajib: {},
+        perlu: ["fokus", "wilayah", "rute"],
+        untuk: "satu jalur (terusan, selat, sungai, jalan): globe → tembus awan → terbang rendah di atas medan mengikuti rute",
+        contoh: GIBRALTAR,
+      },
+      {
+        id: "rt-rute-peta",
+        nama: "Rute di peta",
+        templat: "rute",
+        jenis: "peta",
+        wajib: { tampilan: "peta" },
+        perlu: [],
+        untuk: "jalur antar kota/negara dalam satu wilayah (pesawat atau putus-putus mengalir); tanpa titik = peta umum",
+        contoh: { titik: ["Jakarta", "Tokyo"], gaya: "pesawat" },
+      },
+      {
+        id: "rt-rute-globe",
+        nama: "Rute melengkung di globe",
+        templat: "rute",
+        jenis: "globe",
+        wajib: { tampilan: "globe" },
+        perlu: ["titik"],
+        untuk: "jalur antarbenua yang terlalu lebar untuk peta datar (globe besar mengisi layar)",
+        contoh: { titik: ["Jakarta", "Tokyo"], gaya: "menyala" },
+      },
+      {
+        id: "rt-negara-dilalui",
+        nama: "Negara yang dilalui jalur",
+        templat: "peta-dunia",
+        jenis: "peta",
+        wajib: {},
+        perlu: [],
+        untuk: "negara/wilayah yang dilalui atau dihubungkan jalur disorot (keping 3D); tanpa sorot = peta umum",
+        contoh: { sorot: ["Mesir"], fokus: "Mesir", hud: { kicker: "Terusan Suez", teks: "MESIR" } },
+      },
+    ],
+  },
+  "Peta Data & Statistik": {
+    tema: TEMA.dataMalam,
+    andalan: [
+      {
+        id: "dt-batang",
+        nama: "Batang 3D tumbuh dari negara",
+        templat: "peta-data",
+        jenis: "peta",
+        wajib: { tampilan: "peta", tinggi: true, bentuk: "batang" },
+        perlu: ["data"],
+        untuk: "peringkat/angka beberapa negara (≤ 8): batang 3D tumbuh dari tengah tiap negara",
+        contoh: { data: { Indonesia: 278, Filipina: 115, Vietnam: 99, Thailand: 72, Malaysia: 34 } },
+      },
+      {
+        id: "dt-wilayah-warna",
+        nama: "Peta warna data",
+        templat: "peta-data",
+        jenis: "peta",
+        wajib: { tampilan: "peta", tinggi: false },
+        perlu: [],
+        untuk: "sebaran nilai di banyak negara satu kawasan (warna makin terang = makin besar); tanpa data = peta umum",
+        contoh: { data: { Indonesia: 278, Malaysia: 34, Filipina: 115, Vietnam: 99, Thailand: 72, Myanmar: 54, Kamboja: 17, Laos: 8 } },
+      },
+      {
+        id: "dt-sorot",
+        nama: "Negara peringkat disorot",
+        templat: "peta-dunia",
+        jenis: "peta",
+        wajib: {},
+        perlu: [],
+        untuk: "1–4 negara peringkat teratas/terbawah disorot dengan angkanya di HUD; tanpa sorot = peta umum",
+        contoh: { sorot: ["India"], fokus: "India", hud: { kicker: "Penduduk India", angka: 1.43, desimal: 2, satuan: "MILIAR" } },
+      },
+      {
+        id: "dt-sebaran",
+        nama: "Sebaran di dalam negara",
+        templat: "peta-negara",
+        jenis: "peta",
+        wajib: { relief: 0.3, tetangga: true, sungai: false, danau: false },
+        perlu: ["negara", "sebaran"],
+        untuk: "kepadatan/penduduk/kota di dalam satu negara (ikon menyebar dari satu arah)",
+        contoh: { negara: "Indonesia", sebaran: { ikon: "orang", jumlah: 120, dari: "barat" } },
+      },
+    ],
+  },
+  "Tempat Ekstrem & Flyover": {
+    tema: TEMA.dramatis,
+    andalan: [
+      {
+        id: "ek-flyover",
+        nama: "Flyover medan ekstrem",
+        templat: "terbang-bumi",
+        jenis: "angkasa",
+        wajib: { relief: 1.4 },
+        perlu: ["fokus", "wilayah", "rute"],
+        untuk: "terbang dari angkasa lalu meluncur rendah di atas tempat ekstrem (lembah, gurun, pegunungan)",
+        contoh: GIBRALTAR,
+      },
+      {
+        id: "ek-menukik",
+        nama: "Menukik ke tempat ekstrem",
+        templat: "zoom-angkasa",
+        jenis: "angkasa",
+        wajib: { relief: 1, lamaGlobe: 1.6 },
+        perlu: ["negara", "titik"],
+        untuk: "pembuka: dari globe menukik ke negara tempat ekstrem berada, titik lokasinya menyala",
+        contoh: { negara: "Indonesia", titik: { lat: -4.08, lon: 137.16 } },
+      },
+      {
+        id: "ek-peta",
+        nama: "Letak tempat ekstrem",
+        templat: "peta-dunia",
+        jenis: "peta",
+        wajib: {},
+        perlu: [],
+        untuk: "negara tempat ekstrem itu berada disorot di peta (keping 3D); tanpa sorot = peta umum",
+        contoh: { sorot: ["Nepal"], fokus: "Nepal", hud: { kicker: "Gunung Everest", angka: 8849, satuan: "MDPL" } },
+      },
+      {
+        id: "ek-jalur",
+        nama: "Jalur menuju tempat ekstrem",
+        templat: "rute",
+        jenis: "peta",
+        wajib: { tampilan: "peta", gaya: "pesawat" },
+        perlu: [],
+        untuk: "perjalanan/jalur menuju tempat ekstrem (titik ke titik); tanpa titik = peta umum",
+        contoh: { titik: [{ lat: 27.7, lon: 85.32, nama: "Kathmandu" }, { lat: 27.99, lon: 86.93, nama: "Everest" }] },
+      },
+    ],
+  },
+  "Sejarah di Peta": {
+    tema: TEMA.perkamen,
+    andalan: [
+      {
+        id: "sj-wilayah",
+        nama: "Wilayah masa lalu",
+        templat: "peta-dunia",
+        jenis: "peta",
+        wajib: {},
+        perlu: [],
+        untuk: "wilayah/negara pada satu masa (urut waktu: satu adegan per masa, tahun di HUD teks); tanpa sorot = peta umum",
+        contoh: { sorot: ["Italia"], fokus: "Italia", hud: { kicker: "Kekaisaran Romawi", teks: "27 SM", sub: "Augustus berkuasa" } },
+      },
+      {
+        id: "sj-globe",
+        nama: "Globe masa lalu",
+        templat: "globe",
+        jenis: "globe",
+        wajib: { putar: 1 },
+        perlu: [],
+        untuk: "letak satu wilayah bersejarah di bola bumi (wilayah harus muat di belahan depan)",
+        contoh: { sorot: ["Jepang"], fokus: "Jepang", hud: { kicker: "Restorasi Meiji", teks: "1868" } },
+      },
+      {
+        id: "sj-ekspedisi",
+        nama: "Jalur ekspedisi",
+        templat: "rute",
+        jenis: "peta",
+        wajib: { tampilan: "peta", gaya: "putus" },
+        perlu: ["titik"],
+        untuk: "perjalanan/penjelajahan bersejarah dari titik ke titik",
+        contoh: { titik: ["Lisbon", "Madrid"] },
+      },
+      {
+        id: "sj-negara",
+        nama: "Negara di masa itu",
+        templat: "peta-negara",
+        jenis: "peta",
+        wajib: { relief: 0.4, tetangga: true, sungai: true, danau: false, ibukota: true },
+        perlu: ["negara"],
+        untuk: "satu negara/wilayah yang sedang diceritakan sejarahnya",
+        contoh: { negara: "Indonesia" },
+      },
+    ],
+  },
+};
+
+/** kategori lama "Geografi & Fakta Dunia" (proyek lama): tema Bumi Sinematik + semua andalan */
+BUKU_VISUAL["Geografi & Fakta Dunia"] = {
+  tema: TEMA.sinematik,
+  andalan: Object.values(BUKU_VISUAL).flatMap((b) => b.andalan),
+};
+
+export const bukuKategori = (kategori: string): BukuKategori | null => BUKU_VISUAL[kategori] ?? null;
+
+/** semua andalan unik (galeri uji) beserta kategorinya */
+export const SEMUA_ANDALAN = Object.entries(BUKU_VISUAL)
+  .filter(([k]) => k !== "Geografi & Fakta Dunia")
+  .flatMap(([kategori, b]) => b.andalan.map((a) => ({ kategori, andalan: a })));
+
+export const cariAndalan = (kategori: string, id: unknown): Andalan | null => (typeof id === "string" ? (bukuKategori(kategori)?.andalan.find((a) => a.id === id) ?? null) : null);
+
+/** params final adegan: isi AI + params tampilan andalan yang dikunci (andalan menang) */
+export const paramsAndalan = (kategori: string, params: Record<string, unknown>): Record<string, unknown> => {
+  const a = cariAndalan(kategori, params.andalan);
+  return a ? { ...params, ...a.wajib } : params;
+};
+
+/** tema tampilan kategori (null = bukan kategori Geografi) */
+export const temaKategori = (kategori: string): TemaGeo | null => bukuKategori(kategori)?.tema ?? null;
+
+/** adegan dengan params andalan diterapkan (dipakai timing, rencana visual, sidik visual, dan validator) */
+export const terapkanAndalan = <T extends { params?: Record<string, unknown> }>(scenes: T[], kategori: string): T[] =>
+  bukuKategori(kategori) ? scenes.map((s) => ({ ...s, params: paramsAndalan(kategori, s.params ?? {}) })) : scenes;
+
+/** tema dari id (dibawa rencana visual tiap adegan) */
+export const temaById = (id: string | null | undefined): TemaGeo | null => (id ? (Object.values(TEMA).find((t) => t.id === id) ?? null) : null);
+
+/**
+ * PETA UMUM (adegan tanpa subjek): wilayah 60° × 60° yang muat di 9:16, dipilih dari benih rencana visual adegan agar
+ * adegan peta umum dalam satu video tidak selalu menampilkan wilayah yang sama. Pusat lintang ≤ 20° (tidak dekat kutub).
+ */
+export const PUSAT_UMUM = [
+  { lon: 20, lat: 10 },
+  { lon: 75, lat: 20 },
+  { lon: -60, lat: -5 },
+  { lon: 115, lat: 5 },
+  { lon: -10, lat: 20 },
+];
+export const kotakUmumLL = (seed = 0) => {
+  const c = PUSAT_UMUM[Math.abs(Math.floor(seed)) % PUSAT_UMUM.length];
+  const out: { lon: number; lat: number }[] = [];
+  for (let d = -30; d <= 30; d += 10) for (const e of [-30, 30]) out.push({ lon: c.lon + d, lat: c.lat + e });
+  return out;
+};
