@@ -39,6 +39,7 @@ import { saveSecret } from "./lib/assets.ts";
 import { bacaPustaka, pilihLagu } from "./lib/pustaka.ts";
 const pilihLaguId = (id: string) => bacaPustaka().lagu.find((l) => l.id === id && l.terpasang) ?? null;
 import { periksaHukum } from "./lib/penjaga-hukum.ts";
+import { hapusSampah, pindaiSampah, UMUR_JAM } from "./lib/bersih.ts";
 
 const [, , cmd, ...rest] = process.argv;
 const flags: Record<string, string | true> = {};
@@ -58,7 +59,7 @@ for (let i = 0; i < rest.length; i++) {
  */
 const activityFile = (() => {
   const slug = pos[0];
-  if (!slug || !/^[a-z0-9-]+$/.test(slug) || ["new", "catalog", "sfx", "music-test", "demo", "asset", "asset-search", "cek-mesin", "geo-data", "uji-transisi"].includes(cmd ?? "")) return null;
+  if (!slug || !/^[a-z0-9-]+$/.test(slug) || ["new", "catalog", "sfx", "music-test", "demo", "asset", "asset-search", "cek-mesin", "geo-data", "uji-transisi", "bersih"].includes(cmd ?? "")) return null;
   return join(proj(slug).build, "activity.log");
 })();
 const activity = (line: string) => {
@@ -931,6 +932,26 @@ const main = async () => {
       }
       break;
     }
+    case "bersih": {
+      // ATURAN KEBERSIHAN FOLDER (pemilik 2026-12-18): tanpa --hapus hanya laporan; --hapus setelah pemilik setuju
+      const d = pindaiSampah();
+      const total = d.reduce((a, x) => a + x.mb, 0);
+      if (flags.json) {
+        console.log(JSON.stringify({ total: +total.toFixed(2), daftar: d }));
+        if (flags.hapus) hapusSampah(d);
+        break;
+      }
+      if (!d.length) {
+        log(`✔ bersih: tidak ada sampah uji (zona uji, batas umur ${UMUR_JAM} jam)`);
+        break;
+      }
+      for (const x of d) log(`• ${x.path}  ${x.mb} MB  (${x.alasan}, ${x.umurJam} jam)`);
+      if (flags.hapus) {
+        hapusSampah(d);
+        log(`✔ bersih: ${d.length} item dihapus, ${total.toFixed(1)} MB dibebaskan`);
+      } else log(`! bersih: ${d.length} item, ${total.toFixed(1)} MB sampah uji — hapus (setelah pemilik setuju): npm run ainemo -- bersih --hapus`);
+      break;
+    }
     case "cek-hukum": {
       // ide 4: angka bersumber + kata tuduhan berstatus hukum (galat = wajib diperbaiki sebelum render)
       const slug = need(pos[0], "slug");
@@ -1004,6 +1025,7 @@ const main = async () => {
   belanja <slug> [--jumlah 2]    ambil otomatis kebutuhan footage di aset/belanja.json → aset/BELANJA.md (sisa untuk pemilik)
   wajah <slug> <kode>            deteksi wajah + pratinjau bernomor (pilih wajah anak yang wajib diburamkan)
   clean <slug> --yes             hapus semua kecuali output/<slug>.mp4/.srt
+  bersih [--hapus] [--json]      laporan sampah uji (aturan kebersihan folder); --hapus hanya setelah pemilik setuju
 root: ${ROOT}`);
   }
 };

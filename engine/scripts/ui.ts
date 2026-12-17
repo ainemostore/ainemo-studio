@@ -28,6 +28,7 @@ import { BRAND, ENGINE, OUTPUT, PROJECTS, ROOT, findStrayVoice, findUserMusic, l
 import { bacaPustaka, bacaSaya, DIR_SAYA, fileAman, pasangMusik, simpanSaya } from "./lib/pustaka.ts";
 import { pindahProyekSuara, slugTerkini } from "./lib/pindah-suara.ts";
 import { edition, isKit, readConfig, writeConfig } from "./lib/edition.ts";
+import { hapusSampah, pindaiSampah, UMUR_JAM } from "./lib/bersih.ts";
 import { activateLicense, licenseStatus, studioBerlisensi } from "./lib/license.ts";
 import { paketGaya } from "./lib/paket-gaya.ts";
 import { pembaruan, sidik } from "./lib/pembaruan.ts";
@@ -1995,6 +1996,21 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
       spawn(`start "Ganti akun Antigravity" cmd /c "${q} logout & ${q} login & echo. & echo Selesai. Jendela ini boleh ditutup. & pause"`, { shell: true, stdio: "ignore", detached: true }).unref();
     else spawn(`${q} logout; ${q} login`, { shell: true, stdio: "ignore", detached: true }).unref();
     return send(res, 200, { ok: true });
+  }
+  // 🧹 kebersihan folder (aturan pemilik 2026-12-18): laporan sampah uji & hapus yang sudah dilihat pemilik
+  if (method === "GET" && path === "/api/bersih") {
+    const d = pindaiSampah();
+    return send(res, 200, { umurJam: UMUR_JAM, total: +d.reduce((a, x) => a + x.mb, 0).toFixed(2), daftar: d });
+  }
+  if (method === "POST" && path === "/api/bersih/hapus") {
+    if (job && job.endedAt === null) return fail(res, 409, `masih berjalan: ${job.cmd} ${job.slug} — tunggu selesai dulu`);
+    const b = JSON.parse((await readBody(req)) || "{}") as { paths?: unknown };
+    const dipilih = new Set(Array.isArray(b.paths) ? b.paths.filter((x): x is string => typeof x === "string") : []);
+    // hanya yang dilihat pemilik DAN masih terdeteksi sampah saat ini (dipindai ulang di server)
+    const d = pindaiSampah().filter((x) => dipilih.has(x.path));
+    hapusSampah(d);
+    const sisa = pindaiSampah();
+    return send(res, 200, { dihapus: d.length, mb: +d.reduce((a, x) => a + x.mb, 0).toFixed(2), umurJam: UMUR_JAM, total: +sisa.reduce((a, x) => a + x.mb, 0).toFixed(2), daftar: sisa });
   }
   // matikan studio (dipakai saat studio berjalan tersembunyi tanpa jendela)
   if (method === "POST" && path === "/api/shutdown") {

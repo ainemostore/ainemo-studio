@@ -1,4 +1,4 @@
-# ainemo Studio 1.2.0 — pabrik video animasi 3D (Remotion + three.js)
+# ainemo Studio 1.2.1 — pabrik video animasi 3D (Remotion + three.js)
 
 Ini edisi jual ainemo Studio yang dipasang oleh pembeli. "Pemilik channel" / "pengguna" di bawah berarti pembeli ini.
 Baca seluruhnya sebelum bekerja di folder ini.
@@ -296,6 +296,25 @@ Gaya lama (hanya bila pemilik memintanya eksplisit): Gaya: `lowpoly` (flatShadin
 Setelah pengguna menyatakan video final: simpan hanya folder video `output/<YYYY-MM-DD>/<slug>/` (MP4, SRT, dan paket unggah:
 sampul + teks untuk YouTube Shorts, TikTok, Reels Instagram & Facebook — semuanya dalam satu folder, keputusan pemilik 2026-12-14).
 Hapus `projects/<slug>/`, frame/cache render sementara, dan file perantara lain. Konfirmasi ke pengguna sebelum menghapus.
+
+## Kebersihan folder — ATURAN DISIPLIN (keputusan pemilik 2026-12-18, permanen)
+Tujuan: folder proyek tidak menumpuk sampah uji coba. Perintah pemeriksa: `npm run ainemo -- bersih` (laporan saja) /
+`bersih --hapus` (hapus, hanya setelah pemilik setuju), atau tombol **🧹 Kebersihan folder** di studio ⚙ Pengaturan
+(Periksa ulang → Bersihkan, dengan konfirmasi; ditolak selama ada tugas berjalan). Kode: `engine/scripts/lib/bersih.ts`, API `/api/bersih`.
+Folder `docs/tinjau-*` yang namanya dirujuk TIDAK melindungi seluruh isinya — yang dilindungi hanya file yang namanya tertulis.
+1. **Zona uji satu-satunya.** Semua artefak uji (klip, tangkapan cek, lembar kontak uji, proyek uji) HANYA di `output/uji/`,
+   `docs/tinjau-<topik>-<tanggal>/`, atau `projects/uji-<nama>/`. DILARANG membuat file `.tmp-*`, `*.tmp`, atau arsip
+   cadangan `*.tgz` di `engine/`, `docs/`, `Claude outputs/`, maupun root. Arsip kerja sementara ditaruh di folder sementara
+   sistem (di luar folder proyek) dan dihapus di tugas yang sama.
+2. **Hapus setelah ACC.** Begitu pemilik meng-ACC hasil uji, artefak uji topik itu dihapus di tugas yang sama (sesudah
+   pemilik setuju); yang boleh tersisa hanya file bukti yang dirujuk di STYLE.md / KEPUTUSAN.md / references.
+3. **Batas umur 1 hari.** Artefak uji di zona uji yang berumur > 24 jam dan tidak dirujuk = sampah. `docs/cadangan-YYYY-MM-DD`
+   hanya 3 terbaru. Proyek yang ditinggal/dibatalkan dilaporkan ke pemilik untuk dihapus (tidak dihapus diam-diam).
+4. **Dilindungi (tidak pernah dihapus otomatis):** `node_modules`, `engine/.bundle`, `engine/.cache`, `docs/galeri-geo`,
+   `docs/referensi-geo`, `engine/public/pustaka`, `output/<tanggal>/`, proyek aktif, `.secrets.json`.
+5. **Wajib di setiap tugas:** sebelum ringkasan akhir jalankan `bersih`; sebutkan hasilnya (jumlah item & MB) di ringkasan,
+   dan minta izin pemilik sebelum `--hapus`. Studio (tanpa chat): tulis hasil `bersih` di ringkasan, jangan menghapus.
+6. **Rahasia tidak boleh disimpan sebagai file uji** (API key, token): pakai `engine/.secrets.json` atau variabel lingkungan.
 
 ## Lisensi
 Model 3D dari luar hanya CC0 (Poly Haven, Sketchfab CC0) atau CC BY (Sketchfab, kredit wajib → otomatis di paket

@@ -1559,6 +1559,47 @@ document.addEventListener("click", async (e) => {
   }
 });
 
+// ================================================================ 🧹 kebersihan folder (aturan pemilik 2026-12-18)
+let bersihDaftar = [];
+const gambarBersih = (r) => {
+  bersihDaftar = r.daftar ?? [];
+  const chip = $("#bersih-chip");
+  chip.className = `chip ${bersihDaftar.length ? "warn" : "ok"}`;
+  chip.textContent = bersihDaftar.length ? `${bersihDaftar.length} item · ${r.total.toFixed(1)} MB` : "✔ bersih";
+  $("#bersih-hapus").hidden = !bersihDaftar.length;
+  $("#settings-bersih").innerHTML = bersihDaftar.length
+    ? `<ul class="paket-list">${bersihDaftar
+        .map((x) => `<li><code>${esc(x.path)}</code> <span class="chip">${x.mb.toFixed(1)} MB</span> <small class="muted">${esc(x.alasan)} · ${x.umurJam} jam</small></li>`)
+        .join("")}</ul>`
+    : `<p class="muted">Tidak ada sampah uji di folder studio.</p>`;
+};
+const paintBersih = async () => {
+  if (!$("#sec-bersih")) return;
+  $("#bersih-msg").textContent = "Memeriksa…";
+  try {
+    gambarBersih(await api("/api/bersih"));
+    $("#bersih-msg").textContent = "";
+  } catch (err) {
+    $("#bersih-msg").textContent = err.message;
+  }
+};
+$("#bersih-cek").onclick = paintBersih;
+$("#bersih-hapus").onclick = async () => {
+  if (!bersihDaftar.length) return;
+  const total = bersihDaftar.reduce((a, x) => a + x.mb, 0);
+  if (!confirm(`Hapus permanen ${bersihDaftar.length} item sampah uji (${total.toFixed(1)} MB)?\nFile yang dihapus tidak bisa dikembalikan.`)) return;
+  $("#bersih-msg").textContent = "Membersihkan…";
+  try {
+    const r = await api("/api/bersih/hapus", { method: "POST", body: JSON.stringify({ paths: bersihDaftar.map((x) => x.path) }) });
+    gambarBersih(r);
+    $("#bersih-msg").textContent = "";
+    toast(`🧹 ${r.dihapus} item dihapus · ${r.mb.toFixed(1)} MB dibebaskan`);
+  } catch (err) {
+    $("#bersih-msg").textContent = "";
+    toast(err.message, true);
+  }
+};
+
 // ================================================================ paket gaya (edisi jual, keputusan pemilik 2026-12-17)
 const paintPaket = async () => {
   const sec = $("#sec-paket");
@@ -1703,6 +1744,7 @@ const openSettings = async () => {
   paintMesin();
   paintPaket();
   paintUpdate();
+  paintBersih();
   if (!$("#dlg-settings").open) $("#dlg-settings").showModal();
 };
 $("#btn-settings").onclick = openSettings;
