@@ -27,7 +27,9 @@
 import { useThree } from "@react-three/fiber";
 import React, { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { Brain, GlassBody, Heart, Lungs, heartbeat } from "./anatomy.tsx";
+import { PanggungLab } from "./latar-studio.tsx";
+import { bingkaiOrgan, kunciOrgan, TubuhNyata, useAnatomi } from "./anatomi-nyata.tsx";
+import { simulasiDipakai, type Simulasi } from "../scene/simulasi-anatomi.ts";
 import { pushPull } from "./gerak/dorong.ts";
 import { chairAt, seated, sitStandPose } from "./gerak/duduk.ts";
 import { liftBox } from "./gerak/angkat.ts";
@@ -381,56 +383,109 @@ const Panggung: React.FC<{ p: ReturnType<typeof pal>; shots: CamKey[][]; overlay
 // =====================================================================================================
 // TEMPLAT: xray-organ
 // =====================================================================================================
-const ORGAN: Record<string, { pos: V3; look: number }> = {
-  brain: { pos: [0, 0.58, 0], look: 0.36 },
-  lungs: { pos: [0, -0.25, 0.02], look: 0.55 },
-  heart: { pos: [0.04, -0.33, 0.08], look: 0.3 },
+/**
+ * Tokoh utama kapsul berdiri tegap untuk TRANSISI PINDAI (studio Anatomi 3D, pemilik 2026-12-17): tinggi disamakan dengan
+ * tubuh anatomi (±1,72 m, kaki di y=0), bagian DI ATAS garis pindai dibuang (clipping) sehingga tubuh bedah muncul dari
+ * kepala ke kaki. Tidak berubah bentuk — garis pindai yang menutupi perbedaan bentuk kartun vs anatomi asli.
+ */
+const KapsulPindai: React.FC<{ potong: number; waktu: number; tinggi?: number }> = ({ potong, waktu, tinggi = 1.72 }) => {
+  const { gl } = useThree();
+  gl.localClippingEnabled = true;
+  const ref = useRef<THREE.Group>(null);
+  const plane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, -1, 0), 0), []);
+  plane.constant = potong; // tampil hanya y < potong
+  // tinggi tokoh diukur langsung (tanpa state, agar sudah benar di frame yang sama), lalu diskalakan ke tinggi anatomi
+  useLayoutEffect(() => {
+    const g = ref.current;
+    if (!g) return;
+    g.scale.setScalar(1);
+    g.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(g);
+    const h = b.max.y - Math.min(0, b.min.y);
+    g.scale.setScalar(h > 0.3 ? tinggi / h : 1);
+  });
+  // setiap render: semua material tokoh dipotong bidang pindai; dilepas lagi saat adegan selesai (material dipakai bersama)
+  useLayoutEffect(() => {
+    const mats: THREE.Material[] = [];
+    ref.current?.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      if (m) mats.push(...(Array.isArray(m) ? m : [m]));
+    });
+    for (const m of mats)
+      if (m.clippingPlanes?.[0] !== plane) {
+        m.clippingPlanes = [plane];
+        m.needsUpdate = true;
+      }
+    return () => {
+      for (const m of mats) {
+        m.clippingPlanes = null;
+        m.needsUpdate = true;
+      }
+    };
+  });
+  return (
+    <group ref={ref}>
+      <TokohUtama at={{ x: 0, z: 0, yaw: 0 }} frame={standFrame({ sway: 0.006 * Math.sin(waktu * 1.2) })} />
+    </group>
+  );
 };
+
+// Revisi pemilik 2026-12-17: tubuh UTUH dari data anatomi asli (BodyParts3D) — tangan & kaki tampil, semua organ, pembuluh
+// darah, saraf & kerangka tetap terlihat; organ yang disorot berwarna realistis, sisanya abu-abu hantu X-ray.
+// params: organ (jantung | paru | otak | hati | lambung | usus | ginjal | kandung-kemih | limpa | pankreas | kerongkongan |
+//         mata | tulang | otot | arteri | vena | saraf; kunci lama heart/lungs/brain tetap diterima), fokus (daftar kunci,
+//         mis. ["jantung","arteri"]), otot (true = lapisan otot ikut tampil), palette (bawaan teal),
+//         pembuka: "kapsul" (tokoh utama berdiri tegap lalu dipindai jadi tubuh bedah), simulasi: ["detak","aliran"].
+// beats: pindai (mulai transisi, bawaan 1,2), zoom (kamera masuk ke organ)
 export const XrayOrgan: React.FC<CineProps> = ({ beats, dur, params }) => {
   const t = useSec();
-  const p = pal(params);
-  const organ = (str(params, "organ", "heart") as keyof typeof ORGAN) in ORGAN ? (str(params, "organ", "heart") as keyof typeof ORGAN) : "heart";
-  const o = ORGAN[organ];
-  const zoomAt = bt(beats, "zoom", dur * 0.3);
-  const statAt = bt(beats, "stat", dur * 0.55);
-  const lit = ramp(t, zoomAt, zoomAt + 1);
-  const shots = useMemo<CamKey[][]>(
-    () => [
+  const p = pal({ palette: "teal", ...params }); // Anatomi 3D: bawaan tosca medis
+  const d = useAnatomi();
+  const fokus = (Array.isArray(params?.fokus) ? (params.fokus as string[]) : [str(params, "organ", "jantung")]).map((k) => kunciOrgan(k) ?? "jantung");
+  const utama = fokus[0];
+  // simulasi WAJIB (pemilik 2026-12-18): organ yang disorot selalu disimulasikan, ditambah simulasi yang ditulis di params
+  const simulasi: Simulasi[] = simulasiDipakai(params);
+  const kapsul = str(params, "pembuka") === "kapsul";
+  // transisi pindai: garis turun dari atas kepala ke kaki (±1,8 dtk, makin cepat di tengah)
+  const p0 = bt(beats, "pindai", 1.2);
+  const p1 = p0 + 1.8;
+  const u = kapsul ? ramp(t, p0, p1) : 1;
+  const ease = u * u * (3 - 2 * u);
+  const potong = kapsul ? 1.95 - ease * 2.05 : -1e6;
+  const zoomAt = bt(beats, "zoom", kapsul ? Math.max(p1 + 2.2, dur * 0.45) : dur * 0.3);
+  // organ & pembuluh yang disimulasikan berwarna sejak tubuh selesai dipindai; kamera masuk di beat zoom
+  const lit = simulasi.length ? (kapsul ? ramp(t, p1, p1 + 0.8) : ramp(t, 0.3, 1.1)) : ramp(t, zoomAt, zoomAt + 1.2);
+  const masuk = ramp(t, zoomAt, zoomAt + 1.2);
+  const b = useMemo(() => (d ? bingkaiOrgan(d, utama) : null), [d, utama]);
+  const shots = useMemo<CamKey[][]>(() => {
+    const c = b?.pusat ?? [0, 0.95, 0];
+    // sistem seluruh tubuh (pembuluh, saraf, kerangka): paling jauh = tubuh utuh setinggi layar
+    const jarak = Math.min(3.1, Math.max(0.45, ((b?.ukuran ?? 1.8) * 4.2) / (2 * Math.tan((15 * Math.PI) / 180))));
+    return [
       [
-        { t: 0, pos: [0.9, 0.25, 4.4], look: [0, 0.05, 0], fov: 32 },
-        { t: zoomAt, pos: [0.6, 0.2, 3.9], look: [0, 0.05, 0], fov: 32 },
-        { t: zoomAt + 1.4, pos: [o.pos[0] + 0.45, o.pos[1] + 0.1, o.pos[2] + 2.6 * o.look + 0.9], look: o.pos, fov: 30 },
-        { t: dur, pos: [o.pos[0] - 0.3, o.pos[1] + 0.14, o.pos[2] + 2.4 * o.look + 0.9], look: o.pos, fov: 30 },
+        // tubuh utuh dari kepala sampai kaki, kamera mengitari pelan
+        { t: 0, pos: [0.9, 1.05, 3.5], look: [0, 0.88, 0], fov: 30 },
+        { t: zoomAt, pos: [0.45, 1.0, 3.2], look: [0, 0.9, 0], fov: 30 },
+        // masuk menembus kulit ke organ yang disorot
+        { t: zoomAt + 1.6, pos: [c[0] + 0.18 * jarak, c[1] + 0.06 * jarak, c[2] + jarak], look: c, fov: 30 },
+        { t: dur, pos: [c[0] - 0.14 * jarak, c[1] + 0.1 * jarak, c[2] + 0.9 * jarak], look: c, fov: 30 },
       ],
-    ],
-    [dur, zoomAt, organ], // eslint-disable-line react-hooks/exhaustive-deps
-  );
-  const label = str(params, "label");
+    ];
+  }, [dur, zoomAt, b]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!d) return null;
   return (
-    <Panggung
-      p={p}
+    // studio Anatomi 3D (2026-12-17): latar laboratorium hologram medis (PanggungLab)
+    <PanggungLab
+      kaki={0}
+      tinggi={1.75}
+      lebar={0.55}
+      pindaiY={kapsul && t >= p0 && t <= p1 ? potong : null}
       shots={shots}
-      overlay={
-        <>
-          {str(params, "headline") ? <Headline at={bt(beats, "headline", 0.15)} until={label ? statAt - 0.05 : dur + 1} text={str(params, "headline")} accent={str(params, "accent") || undefined} color={p.accent} /> : null}
-          {label ? <Stat at={statAt} until={dur + 1} value={num(params, "value")} suffix={str(params, "suffix")} kicker={str(params, "kicker") || undefined} label={label} color={p.accent} size={num(params, "size", 170)} /> : null}
-        </>
-      }
+      overlay={str(params, "headline") ? <Headline at={bt(beats, "headline", 0.15)} until={dur + 1} text={str(params, "headline")} accent={str(params, "accent") || undefined} color={p.accent} /> : null}
     >
-      <group scale={0.55} position={[0, -0.4, 0]}>
-        <GlassBody time={t} color={p.accent} opacity={1 - 0.45 * lit} />
-        <group position={[0, 1.78, -0.02]} scale={0.36}>
-          <Brain glow={organ === "brain" ? lit * 0.9 : 0} desat={organ === "brain" ? 0 : lit * 0.6} opacity={organ === "brain" ? 1 : 1 - 0.5 * lit} />
-        </group>
-        <group position={[0, 0.28, 0]} scale={0.42}>
-          <Lungs breath={0.5 + 0.5 * Math.sin(t * 1.4)} glow={organ === "lungs" ? lit * 0.8 : 0} desat={organ === "lungs" ? 0 : lit * 0.6} opacity={organ === "lungs" ? 1 : 1 - 0.5 * lit} />
-        </group>
-        <group position={[0.07, 0.12, 0.15]} scale={0.21}>
-          <Heart beat={heartbeat(t, 0.9)} glow={organ === "heart" ? lit * 0.9 : 0} desat={organ === "heart" ? 0 : lit * 0.6} />
-        </group>
-      </group>
-      <Glow at={o.pos} size={0.9 * lit + 0.01} color={p.accent} opacity={0.35 * lit} />
-    </Panggung>
+      {kapsul && t < p1 + 0.05 ? <KapsulPindai potong={potong} waktu={t} /> : null}
+      <TubuhNyata fokus={fokus} nyala={lit} redup={masuk} waktu={t} otot={params?.otot === true} kulit={p.accent} simulasi={simulasi} potong={potong} />
+    </PanggungLab>
   );
 };
 

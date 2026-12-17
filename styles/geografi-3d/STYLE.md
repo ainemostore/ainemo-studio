@@ -119,12 +119,21 @@ Dunia" (kategori lama itu hanya tetap diterima validator untuk proyek lama).
 ### Uji peta (WAJIB sebelum memilih kategori / menerima judul)
 Topik hanya milik studio ini bila **sebagian besar adegannya bisa diceritakan di atas peta, globe, rute, atau perbandingan
 skala**. Kalau inti ceritanya mekanisme di dalam benda (cutaway), reaksi kimia, mikroba, tubuh manusia, atau rekonstruksi
-bangunan/peristiwa, judul itu milik studio lain (Sains & Alam / Tubuh & Medis / Sejarah & Rekonstruksi / Mitos vs Fakta di
+bangunan/peristiwa, judul itu milik studio lain (Sains & Alam / Tubuh & Medis / Sejarah & Rekonstruksi di
 Sinematik, atau Cara Kerja & Mekanisme di Bedah Mekanisme) — sebutkan di ringkasan, jangan dipaksakan.
 Contoh lulus: zona waktu Rusia, Desa Baarle, Greenland vs Afrika, Terusan Panama, kepadatan Pulau Jawa, Pangea.
 Contoh tidak lulus: geiser (cutaway), api biru Ijen (kimia), Danau Pink (mikroba), mengapung di Laut Mati (fisika + tokoh).
 Pembeda dengan Sinematik "Sejarah & Rekonstruksi": cerita lewat perubahan peta → Sejarah di Peta; rekonstruksi kapal,
 bangunan, atau kejadian → Sinematik.
+
+## Format cerita di studio ini (pemilik 2026-12-17; daftar & pola: CLAUDE.md "Format cerita")
+Format HANYA mengubah susunan naskah; visual tetap dirakit dari adegan andalan Buku Visual kategori proyek (tanpa adegan khusus).
+- `mitos-fakta`: mitos peta/ukuran ("Greenland sebesar Afrika", "Rusia negara terluas mengalahkan benua") → buktikan dengan
+  `ukuran-asli` / `peta-data` → putusan. Angka HUD tetap = angka diucapkan.
+- `what-if`: pengandaian geografis ("bagaimana jika Terusan Suez ditutup", "kalau Pulau Jawa tenggelam") → akibat di peta:
+  rute memutar, data berubah, wilayah terdampak.
+- `how-to`: jarang cocok untuk studio ini (rute perjalanan langkah demi langkah memakai `rute`).
+- `kisah`: kronologi di peta — wajar untuk kategori Sejarah di Peta.
 
 ## DNA sinematik modern (sama di ketiga studio, pemilik 2026-12-16)
 Latar gelap bergradien + bokeh/debu, kamera selalu bergerak + getar genggam, depth of field, bloom, vignette, bingkai HUD tipis

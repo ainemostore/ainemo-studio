@@ -14,5 +14,6 @@
 /engine/.bundle/
 /pembaruan-tertunda/
 /cadangan-pembaruan/
+/paket-gaya/
 /.ainemo-pembaruan.json
 *.log

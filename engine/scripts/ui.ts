@@ -18,6 +18,7 @@ import { basename, extname, join, resolve, sep } from "node:path";
 import { CATEGORIES, CATEGORY_NAMES, SET_NAMES, STYLES, VIDEO } from "../src/scene/catalog.ts";
 import { projectSchema, tailSec, type CaptionWord } from "../src/scene/schema.ts";
 import { isStudio, STUDIOS, studioDariNaskah, tebakStudioJudul, type StudioId } from "../src/scene/studios.ts";
+import { FORMAT_IDS, FORMATS, formatDariNaskah, isFormat, tebakFormatJudul } from "../src/scene/format.ts";
 import { resolveProject } from "../src/scene/timing.ts";
 import { narrationText, readNarration } from "./lib/captions.ts";
 import { ainemoKey, anthropicKey, saveSecret, sketchfabToken } from "./lib/assets.ts";
@@ -27,6 +28,8 @@ import { BRAND, ENGINE, OUTPUT, PROJECTS, ROOT, findStrayVoice, findUserMusic, l
 import { pindahProyekSuara, slugTerkini } from "./lib/pindah-suara.ts";
 import { edition, isKit, readConfig, writeConfig } from "./lib/edition.ts";
 import { activateLicense, licenseStatus, studioBerlisensi } from "./lib/license.ts";
+import { paketGaya } from "./lib/paket-gaya.ts";
+import { pembaruan, sidik } from "./lib/pembaruan.ts";
 import { bacaSetuju, bacaStoryboard, buatTokenPemilik, hashStoryboard } from "./lib/pemilik.ts";
 import { GALERI_DIR, TITIK_GALERI, bacaGaleri, gerbangGaleri, sidikMesin } from "./lib/galeri.ts";
 import { SEMUA_ANDALAN } from "../src/scene/buku-visual.ts";
@@ -155,6 +158,7 @@ const scriptMeta = (md: string) => {
     duration: Number(/(\d+)/.exec(pick("Durasi") ?? "")?.[1] ?? NaN) || null,
     bahasa: pick("Gaya bahasa"),
     alur: /absurd/i.test(pick("Alur cerita") ?? "") ? "absurd" : "beneran",
+    format: formatDariNaskah(md),
   };
 };
 
@@ -220,6 +224,7 @@ const projectSummary = (slug: string) => {
     duration: scene?.durationSec ?? meta.duration,
     bahasa: meta.bahasa,
     alur: meta.alur,
+    format: meta.format,
     sumberSuara: suara,
     words,
     steps,
@@ -584,11 +589,17 @@ const aiAvailable = () => !!(CLAUDE_BIN || AGY_BIN);
 type StyleDef = { id: string; name: string; icon?: string; desc?: string; status?: string };
 const stylesInfo = () => {
   const j = safeJson<{ default?: string; styles?: StyleDef[] }>(join(ROOT, "styles", "styles.json")) ?? {};
-  // edisi jual: studio di luar lisensi ditandai "terkunci" (tampil, tetapi tidak bisa dipakai)
+  // edisi jual: studio di luar lisensi ditandai "terkunci" (tampil, tetapi tidak bisa dipakai);
+  // paket gaya (2026-12-17): studio berlisensi yang paketnya belum dipasang ditandai "belum-dipasang"
   const boleh = studioBerlisensi() as string[];
+  const pg = paketGaya(ROOT);
   const list = (j.styles ?? [])
-    .filter((x) => /^[a-z0-9-]{2,40}$/.test(x.id) && existsSync(join(ROOT, "styles", x.id, "STYLE.md")))
-    .map((x) => (!x.status && isStudio(x.id) && !boleh.includes(x.id) ? { ...x, status: "terkunci" } : x));
+    .filter((x) => /^[a-z0-9-]{2,40}$/.test(x.id) && (existsSync(join(ROOT, "styles", x.id, "STYLE.md")) || (pg.aktif() && isStudio(x.id))))
+    // studio "segera" (sedang dibangun, mis. Anatomi 3D 2026-12-17): di edisi jual tampil "Segera hadir"; pemilik tetap bisa memakainya
+    .map((x) => (x.status === "segera" && !isKit() ? { ...x, status: undefined } : x))
+    .map((x) =>
+      x.status || !isStudio(x.id) ? x : !boleh.includes(x.id) ? { ...x, status: "terkunci" } : !pg.terpasang(x.id) ? { ...x, status: "belum-dipasang" } : x,
+    );
   const ready = list.filter((x) => !x.status);
   return { default: ready.find((x) => x.id === j.default)?.id ?? ready[0]?.id ?? "sinematik-manekin", styles: list };
 };
@@ -910,6 +921,9 @@ const claudePrompt0 = (task: string, slug: string, b: Record<string, unknown>) =
         ? `Kategori belum dipilih (sementara "${String(b.placeholder)}"): tentukan kategori yang cocok dengan judul memakai pedoman "Kategori WAJIB cocok dengan judul" di CLAUDE.md — HANYA dari kategori milik studio proyek (lihat baris STUDIO di atas) — lalu perbarui baris "- Kategori:" dan "- Mood musik:" di kepala script.md.`
         : `Kategori pilihan pemilik: ${String(b.category)}. WAJIB cek kecocokannya dengan judul memakai pedoman "Kategori WAJIB cocok dengan judul" di CLAUDE.md; bila tidak cocok, ganti baris "- Kategori:" dan "- Mood musik:" di script.md dengan yang benar dan sebutkan perubahan + alasannya di ringkasan.`,
       "Sebutkan kategori final (dan alasannya bila berubah) di awal ringkasan.",
+      b.formatAuto
+        ? `Format cerita belum dipilih pemilik (tebakan dari judul: "${String(b.format)}", baris "- Format:" di script.md): cek dengan pedoman "Format cerita" di CLAUDE.md (${FORMAT_IDS.join(" / ")}); bila kurang cocok, ganti baris "- Format:" (dan "- Mood musik:" bila format itu punya mood sendiri) lalu sebutkan di ringkasan.`
+        : `Format cerita pilihan pemilik: "${String(b.format ?? "penjelasan")}" (${FORMATS[(isFormat(b.format) ? b.format : "penjelasan")].nama}, baris "- Format:" sudah ada di script.md) — susun naskah & Catatan visual dengan pola format ini (pedoman "Format cerita" di CLAUDE.md dan bagian format di STYLE.md studio).`,
       `Style video proyek: "${String(b.style ?? "sinematik-manekin")}" (baris "- Style video:" sudah ada di script.md) — baca styles/${String(b.style ?? "sinematik-manekin")}/STYLE.md; Catatan visual naskah wajib sesuai style ini.`,
       `Gaya bahasa pilihan pemilik: "${String(b.bahasa ?? "formal")}" (baris "- Gaya bahasa:" sudah ada di script.md). WAJIB patuhi ATURAN MUTLAK "Gaya bahasa naskah" di CLAUDE.md & references/naskah.md; perintah naskah menolak naskah yang melanggar, jadi perbaiki sampai lolos.`,
       b.alur === "absurd"
@@ -927,7 +941,7 @@ const claudePrompt0 = (task: string, slug: string, b: Record<string, unknown>) =
       "pemilik sudah mengunggah suara jadi di audio/voice.mp3 dan TIDAK ada naskah dari awal.",
       `1) Jalankan \`npm run ainemo -- transcribe ${slug}\` dari folder engine.`,
       "2) Tulis ulang script.md dari transkrip: judul (# …) pendek dan memancing rasa penasaran sesuai ISI suara; \"- Kategori:\" + \"- Mood musik:\" memakai pedoman \"Kategori WAJIB cocok dengan judul\";",
-      "\"- Gaya bahasa:\" formal/informal/kasar sesuai cara bicara di rekaman; pertahankan baris \"- Durasi:\", \"- Style video:\" dan \"- Sumber naskah: suara pemilik\".",
+      "\"- Format:\" (penjelasan/mitos-fakta/what-if/how-to/kisah) sesuai cara bercerita di rekaman memakai pedoman \"Format cerita\" di CLAUDE.md; \"- Gaya bahasa:\" formal/informal/kasar sesuai cara bicara di rekaman; pertahankan baris \"- Durasi:\", \"- Style video:\" dan \"- Sumber naskah: suara pemilik\".",
       "## Narasi = transkrip apa adanya (rapikan tanda baca & paragraf saja, JANGAN mengubah, menambah, atau membuang kata — narasi harus sama dengan yang diucapkan);",
       "## Catatan visual per kalimat (ide adegan sinematik literal & realistis sesuai STYLE.md); ## Sumber: periksa fakta penting di rekaman dengan riset singkat dan tulis sumbernya. Bila ada fakta keliru, JANGAN ubah narasi — sebutkan di ringkasan.",
       `3) Tulis ${join(p.build, "judul.json")} berisi {"title": "<judul yang sama dengan # di script.md>"}.`,
@@ -939,9 +953,9 @@ const claudePrompt0 = (task: string, slug: string, b: Record<string, unknown>) =
     return [
       `Pakai skill ainemo. Proyek ${slug} (folder ${p.dir}) dibuat dari alur studio "Sudah punya MP3" (CLAUDE.md, Spesifikasi video → Alur "Sudah punya MP3").`,
       "Studio SUDAH mentranskripsi audio/voice.mp3 dengan Whisper (captions.json) dan menulis ## Narasi di script.md = transkrip apa adanya. Kerjakan semuanya dalam satu tugas ini:",
-      "TAHAP A · KEPALA NASKAH: baca script.md. Tulis judul (# …) pendek yang memancing rasa penasaran sesuai ISI suara; \"- Kategori:\" + \"- Mood musik:\" memakai pedoman \"Kategori WAJIB cocok dengan judul\" HANYA dari kategori studio proyek; \"- Gaya bahasa:\" formal/informal/kasar sesuai cara bicara di rekaman; pertahankan \"- Durasi:\", \"- Style video:\", \"- Sumber naskah: suara pemilik\".",
+      "TAHAP A · KEPALA NASKAH: baca script.md. Tulis judul (# …) pendek yang memancing rasa penasaran sesuai ISI suara; \"- Kategori:\" + \"- Mood musik:\" memakai pedoman \"Kategori WAJIB cocok dengan judul\" HANYA dari kategori studio proyek; \"- Format:\" (penjelasan/mitos-fakta/what-if/how-to/kisah) sesuai cara bercerita di rekaman memakai pedoman \"Format cerita\" di CLAUDE.md; \"- Gaya bahasa:\" formal/informal/kasar sesuai cara bicara di rekaman; pertahankan \"- Durasi:\", \"- Style video:\", \"- Sumber naskah: suara pemilik\".",
       "## Narasi: JANGAN mengubah, menambah, atau membuang kata (boleh merapikan tanda baca & paragraf saja). Tulis ## Catatan visual per kalimat sesuai STYLE.md studio dan ## Sumber dari riset singkat fakta penting di rekaman; fakta keliru JANGAN diperbaiki di narasi — sebutkan di ringkasan.",
-      "Bila isi suara jelas milik studio lain (lihat \"Tiga studio gaya\" di CLAUDE.md), BERHENTI di sini dan jelaskan studio yang cocok di ringkasan.",
+      "Bila isi suara jelas milik studio lain (lihat \"Empat studio gaya\" di CLAUDE.md), BERHENTI di sini dan jelaskan studio yang cocok di ringkasan.",
       `TAHAP B · NAMA FOLDER: jalankan \`npm run ainemo -- naskah ${slug}\` (aturan gaya bahasa hanya peringatan untuk suara pemilik), lalu \`npm run ainemo -- pindah-suara ${slug}\`. Perintah itu mengganti nama folder proyek dari judul dan mencetak \"SLUG BARU: <slug>\" — mulai saat itu WAJIB pakai slug & folder baru itu untuk semua perintah dan file (projects/<slug baru>, src/cinematic/pribadi/<slug baru>.tsx).`,
       "TAHAP C · ANIMASI & RENDER (dengan slug baru): captions.json sudah ada (jangan transkripsi ulang kecuali rusak). Susun storyboard sinematik dari timing kata yang sebenarnya, bangun adegan 3D realistis di engine/src/cinematic",
       "(adegan baru di src/cinematic/pribadi/<slug baru>.tsx dan daftarkan di src/cinematic/pribadi/index.tsx — PRIVATE_SCENES, bukan registry.tsx), musik & SFX dipilih otomatis sesuai isi,",
@@ -950,7 +964,7 @@ const claudePrompt0 = (task: string, slug: string, b: Record<string, unknown>) =
       b.notes ? `Catatan pemilik (wajib diikuti selama tidak mengubah narasi): «${String(b.notes)}».` : "",
       "Awali ringkasan dengan judul, kategori, dan gaya bahasa final (serta fakta keliru di rekaman bila ada).",
       "Akhiri ringkasan dengan dua pertanyaan wajib (CLAUDE.md, \"Penutup setiap proyek\"): 1) video sudah final dan proyek boleh dibersihkan",
-      "(sebutkan yang dihapus: projects/<slug>, staging, cache render; yang disimpan: MP4, SRT, paket unggah)? 2) topik berikutnya apa (format Judul / Durasi / Kategori / Catatan)?",
+      "(sebutkan yang dihapus: projects/<slug>, staging, cache render; yang disimpan: MP4, SRT, paket unggah)? 2) topik berikutnya apa (format Judul / Durasi / Kategori / Format / Catatan)?",
     ].join(" ");
   if (task === "video")
     return [
@@ -964,7 +978,7 @@ const claudePrompt0 = (task: string, slug: string, b: Record<string, unknown>) =
       "periksa still per adegan dengan Read dan perbaiki sampai lolos cek layar penuh dan tampak nyata, lalu render MP4.",
       "Pastikan npx tsc --noEmit bersih dan puncak audio di bawah 0 dB.",
       "Akhiri ringkasan dengan dua pertanyaan wajib (CLAUDE.md, \"Penutup setiap proyek\"): 1) video sudah final dan proyek boleh dibersihkan",
-      "(sebutkan yang dihapus: projects/<slug>, staging, cache render; yang disimpan: MP4, SRT, paket unggah)? 2) topik berikutnya apa (format Judul / Durasi / Kategori / Catatan)?",
+      "(sebutkan yang dihapus: projects/<slug>, staging, cache render; yang disimpan: MP4, SRT, paket unggah)? 2) topik berikutnya apa (format Judul / Durasi / Kategori / Format / Catatan)?",
     ].join(" ");
   if (task === "paket")
     return [
@@ -1765,6 +1779,7 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
       sets: SET_NAMES,
       durations: VIDEO.durations,
       words: VIDEO.words,
+      formats: FORMAT_IDS.map((id) => ({ id, nama: FORMATS[id].nama, ringkas: FORMATS[id].ringkas })),
       root: PROJECTS,
       claude: aiAvailable(),
       ai: aiInfo(),
@@ -1832,6 +1847,37 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
     return send(res, 200, aiInfo());
   }
   if (method === "GET" && path === "/api/styles") return send(res, 200, stylesInfo());
+  // paket gaya (keputusan pemilik 2026-12-17): status & pasang ZIP paket gaya (edisi jual inti/lengkap)
+  if (method === "GET" && path === "/api/paket-gaya") {
+    const pg = paketGaya(ROOT);
+    const boleh = studioBerlisensi() as string[];
+    return send(res, 200, { aktif: pg.aktif(), paket: pg.status().map((p) => ({ ...p, berlisensi: boleh.includes(p.id) })) });
+  }
+  if (method === "POST" && path === "/api/paket-gaya/pasang") {
+    const tmp = join(ROOT, `.paket-unggah-${Date.now()}.zip`);
+    try {
+      let n = 0;
+      const ws = createWriteStream(tmp);
+      for await (const c of req as AsyncIterable<Buffer>) {
+        n += c.length;
+        if (n > 2e9) throw new Error("berkas terlalu besar (maks. 2 GB)");
+        if (!ws.write(c)) await new Promise((r) => ws.once("drain", r));
+      }
+      await new Promise<void>((ok, bad) => ws.end((e?: Error | null) => (e ? bad(e) : ok())));
+      if (n < 22) throw new Error("berkas kosong");
+      const log: string[] = [];
+      const m = paketGaya(ROOT).pasang(tmp, sidik, (x) => log.push(x));
+      // paket dari versi lain → samakan dengan versi aplikasi terpasang (dari gudang rilis)
+      const sl = pembaruan(ROOT).selaraskanPaket(m.id);
+      if (sl.beda) log.push(sl.dipulihkan === sl.beda ? `✔ ${sl.beda} file paket disamakan dengan versi aplikasi` : `⚠ ${sl.beda - sl.dipulihkan} file paket berbeda dari versi aplikasi`);
+      const berlisensi = (studioBerlisensi() as string[]).includes(m.id);
+      return send(res, 200, { ok: true, id: m.id, nama: STUDIOS[m.id].nama, versi: m.versi, berlisensi, log, styles: stylesInfo() });
+    } catch (e) {
+      return fail(res, 400, (e as Error).message);
+    } finally {
+      rmSync(tmp, { force: true });
+    }
+  }
   // bantuan CLI mentah (untuk memeriksa nama opsi model)
   if (method === "GET" && path === "/api/ai/help") return send(res, 200, { claude: CLAUDE_BIN ? helpOf("claude").slice(0, 8000) : null, agy: AGY_BIN ? helpOf("agy").slice(0, 8000) : null });
   // daftar model resmi dari CLI (agy models) — dipakai studio agar ID model selalu benar
@@ -2002,6 +2048,8 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
     // studio (2026-12-16): judul milik studio lain → proyek TIDAK dibuat, studio menawarkan pindah studio
     const si0 = stylesInfo();
     if (isStudio(b.style) && si0.styles.some((x) => x.id === b.style && x.status === "terkunci")) return fail(res, 403, `studio ${STUDIOS[b.style].nama} tidak termasuk lisensimu`);
+    if (isStudio(b.style) && si0.styles.some((x) => x.id === b.style && x.status === "belum-dipasang"))
+      return fail(res, 403, `paket gaya ${STUDIOS[b.style].nama} belum dipasang — ⚙ Pengaturan → Paket gaya → Pasang paket`);
     const studio: StudioId = isStudio(b.style) && si0.styles.some((x) => x.id === b.style && !x.status) ? b.style : (si0.default as StudioId);
     const cocok = tebakStudioJudul(title);
     if (cocok && cocok !== studio && si0.styles.some((x) => x.id === cocok && !x.status))
@@ -2009,7 +2057,10 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
     if (!auto && !(STUDIOS[studio].kategori as string[]).includes(String(b.category))) return fail(res, 400, `kategori "${String(b.category)}" bukan milik studio ${STUDIOS[studio].nama}`);
     const category = auto ? STUDIOS[studio].kategori[0] : String(b.category);
     const slug = uniqueSlug(title);
-    const r = spawnSync(process.execPath, ["scripts/ainemo.ts", "new", slug, "--title", title, "--category", category, "--duration", String(duration)], { cwd: ENGINE, encoding: "utf8" });
+    // format cerita (2026-12-17): pilihan pemilik, atau tebakan dari judul (AI boleh mengoreksi)
+    const formatAuto = !isFormat(b.format);
+    const format = isFormat(b.format) ? b.format : (tebakFormatJudul(title) ?? "penjelasan");
+    const r = spawnSync(process.execPath, ["scripts/ainemo.ts", "new", slug, "--title", title, "--category", category, "--duration", String(duration), "--format", format], { cwd: ENGINE, encoding: "utf8" });
     if (r.status !== 0) return fail(res, 400, (r.stderr || r.stdout).trim());
     const bahasa = ["formal", "informal", "kasar"].includes(String(b.bahasa)) ? String(b.bahasa) : "formal";
     const alur = String(b.alur) === "absurd" ? "absurd" : "beneran";
@@ -2018,7 +2069,7 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
     if (existsSync(sp)) writeFileSync(sp, readFileSync(sp, "utf8").replace(/^- Gaya: .*\n/m, "").replace(/^(- Durasi:.*)$/m, `$1\n- Style video: ${style}\n- Gaya bahasa: ${bahasa}\n- Alur cerita: ${alur}`), "utf8");
     const notesTxt = String(b.notes ?? "").trim().slice(0, 600);
     if (alur === "absurd" && notesTxt) writeFileSync(join(proj(slug).dir, "catatan-pemilik.txt"), `${notesTxt}\n`, "utf8");
-    startClaude("naskah", slug, { title, duration, category: auto ? "auto" : category, placeholder: category, bahasa, alur, style, notes: String(b.notes ?? "").trim().slice(0, 600) });
+    startClaude("naskah", slug, { title, duration, category: auto ? "auto" : category, placeholder: category, bahasa, alur, style, format, formatAuto, notes: String(b.notes ?? "").trim().slice(0, 600) });
     return send(res, 200, { slug });
   }
 

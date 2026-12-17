@@ -18,6 +18,13 @@
       "name": "Geografi 3D Maps",
       "icon": "🌍",
       "desc": "Globe, peta berelief asli, rute, peta data, perbandingan skala; tokoh hanya untuk skala; DNA sinematik + biru laut/emas"
+    },
+    {
+      "id": "anatomi-3d",
+      "name": "Anatomi 3D",
+      "icon": "🫀",
+      "desc": "Tubuh manusia gaya X-ray hologram medis: organ, penyakit, efek kebiasaan, batas ekstrem; tokoh kapsul sebagai pembuka lalu tubuh kaca; DNA sinematik + tosca medis",
+      "status": "segera"
     }
   ]
 }

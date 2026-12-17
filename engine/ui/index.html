@@ -61,6 +61,12 @@
           <p class="muted keep-ai">Pilih mesin yang mengerjakan naskah, animasi, dan revisi: Claude (akun Claude), Antigravity (akun Google), atau API KEY pribadi (ainemo.store / Anthropic). Berlaku untuk tugas berikutnya.</p>
           <div id="settings-ai"></div>
         </section>
+        <section class="set-sec" id="sec-paket" hidden>
+          <h3>📦 Paket gaya <span id="paket-chip" class="chip"></span></h3>
+          <p class="muted">Setiap studio gaya (Sinematik, Bedah Mekanisme, Geografi 3D Maps) dipasang dari ZIP paketnya sendiri: <code>ainemo-gaya-&lt;nama&gt;-&lt;versi&gt;.zip</code> yang kamu unduh dari penjual. Paket yang sudah terpasang ikut diperbarui lewat Pembaruan aplikasi.</p>
+          <div id="settings-paket"></div>
+          <div class="row" style="margin-top:10px"><label class="btn primary" style="cursor:pointer">Pasang paket (ZIP)<input type="file" id="paket-file" accept=".zip" hidden /></label><span id="paket-msg" class="muted"></span></div>
+        </section>
         <section class="set-sec" id="sec-update" hidden>
           <h3>⬆ Pembaruan aplikasi <span id="upd-chip" class="chip"></span></h3>
           <p class="muted">Pembaruan tidak pernah dipasang otomatis. File aplikasi yang sudah <b>kamu ubah sendiri tidak akan disentuh</b>: versi baru dari penjual untuk file itu ditaruh di folder <code>pembaruan-tertunda</code> agar bisa kamu bandingkan. Proyek, video, brand, adegan pribadi, dan pengaturanmu tidak pernah ikut diubah.</p>

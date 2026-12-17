@@ -6,6 +6,9 @@ import { projectSchema, type CaptionWord, type ProjectSpec } from "../../src/sce
 import { resolveProject, resolveStyle } from "../../src/scene/timing.ts";
 import { countWords } from "./captions.ts";
 import { kategoriDiterima, STUDIOS, studioDariKategori, studioDariNaskah, studioDariTemplat } from "../../src/scene/studios.ts";
+import { fokusDariParams, isSimulasi, SIMULASI, simulasiDipakai } from "../../src/scene/simulasi-anatomi.ts";
+/** kunci organ templat xray-organ (sama dengan ORGAN_TUBUH di src/cinematic/anatomi-nyata.tsx) */
+const ORGAN_ANATOMI = ["jantung", "paru", "otak", "hati", "lambung", "usus", "ginjal", "kandung-kemih", "limpa", "pankreas", "kerongkongan", "mata", "tulang", "otot", "arteri", "vena", "saraf"];
 import { periksaGeo, type KotaRingkas } from "../../src/scene/periksa-geo.ts";
 import type { Negara } from "../../src/cinematic/geo-core.ts";
 import { join } from "node:path";
@@ -72,9 +75,22 @@ export const validateProject = (opts: {
   for (const s of opts.scriptMd ? p.scenes : []) {
     if (!s.cinematic) continue;
     const pemilik = studioDariTemplat(s.cinematic);
-    if (pemilik && pemilik !== studio) errors.push(`adegan "${s.id}": templat "${s.cinematic}" milik studio ${STUDIOS[pemilik].nama}, tidak boleh dipakai di studio ${S.nama}`);
+    if (pemilik && pemilik !== studio && !(S.templatLama ?? []).includes(s.cinematic)) errors.push(`adegan "${s.id}": templat "${s.cinematic}" milik studio ${STUDIOS[pemilik].nama}, tidak boleh dipakai di studio ${S.nama}`);
   }
   info.push(`studio ${S.nama} (${studio})`);
+  // studio Anatomi 3D (pemilik 2026-12-18): pembuka tokoh kapsul → pindai wajib di adegan bedah pertama; nama organ &
+  // simulasi harus dikenal (simulasi organ yang disorot dipasang otomatis oleh templat)
+  if (opts.scriptMd && studio === "anatomi-3d") {
+    const bedah = p.scenes.filter((s) => s.cinematic === "xray-organ");
+    if (bedah.length && (bedah[0].params as Record<string, unknown> | undefined)?.pembuka !== "kapsul")
+      errors.push(`adegan "${bedah[0].id}": adegan bedah pertama WAJIB params.pembuka "kapsul" (tokoh kapsul berdiri tegap lalu dipindai jadi tubuh bedah)`);
+    for (const s of bedah) {
+      const pr = s.params as Record<string, unknown> | undefined;
+      for (const k of fokusDariParams(pr)) if (!ORGAN_ANATOMI.includes(k)) errors.push(`adegan "${s.id}": organ "${k}" tidak dikenal (pilihan: ${ORGAN_ANATOMI.join(", ")})`);
+      for (const x of Array.isArray(pr?.simulasi) ? pr.simulasi : []) if (!isSimulasi(x)) errors.push(`adegan "${s.id}": simulasi "${String(x)}" tidak dikenal (pilihan: ${SIMULASI.join(", ")})`);
+      info.push(`adegan "${s.id}": simulasi ${simulasiDipakai(pr).join(", ") || "—"}`);
+    }
+  }
 
   // lapisan & isi per adegan
   for (const s of p.scenes) {

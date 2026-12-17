@@ -3,9 +3,9 @@
 ## Kategori → gaya lama cadangan, mood (gaya terpakai selalu sinematik)
 - Cara Kerja & Mekanisme: isometric, elektronik-modern
 - How to & Survival: combo, percaya-diri
-- Simulasi "What If": lowpoly, megah-petualangan
+- Simulasi "What If" (lama, kini FORMAT what-if): lowpoly, megah-petualangan
 - Tubuh & Medis (X-Ray): combo, tenang-positif
-- Mitos vs Fakta: combo, twist-misterius
+- Mitos vs Fakta (lama, kini FORMAT mitos-fakta): combo, twist-misterius
 - Sains & Alam: lowpoly, kagum-ambient
 - Teknologi & Inovasi: isometric, elektronik-modern
 - Sejarah & Rekonstruksi: lowpoly, sinematik
@@ -19,6 +19,13 @@
 - Psikologi & Kebiasaan: flat3d, lembut-reflektif
 - Makanan & Gizi: flat3d, hangat-ceria
 - Uang & Ekonomi: isometric, percaya-diri
+
+## Format cerita (berlaku di semua studio; `- Format:` di script.md, 2026-12-17)
+- penjelasan: Penjelasan — menjelaskan apa/kenapa/bagaimana sebuah topik (bawaan)
+- mitos-fakta: Mitos vs Fakta — menguji kebenaran klaim populer lalu membuktikan faktanya (mood twist-misterius)
+- what-if: Simulasi "What If" — skenario pengandaian/ekstrem dan akibatnya langkah demi langkah (mood megah-petualangan)
+- how-to: How to (langkah praktis) — langkah berurutan yang bisa langsung dipraktikkan
+- kisah: Kisah (kronologi) — cerita berurutan waktu: awal, titik balik, akhir
 
 ## Objek (type)
 - `character` [fg] karakter prosedural; wajib `pose`, opsional `look`

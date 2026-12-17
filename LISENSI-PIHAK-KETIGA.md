@@ -19,6 +19,8 @@ Remotion gratis untuk individu dan organisasi/tim hingga 3 orang, termasuk pemak
 - Model transkripsi Whisper (OpenAI) via Hugging Face Transformers — lisensi MIT / Apache-2.0, diunduh saat pertama dipakai.
 - Musik latar & efek suara dibuat secara prosedural oleh kode engine (bebas royalti).
 - Data peta (batas negara, sungai, danau, kota) dari Natural Earth — domain publik (https://www.naturalearthdata.com).
+- Data anatomi studio Anatomi 3D: BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0
+  International (diadaptasi oleh proyek human-atlas, MIT); diunduh saat pertama dipakai, kredit otomatis di paket unggah.
 
 ## Model 3D yang disertakan
 - Circuit Board — CC0 1.0 (domain publik, tanpa atribusi wajib) (https://polyhaven.com/a/circuit_board)

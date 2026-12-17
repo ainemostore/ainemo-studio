@@ -136,13 +136,17 @@ const saldoHtml = () => {
   const tipis = s.sisaKredit < 1000000;
   return `<div class="apip-saldo ${habis || s.sisaKredit <= 0 ? "bad" : tipis ? "warn" : ""}">💰 <b>Sisa ${kredit(s.sisaKredit)} kredit</b> <span class="muted">(±${kreditM(s.sisaKredit)}) · terpakai ${kredit(s.terpakaiKredit)} dari ${kreditM(s.batasKredit)} kredit${s.berlakuSampai ? ` · berlaku sampai ${esc(new Date(s.berlakuSampai).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }))}` : ""}</span> <a href="#" data-apip-saldo title="Perbarui">↻</a>${habis ? `<br><b>Masa aktif key sudah habis</b> — isi ulang di Dasbor ainemo.store.` : s.sisaKredit <= 0 ? `<br><b>Kredit habis</b> — isi ulang di Dasbor ainemo.store sebelum membuat video.` : tipis ? `<br>Kredit menipis (di bawah 1 juta) — satu video bisa membutuhkan lebih dari sisa ini.` : ""}</div>`;
 };
+// gambar ulang kartu API KEY pribadi. Key yang sedang diketik ikut dipertahankan, karena daftar model & saldo dimuat
+// belakangan lalu menggambar ulang kartu (perbaikan 2026-12-18: sebelumnya ketikan & pesan galat bisa hilang)
 const repaintApi = async () => {
+  const ketik = [...document.querySelectorAll("#apip-key")].map((x) => x.value).find(Boolean) ?? "";
   paintSettingsAI();
   if (location.hash === "#/setup" && S.setup) {
     const st = await api("/api/setup").catch(() => null);
     if (st) S.setup = st;
     renderSetup();
   }
+  if (ketik) for (const x of document.querySelectorAll("#apip-key")) if (!x.value) x.value = ketik;
 };
 const apiPribadiHtml = (a) => {
   a = a ?? {};
@@ -166,7 +170,7 @@ const apiPribadiHtml = (a) => {
     <p class="hint" style="margin:6px 0 8px">${peny === "ainemo" ? `Tempel API KEY dari Dasbor <a href="https://ainemo.store" target="_blank" rel="noreferrer">ainemo.store</a> (diawali <code>sk-</code>). Saat aktif, seluruh proses video — naskah sampai render — memakai key & model pilihanmu.` : `Tempel API key Anthropic (diawali <code>sk-ant-</code>) dari <a href="https://console.anthropic.com" target="_blank" rel="noreferrer">console.anthropic.com</a>.`} Key disimpan hanya di komputer ini.</p>
     <div class="callout" style="margin:0 0 8px"><b>Biaya per pemakaian.</b> Kredit berkurang setiap AI bekerja; satu video bisa memakan 20–60 menit kerja AI. Model besar lebih andal tetapi lebih mahal — pantau saldo di Dasbor penyedia.</div>
     <div id="f-apip" class="inline"><input id="apip-key" type="password" autocomplete="off" placeholder="${akhir ? `tersimpan …${esc(akhir)} — tempel key baru untuk mengganti` : peny === "ainemo" ? "sk-…" : "sk-ant-…"}" style="flex:1;min-width:240px" /><button type="button" class="btn primary" id="apip-simpan">Simpan & cek key</button>${akhir ? `<button type="button" class="btn ghost" id="apip-del">Hapus key</button>` : ""}</div>
-    <span class="err" id="apip-err">${esc(S.apipErr ?? "")}</span>
+    <span class="err" id="apip-err">${esc(S.apipKeyErr ?? S.apipErr ?? "")}</span>
     ${
       peny === "ainemo" && akhir
         ? `${saldoHtml()}<div class="row2" style="margin-top:10px">
@@ -192,6 +196,7 @@ document.addEventListener("change", async (e) => {
     if (t.name === "apip-peny") {
       S.apipModels = null;
       S.apipErr = null;
+      S.apipKeyErr = null;
       await apipPost({ penyedia: t.value, aktifkan: false });
       repaintApi();
     } else if (t.id === "apip-anim" || t.id === "apip-nas") {
@@ -216,7 +221,8 @@ const simpanApiKey = async (asal) => {
   if (!inp) return;
   const key = inp.value.trim();
   if (!key) {
-    if (err) err.textContent = "Tempel API KEY dulu.";
+    S.apipKeyErr = "Tempel API KEY dulu.";
+    if (err) err.textContent = S.apipKeyErr;
     return;
   }
   const peny = penyediaDi(w);
@@ -227,11 +233,14 @@ const simpanApiKey = async (asal) => {
     const r = await apipPost({ penyedia: peny, key });
     S.apipModels = null;
     S.apipErr = null;
+    S.apipKeyErr = null;
     S.apipSaldo = null;
     toast(r.pesan);
     repaintApi();
   } catch (e2) {
-    if (err) err.textContent = e2.message;
+    // pesan galat key disimpan di state agar tetap tampil walau kartu digambar ulang (model/saldo selesai dimuat)
+    S.apipKeyErr = e2.message;
+    for (const x of document.querySelectorAll("#apip-err")) x.textContent = e2.message;
     if (btn) btn.disabled = false;
   }
 };
@@ -340,6 +349,7 @@ const styleOf = (id) => (S.styles?.styles ?? []).find((x) => x.id === id) ?? { i
 const studioOf = (id) => (S.meta?.studios ?? []).find((x) => x.id === id) ?? (S.meta?.studios ?? [])[0] ?? { id, nama: id, ikon: "🎞", kategori: [], ringkas: "", tema: {} };
 const studioReady = (id) => (S.styles?.styles ?? []).some((x) => x.id === id && !x.status);
 const studioLocked = (id) => (S.styles?.styles ?? []).some((x) => x.id === id && x.status === "terkunci");
+const studioBelumPaket = (id) => (S.styles?.styles ?? []).some((x) => x.id === id && x.status === "belum-dipasang");
 const setStudio = (id) => {
   try {
     localStorage.setItem("ainemo-style", id);
@@ -364,6 +374,7 @@ const STUDIO_LEAD = {
   "sinematik-manekin": "Adegan sinematik dengan tokoh utama 3D, musik, subtitle, dan render dikerjakan otomatis.",
   "bedah-mekanisme": "Mesin dibongkar dan dipotong di bengkel 3D: exploded view, cutaway, aliran di dalam komponen, musik, subtitle, dan render otomatis.",
   "geografi-3d": "Globe, peta berelief asli, rute, dan perbandingan skala dalam 3D, lengkap dengan musik, subtitle, dan render otomatis.",
+  "anatomi-3d": "Tubuh manusia gaya X-ray hologram: tokoh kapsul membuka cerita, lalu kamera masuk ke organ, lengkap dengan musik, subtitle, dan render otomatis.",
 };
 const S = { lastLogAt: 0, meta: null, list: null, slug: null, step: null, detail: null, job: null, es: null, logText: "", dirty: false, progress: null };
 
@@ -392,6 +403,9 @@ const loadList = async () => {
 
 // ================================================================ beranda
 const durOptions = () => S.meta.durations.map((d) => `<option value="${d}">${d} detik · ±${S.meta.words[d]} kata</option>`).join("");
+// format cerita (pemilik 2026-12-17): terpisah dari kategori, berlaku di semua studio
+const formatOptions = () => `<option value="auto">Otomatis (dari judul)</option>${(S.meta.formats ?? []).map((f) => `<option value="${esc(f.id)}" title="${esc(f.ringkas)}">${esc(f.nama)}</option>`).join("")}`;
+const formatNama = (id) => (S.meta?.formats ?? []).find((f) => f.id === id)?.nama ?? id;
 const alurOptions = () => `<option value="beneran">1 · Cerita beneran</option><option value="absurd">2 · Cerita absurd</option>`;
 const bahasaOptions = () => `<option value="formal">1 · Bahasa formal</option><option value="informal">2 · Bahasa informal lo-gue</option><option value="kasar">3 · Bahasa informal lo-gue kata kasar</option>`;
 const catOptions = () => {
@@ -410,7 +424,7 @@ const studioPicker = () =>
         <b>${esc(st.nama)}</b>
         <p>${esc(st.ringkas)}</p>
         <span class="sp-cats">${st.kategori.map((k) => `<i>${esc(k)}</i>`).join("")}</span>
-        <span class="sp-foot">${ready ? (on ? "● Studio aktif" : "Pakai studio ini →") : studioLocked(st.id) ? "🔒 Belum termasuk lisensimu" : "Segera hadir"}<small>${n} proyek</small></span>
+        <span class="sp-foot">${ready ? (on ? "● Studio aktif" : "Pakai studio ini →") : studioLocked(st.id) ? "🔒 Belum termasuk lisensimu" : studioBelumPaket(st.id) ? "📦 Paket belum dipasang · ⚙ Pengaturan → Paket gaya" : "Segera hadir"}<small>${n} proyek</small></span>
       </button>`;
     })
     .join("")}</div></section>`;
@@ -429,7 +443,7 @@ const renderHome = () => {
       return `<article class="pc ${st}">
         <a class="pc-link" href="#/p/${p.slug}">
           <div class="pc-top"><span class="chip">${esc(p.category ?? "—")}</span><span class="badge ${st}">${badge}</span></div>
-          <div class="chips" style="margin-top:8px"><span class="chip studio" style="--sp-acc:${esc(studioOf(p.studio ?? "sinematik-manekin").tema.aksen ?? "#ff5a1f")}">${studioOf(p.studio ?? "sinematik-manekin").ikon} ${esc(studioOf(p.studio ?? "sinematik-manekin").nama)}</span>${p.bahasa ? `<span class="chip lang">🗣 ${GAYA_TXT[p.bahasa] ?? esc(p.bahasa)}</span>` : ""}<span class="chip ${p.alur === "absurd" ? "warn" : ""}">${ALUR_TXT[p.alur ?? "beneran"]}</span></div>
+          <div class="chips" style="margin-top:8px"><span class="chip studio" style="--sp-acc:${esc(studioOf(p.studio ?? "sinematik-manekin").tema.aksen ?? "#ff5a1f")}">${studioOf(p.studio ?? "sinematik-manekin").ikon} ${esc(studioOf(p.studio ?? "sinematik-manekin").nama)}</span>${p.bahasa ? `<span class="chip lang">🗣 ${GAYA_TXT[p.bahasa] ?? esc(p.bahasa)}</span>` : ""}<span class="chip ${p.alur === "absurd" ? "warn" : ""}">${ALUR_TXT[p.alur ?? "beneran"]}</span>${p.format && p.format !== "penjelasan" ? `<span class="chip">🧩 ${esc(formatNama(p.format))}</span>` : ""}</div>
           <h3>${esc(p.title)}</h3>
           <div class="segs">${p.steps.map((s) => `<i class="${s.state}" title="${esc(s.label)}"></i>`).join("")}</div>
           <div class="pc-meta"><span>${done}/${p.steps.length} langkah</span><span>${p.kredit != null ? `💰 ±${kreditM(p.kredit)} · ` : ""}${p.duration ?? "?"} dtk</span></div>
@@ -487,6 +501,7 @@ const renderNewNaskah = () => {
         <div class="composer-opts">
           <label class="opt"><span>⏱ Durasi</span><select name="duration">${durOptions()}</select></label>
           <label class="opt"><span>🗂 Kategori</span><select name="category">${catOptions()}</select></label>
+          <label class="opt"><span>🧩 Format</span><select name="format">${formatOptions()}</select></label>
           <label class="opt"><span>🗣 Gaya bahasa</span><select name="bahasa">${bahasaOptions()}</select></label>
           <label class="opt"><span>🎭 Alur cerita</span><select name="alur">${alurOptions()}</select></label>
         </div>
@@ -591,7 +606,7 @@ const renderNewSuara = () => {
 };
 
 const createVideo = async (f, errEl) => {
-  const body = { title: f.title.value.trim(), duration: Number(f.duration.value), category: f.category.value, bahasa: f.bahasa ? f.bahasa.value : "formal", alur: f.alur ? f.alur.value : "beneran", style: curStyle(), notes: f.notes ? f.notes.value.trim() : "" };
+  const body = { title: f.title.value.trim(), duration: Number(f.duration.value), category: f.category.value, bahasa: f.bahasa ? f.bahasa.value : "formal", alur: f.alur ? f.alur.value : "beneran", format: f.format ? f.format.value : "auto", style: curStyle(), notes: f.notes ? f.notes.value.trim() : "" };
   const btn = f.querySelector("button.primary");
   btn.disabled = true;
   try {
@@ -604,7 +619,7 @@ const createVideo = async (f, errEl) => {
       box.hidden = false;
       box.innerHTML = `<p><b>${esc(r.error)}.</b> Proyek belum dibuat.</p><button type="button" class="btn primary" id="pindah-studio">${to.ikon} Pindah ke studio ${esc(to.nama)}</button>`;
       $("#pindah-studio").onclick = () => {
-        const keep = { title: body.title, duration: body.duration, bahasa: body.bahasa, alur: body.alur, notes: body.notes };
+        const keep = { title: body.title, duration: body.duration, bahasa: body.bahasa, alur: body.alur, format: body.format, notes: body.notes };
         setStudio(r.salahStudio);
         renderNewNaskah();
         const g = $("#quick-new");
@@ -612,6 +627,7 @@ const createVideo = async (f, errEl) => {
         g.duration.value = String(keep.duration);
         g.bahasa.value = keep.bahasa;
         g.alur.value = keep.alur;
+        if (g.format) g.format.value = keep.format;
         g.notes.value = keep.notes;
         toast(`Studio aktif: ${to.nama} · tekan Buat naskah`);
       };
@@ -1543,6 +1559,45 @@ document.addEventListener("click", async (e) => {
   }
 });
 
+// ================================================================ paket gaya (edisi jual, keputusan pemilik 2026-12-17)
+const paintPaket = async () => {
+  const sec = $("#sec-paket");
+  if (!sec || S.meta?.edition !== "kit") return;
+  const p = await api("/api/paket-gaya").catch(() => null);
+  if (!p?.aktif) return (sec.hidden = true);
+  sec.hidden = false;
+  const n = p.paket.filter((x) => x.terpasang).length;
+  const chip = $("#paket-chip");
+  chip.className = `chip ${n ? "ok" : "warn"}`;
+  chip.textContent = `${n}/${p.paket.length} terpasang`;
+  $("#settings-paket").innerHTML = `<ul class="paket-list">${p.paket
+    .map(
+      (x) =>
+        `<li><b>${esc(x.nama)}</b> <span class="chip ${x.terpasang ? "ok" : x.berlisensi ? "warn" : ""}">${x.terpasang ? `✔ terpasang${x.versi ? ` · versi ${esc(x.versi)}` : ""}` : x.berlisensi ? "belum dipasang" : "🔒 belum termasuk lisensimu"}</span> <small class="muted">ainemo-gaya-${esc(x.pendek)}-….zip</small></li>`,
+    )
+    .join("")}</ul>`;
+};
+document.addEventListener("change", async (e) => {
+  if (e.target.id !== "paket-file") return;
+  const f = e.target.files?.[0];
+  e.target.value = "";
+  if (!f) return;
+  const msg = $("#paket-msg");
+  msg.textContent = `Memasang ${f.name} (${fmtSize(f.size)})…`;
+  try {
+    const r = await api("/api/paket-gaya/pasang", { method: "POST", body: f });
+    S.styles = r.styles ?? (await api("/api/styles").catch(() => S.styles));
+    msg.textContent = "";
+    toast(`Paket ${r.nama} terpasang${r.berlisensi ? "" : " · studio ini belum termasuk lisensimu"}`, !r.berlisensi);
+    paintPaket();
+    renderSide();
+    if (location.hash === "" || location.hash === "#/") route();
+  } catch (err) {
+    msg.textContent = "";
+    toast(err.message, true);
+  }
+});
+
 // ================================================================ pembaruan aplikasi (edisi jual)
 let updPoll = null;
 const paintUpdate = async (tail) => {
@@ -1646,6 +1701,7 @@ const openSettings = async () => {
   chip.textContent = st.sketchfab ? "✔ tersimpan" : "belum diisi";
   paintSettingsAI();
   paintMesin();
+  paintPaket();
   paintUpdate();
   if (!$("#dlg-settings").open) $("#dlg-settings").showModal();
 };

@@ -12,6 +12,7 @@
  * Keluaran: folder video final output/<tanggal>/<slug>/ (satu folder dengan MP4 + SRT) → cover.jpg + youtube.txt, tiktok.txt, instagram.txt, facebook.txt + unggah.md.
  * Sumber (## Sumber di script.md) dan kredit model 3D CC BY ditambahkan otomatis.
  */
+import { ANATOMI_CREDIT, ANATOMI_TEMPLATES } from "./anatomi-data.ts";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
@@ -76,6 +77,8 @@ export const readCredits = (slug: string, sceneJson: string) => {
   // Geografi v2/v2.1: semua templat geografi memakai citra Bumi NASA + label bendera flag-icons (MIT)
   const geo = /"cinematic"\s*:\s*"(terbang-bumi|peta-dunia|globe|peta-negara|zoom-angkasa|ukuran-asli|manekin-skala|rute|peta-data)"/.test(sceneJson) || ["pribadi", "scenes"].some((sub) => { const f = join(ENGINE, "src", "cinematic", sub, `${slug}.tsx`); return existsSync(f) && readFileSync(f, "utf8").includes("GeoPanggung"); });
   if (geo) credits.push(BUMI_CREDIT, BENDERA_CREDIT);
+  // studio Anatomi 3D (2026-12-17): data anatomi BodyParts3D (CC BY 4.0) → kredit wajib
+  if (new RegExp(`"cinematic"\\s*:\\s*"(${ANATOMI_TEMPLATES.join("|")})"`).test(sceneJson)) credits.push(ANATOMI_CREDIT);
   for (const d of dirs) {
     const f = join(PUBLIC, "assets", "models", d, "LICENSE.json");
     if (!existsSync(f)) continue;

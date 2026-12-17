@@ -21,6 +21,16 @@ tata letak 9:16, kamera selalu bergerak, layar penuh, QA) TETAP berlaku; yang di
 | Cara Kerja & Mekanisme | Bedah bagian dalam mesin, benda harian, otomotif, aviasi | Exploded view, cutaway, aliran di dalam komponen | elektronik-modern |
 | Teknologi & Inovasi | Microchip, AI, internet, satelit, energi, megastruktur | Bedah chip/perangkat, alur sinyal & data | elektronik-modern |
 
+## Format cerita di studio ini (pemilik 2026-12-17; daftar & pola: CLAUDE.md "Format cerita")
+Format berlaku di semua studio; di sini tetap TANPA tokoh dan hanya templat studio ini.
+- `penjelasan`: bongkar → komponen satu per satu → aliran kerja → kesimpulan.
+- `mitos-fakta`: klaim populer soal mesin ("mesin harus dipanaskan", "AC dimatikan-nyalakan lebih hemat") → buktikan dengan
+  cutaway/aliran di dalam komponen → putusan. Bagian yang "salah" diberi warna peringatan, bagian "benar" warna aksen studio.
+- `what-if`: pengandaian pada mesin ("bagaimana jika oli habis", "kalau chip tanpa pendingin") → akibat berantai di dalam
+  komponen (panas, gesek, aus) memakai `aliran-dalam` / `bongkar-mesin`.
+- `how-to`: perawatan/pemakaian benar → langkah pada komponen yang disorot (cara salah vs benar).
+- `kisah`: sejarah sebuah mesin/penemuan → model berevolusi dari versi awal ke versi kini.
+
 ## DNA sinematik modern (sama di ketiga studio, pemilik 2026-12-16)
 Latar gelap bergradien + bokeh/debu, kamera selalu bergerak + getar genggam, depth of field, bloom, vignette, bingkai HUD tipis
 tanpa tulisan, benda 3D realistis, di layar hanya logo + subtitle. Studio ini hanya berbeda di warna & elemen set berikut.

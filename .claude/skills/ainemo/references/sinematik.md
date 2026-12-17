@@ -144,9 +144,9 @@ babak "solusi/penutup" → teal. Aksen data: AMBER `#ffb547`, RED `#ff3b4f`, TEA
 |---|---|
 | Cara Kerja & Mekanisme | blue (+amber untuk panas/gesekan) |
 | How to & Survival | red/amber (bahaya, langkah salah) → teal (langkah benar, selamat) |
-| Simulasi "What If" | violet/red (skenario ekstrem) + blue (antariksa) |
+| format `what-if` (dulu kategori Simulasi "What If") | violet/red (skenario ekstrem) + blue (antariksa) |
 | Tubuh & Medis (X-Ray) | red/amber (masalah) → teal (pemulihan) |
-| Mitos vs Fakta | violet/red (mitos) → teal (fakta) |
+| format `mitos-fakta` (dulu kategori Mitos vs Fakta) | violet/red (mitos) → teal (fakta) |
 | Sains & Alam | blue (+teal) |
 | Teknologi & Inovasi | blue (+teal) |
 | Sejarah & Rekonstruksi | amber (+teal) |

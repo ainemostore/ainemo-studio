@@ -4,6 +4,8 @@
  * vignette, bingkai HUD tipis tanpa tulisan, benda realistis.
  *  - `PanggungBengkel` → studio Bedah Mekanisme: "bengkel teknik" (biru-baja + oranye, lantai grid ukur, landasan logam,
  *    rak komponen samar, cahaya studio dingin dari atas + debu di berkas lampu).
+ *  - `PanggungLab`     → studio Anatomi 3D (2026-12-17): "laboratorium hologram medis" (biru-hitam + tosca, dinding sel
+ *    heksagon, meja pindai bercincin hologram, garis pindai naik-turun, bokeh tosca + merah darah lemah).
  *  - `PanggungAtlas`   → studio Geografi 3D: "angkasa & atlas" (biru laut tua, bintang, kabut/awan tipis, laut bergaris
  *    lintang-bujur emas di bawah peta).
  * Latar Sinematik (Backdrop + GridWall pemindai + Bokeh + HUD) TIDAK dipakai di sini.
@@ -18,6 +20,7 @@ import { SinarDebu } from "./templat.tsx";
 export const PALET_STUDIO = {
   bengkel: { accent: "#ff7a1a", baja: "#8fb3cc", putih: "#eef4f8", cyan: "#6fd3ff", merah: "#ff3b4f", top: "#13202d", bottom: "#04070b", glow: "#1d3a52", garis: "#2a4258" },
   atlas: { accent: "#e8b84a", hijau: "#5fae6e", coklat: "#a87a4a", salju: "#f2f2ee", laut: "#1d4f7a", putih: "#eef4f8", top: "#0b1d36", bottom: "#02060d", glow: "#16406e" },
+  lab: { accent: "#2fe0c0", merah: "#ff3b4f", amber: "#ffb547", putih: "#eafffb", top: "#071a24", bottom: "#010508", glow: "#0d3b40" },
 } as const;
 
 // ===================================================================================== BENGKEL TEKNIK
@@ -466,6 +469,157 @@ export const PanggungAtlas: React.FC<{ shots: CamKey[][]; children: React.ReactN
       {/* debu/bokeh sinematik: dekat kamera & di belakang subjek */}
       <Bokeh color="#bcd7f5" center={[0, 2, -6]} radius={10} count={460} alpha={0.36} size={0.13} seed={9} />
       <Bokeh color={P.accent} center={[0, 1.5, -3]} radius={8} count={120} alpha={0.22} size={0.12} seed={19} />
+      {children}
+    </CineCanvas>
+  );
+};
+
+// ===================================================================================== LAB MEDIS (studio Anatomi 3D)
+// keputusan pemilik 2026-12-17 (studio ke-4, docs/rencana-studio-tubuh.md): laboratorium hologram medis — biru-hitam,
+// dinding sel heksagon tosca, cincin meja hologram di kaki, garis pindai naik-turun, bokeh tosca + merah darah lemah.
+const selLabTex = () => {
+  const t = canvasTex("studio-sel-lab", 1024, (ctx, s) => {
+    ctx.fillStyle = "#04141c";
+    ctx.fillRect(0, 0, s, s);
+    const r = s / 22;
+    const h = Math.sqrt(3) * r;
+    for (let col = -1; col < s / (1.5 * r) + 1; col++)
+      for (let row = -1; row < s / h + 1; row++) {
+        const x = col * 1.5 * r;
+        const y = row * h + (col % 2 ? h / 2 : 0);
+        const k = col * 31 + row * 7;
+        ctx.strokeStyle = `rgba(47,224,192,${0.1 + 0.14 * rnd(k, 3)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let a = 0; a < 6; a++) {
+          const px = x + r * 0.9 * Math.cos((Math.PI / 3) * a);
+          const py = y + r * 0.9 * Math.sin((Math.PI / 3) * a);
+          if (a) ctx.lineTo(px, py);
+          else ctx.moveTo(px, py);
+        }
+        ctx.closePath();
+        ctx.stroke();
+        // sebagian sel "menyala" samar
+        if (rnd(k, 5) > 0.9) {
+          ctx.fillStyle = `rgba(47,224,192,${0.05 + 0.08 * rnd(k, 6)})`;
+          ctx.fill();
+        }
+      }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(2, 2);
+  return t;
+};
+const lantaiLabTex = () => {
+  const t = canvasTex("studio-lantai-lab", 1024, (ctx, s) => {
+    const g = ctx.createRadialGradient(s / 2, s / 2, s * 0.02, s / 2, s / 2, s * 0.7);
+    g.addColorStop(0, "#0b2a33");
+    g.addColorStop(1, "#02090d");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, s, s);
+    // lingkaran ukur konsentris + jari-jari (meja pindai)
+    for (let k = 1; k <= 12; k++) {
+      ctx.strokeStyle = `rgba(47,224,192,${k % 3 === 0 ? 0.32 : 0.14})`;
+      ctx.lineWidth = k % 3 === 0 ? 3 : 1.4;
+      ctx.beginPath();
+      ctx.arc(s / 2, s / 2, (k / 12) * s * 0.48, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    for (let k = 0; k < 36; k++) {
+      const a = (k / 36) * Math.PI * 2;
+      ctx.strokeStyle = "rgba(47,224,192,0.1)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(s / 2 + Math.cos(a) * s * 0.08, s / 2 + Math.sin(a) * s * 0.08);
+      ctx.lineTo(s / 2 + Math.cos(a) * s * 0.48, s / 2 + Math.sin(a) * s * 0.48);
+      ctx.stroke();
+    }
+  });
+  t.anisotropy = 8;
+  return t;
+};
+
+/**
+ * Panggung studio Anatomi 3D. `kaki` = tinggi alas tubuh (lantai meja hologram); `lebar` = skala set; `pindai` = garis pindai
+ * naik-turun (0 = mati). Pembeda dari studio lain hanya warna & elemen set — DNA sinematik tetap.
+ */
+export const PanggungLab: React.FC<{ shots: CamKey[][]; children: React.ReactNode; kaki?: number; lebar?: number; tinggi?: number; pindai?: number; pindaiY?: number | null; overlay?: React.ReactNode }> = ({
+  shots,
+  children,
+  kaki = -1,
+  lebar = 1,
+  tinggi = 2,
+  pindai = 1,
+  pindaiY = null,
+  overlay,
+}) => {
+  const t = useSec();
+  const P = PALET_STUDIO.lab;
+  // pindaiY = posisi cincin pindai yang dikendalikan templat (transisi tokoh kapsul → bedah): terang & lebih lebar
+  const dinding = useMemo(() => new THREE.MeshBasicMaterial({ map: selLabTex(), transparent: true, opacity: 0.85, depthWrite: false }), []);
+  const lantai = useMemo(() => new THREE.MeshStandardMaterial({ map: lantaiLabTex(), roughness: 0.3, metalness: 0.55 }), []);
+  const cincin = useMemo(() => new THREE.MeshBasicMaterial({ color: P.accent, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }), [P.accent]);
+  const garis = useMemo(() => new THREE.MeshBasicMaterial({ color: P.accent, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), [P.accent]);
+  const L = lebar;
+  // garis pindai: naik-turun pelan sepanjang tinggi tubuh (diturunkan dari waktu frame)
+  const fase = (Math.sin(t * 0.9) + 1) / 2;
+  const yPindai = pindaiY ?? kaki + 0.05 + fase * tinggi;
+  garis.opacity = pindaiY !== null ? 1 : 0.5 * pindai;
+  return (
+    <CineCanvas
+      bg={P.bottom}
+      exposure={1.05}
+      fx={{ dof: 0.9, bloom: 0.55 }}
+      overlay={
+        <>
+          <Hud opacity={0.32} color={P.accent} />
+          {overlay}
+        </>
+      }
+    >
+      <Camera shots={shots} shake={0.55} />
+      <ambientLight intensity={0.3} color="#bfeee6" />
+      <hemisphereLight args={["#cdf6ee", "#02080b", 0.28]} />
+      {/* lampu atas lembut (tidak menyilaukan wajah tokoh kapsul saat transisi pindai) */}
+      <spotLight position={[0, kaki + 5 * L, 2.2 * L]} angle={0.6} penumbra={0.9} intensity={10 * L * L} distance={30 * L} color="#e8fffb" />
+      <directionalLight position={[-4 * L, 2 * L, -4 * L]} intensity={1.2} color={P.accent} />
+      <directionalLight position={[4 * L, 1 * L, 2 * L]} intensity={0.35} color={P.merah} />
+      <Backdrop top={P.top} bottom={P.bottom} glow={P.glow} />
+      {/* dinding sel heksagon (samar oleh DOF) */}
+      <mesh position={[0, kaki + 3 * L, -5.5 * L]} material={dinding} renderOrder={-5}>
+        <planeGeometry args={[18 * L, 12 * L]} />
+      </mesh>
+      {/* lantai meja pindai */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, kaki, 0]} material={lantai} receiveShadow>
+        <circleGeometry args={[9 * L, 96]} />
+      </mesh>
+      {/* cincin hologram di kaki (berputar pelan) */}
+      {[0.75, 1.05, 1.4].map((rr, i) => (
+        <mesh key={i} rotation={[-Math.PI / 2, 0, t * (0.3 - 0.12 * i)]} position={[0, kaki + 0.01 + 0.005 * i, 0]} material={cincin}>
+          <ringGeometry args={[rr * L, (rr + 0.015 + 0.01 * (2 - i)) * L, 96, 1, 0, Math.PI * (1.4 + 0.25 * i)]} />
+        </mesh>
+      ))}
+      {/* garis pindai horizontal */}
+      {pindai > 0 ? (
+        <>
+          {/* cincin pindai tipis (bukan cakram) */}
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, yPindai, 0]} material={garis}>
+            <ringGeometry args={pindaiY !== null ? [0.62 * L, 0.67 * L, 128] : [1.02 * L, 1.05 * L, 128]} />
+          </mesh>
+          {pindaiY !== null ? (
+            <>
+              <Glow at={[0, yPindai, 0.25]} size={1.4 * L} color={P.accent} opacity={0.6} />
+            </>
+          ) : null}
+        </>
+      ) : null}
+      <Glow at={[0, kaki + 0.05, 0]} size={3.2 * L} color={P.accent} opacity={0.22} />
+      {/* bokeh: partikel tosca (sel) + sedikit merah darah */}
+      <Bokeh color={P.accent} center={[0, kaki + 2 * L, -2.5 * L]} radius={7 * L} alpha={0.36} count={360} size={0.1 * L} seed={41} />
+      <Bokeh color={P.merah} center={[0, kaki + 1.6 * L, -4 * L]} radius={5 * L} alpha={0.16} count={70} size={0.12 * L} seed={43} />
+      {/* bagian bawah layar tidak pernah polos: bokeh + cahaya rendah di depan dinding sel */}
+      <Bokeh color={P.accent} center={[0, kaki + 1.2 * L, -1.5 * L]} radius={3.5 * L} alpha={0.3} count={200} size={0.07 * L} seed={47} />
+      <Glow at={[0, kaki + 1.4 * L, -3 * L]} size={6 * L} color={P.accent} opacity={0.12} />
       {children}
     </CineCanvas>
   );

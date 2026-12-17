@@ -53,6 +53,11 @@ export const CATEGORIES = {
   "Peta Data & Statistik": { style: "lowpoly", mood: "percaya-diri" },
   "Tempat Ekstrem & Flyover": { style: "lowpoly", mood: "megah-petualangan" },
   "Sejarah di Peta": { style: "lowpoly", mood: "sinematik" },
+  // 4 kategori studio Anatomi 3D (pemilik 2026-12-17) — menggantikan "Tubuh & Medis (X-Ray)" (tetap untuk proyek lama)
+  "Organ & Cara Kerja Tubuh": { style: "combo", mood: "tenang-positif" },
+  "Penyakit & Pertahanan Tubuh": { style: "combo", mood: "twist-misterius" },
+  "Kebiasaan & Efek ke Tubuh": { style: "combo", mood: "percaya-diri" },
+  "Tubuh di Batas Ekstrem": { style: "combo", mood: "megah-petualangan" },
   "Psikologi & Kebiasaan": { style: "flat3d", mood: "lembut-reflektif" },
   "Makanan & Gizi": { style: "flat3d", mood: "hangat-ceria" },
   "Uang & Ekonomi": { style: "isometric", mood: "percaya-diri" },

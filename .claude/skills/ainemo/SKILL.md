@@ -18,9 +18,11 @@ npm run ainemo -- status <slug>                 # selalu tahu langkah berikutnya
 
 Bahasa kerja: balas pengguna dalam bahasa Indonesia.
 
-> **Tiga studio (2026-12-16):** baca dulu `- Style video:` di kepala script.md (kosong = `sinematik-manekin`), lalu baca dan
+> **Empat studio (2026-12-16; Anatomi 3D 2026-12-17):** baca dulu `- Style video:` di kepala script.md (kosong = `sinematik-manekin`), lalu baca dan
 > ikuti `styles/<id>/STYLE.md`: `sinematik-manekin` (Sinematik), `bedah-mekanisme` (Bedah Mekanisme, tanpa tokoh, latar
-> `PanggungBengkel`), `geografi-3d` (Geografi 3D Maps, latar `PanggungAtlas`, panduan templat `references/geografi-3d.md`).
+> `PanggungBengkel`), `geografi-3d` (Geografi 3D Maps, latar `PanggungAtlas`, panduan templat `references/geografi-3d.md`), `anatomi-3d`
+> (Anatomi 3D, tubuh anatomi asli + simulasi organ wajib, latar `PanggungLab`, pembuka tokoh kapsul → pindai; panduan adegan
+> `references/anatomi-3d.md`, aturan konten medis wajib).
 > Kategori & templat dikunci per studio (`engine/src/scene/studios.ts`, ditolak validator bila salah). Semua uraian visual di
 > skill ini (sinematik, manekin, M/POV/T) milik studio `sinematik-manekin` kecuali disebut lain.
 
@@ -68,6 +70,9 @@ Tentukan dan sebutkan ke pengguna (jangan bertanya bila bisa diputuskan):
 - **Kategori**: cocokkan judul dengan pedoman "Kategori WAJIB cocok dengan judul" di CLAUDE.md, juga saat pemilik sudah
   memilih kategori. Bila pilihannya tidak cocok, pakai yang benar dan sebutkan alasannya dalam satu kalimat.
   Kategori → mood musik + palet sinematik (tabel palet di `references/sinematik.md`).
+- **Format cerita** (2026-12-17, semua studio): baca baris `- Format:` di script.md (penjelasan / mitos-fakta / what-if /
+  how-to / kisah; pedoman "Format cerita" di CLAUDE.md). Format menentukan susunan naskah & babak visual, BUKAN kategori
+  atau studio; mitos-fakta & what-if membawa mood musiknya sendiri. Cara menerapkannya per studio: STYLE.md studio proyek.
 - **Durasi** 60/80/100/120 dtk. Bila pengguna tidak menyebut, pakai 80 dan katakan bahwa bisa diganti.
 - **Slug**: huruf kecil-tanda-minus dari judul, ringkas (`kenapa-langit-biru`).
 
@@ -187,7 +192,7 @@ platform; sumber & kredit model CC BY ditambahkan otomatis; batas karakter/hasht
 
 ### 9b. Setiap video selesai dirender → dua pertanyaan wajib
 Akhiri laporan render dengan dua pertanyaan dari CLAUDE.md ("Penutup setiap proyek"): boleh dibersihkan (sebutkan
-yang dihapus & disimpan)? dan topik berikutnya apa (format Judul / Durasi / Kategori / Catatan)?
+yang dihapus & disimpan)? dan topik berikutnya apa (format Judul / Durasi / Kategori / Format / Catatan)?
 
 ### 10. Final → pembersihan
 Saat pengguna menyatakan video final, **konfirmasi dulu** apa yang akan dihapus (folder

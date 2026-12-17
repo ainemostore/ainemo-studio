@@ -17,6 +17,8 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, copyFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
+import { DIR_PAKET, paketGaya } from "./paket-gaya.ts";
+import { studioDariPathPaket } from "../../src/scene/studios.ts";
 
 export type Rilis = { produk: string; versi: string; tanggal: string; catatan: string[]; file: Record<string, string> };
 export type State = { terpasang?: string; off?: boolean; cek?: { at: string; versi: string | null; ada: boolean; catatan: string[]; galat?: string } };
@@ -46,6 +48,7 @@ export const WILAYAH_PEMBELI = [
   "engine/.bundle/",
   `${TERTUNDA}/`,
   `${CADANGAN}/`,
+  `${DIR_PAKET}/`, // penanda paket gaya terpasang (milik pembeli; isi paket sendiri tetap file aplikasi)
   STATE,
   MANIFEST,
 ];
@@ -108,6 +111,8 @@ export const pembaruan = (ROOT: string) => {
     return r.ok ? String(r.out).trim() || null : null;
   };
   const terpasang = () => readState().terpasang ?? (adaGit() ? String(git(["rev-parse", "HEAD"]).out).trim() : null);
+  // paket gaya (2026-12-17): file milik paket yang belum dipasang pembeli tidak ditambahkan & tidak dilaporkan "dihapus"
+  const pg = paketGaya(ROOT);
 
   /** file aplikasi yang sudah diubah / dihapus pembeli (dibanding sidik versi terpasang) */
   const ubahan = (): Ubahan[] => {
@@ -115,6 +120,7 @@ export const pembaruan = (ROOT: string) => {
     if (!m) return [];
     const out: Ubahan[] = [];
     for (const [rel, h] of Object.entries(m.file)) {
+      if (pg.lewati(rel)) continue;
       const f = join(ROOT, rel);
       if (!existsSync(f)) out.push({ path: rel, jenis: "dihapus" });
       else if (sidik(readFileSync(f), rel) !== h) out.push({ path: rel, jenis: "diubah" });
@@ -183,7 +189,7 @@ export const pembaruan = (ROOT: string) => {
     type Op = { rel: string; aksi: "ganti" | "tambah" | "hapus" | "tertunda" };
     const ops: Op[] = [];
     for (const rel of new Set([...Object.keys(old), ...Object.keys(neu)])) {
-      if (milikPembeli(rel)) continue;
+      if (milikPembeli(rel) || pg.lewati(rel)) continue;
       const o = old[rel];
       const n = neu[rel];
       const f = join(ROOT, rel);
@@ -195,6 +201,21 @@ export const pembaruan = (ROOT: string) => {
         if (n === o || cur === n) continue;
         ops.push({ rel, aksi: cur === o ? "ganti" : "tertunda" });
       } else if (!n && o && cur === o) ops.push({ rel, aksi: "hapus" });
+    }
+    // ZIP inti (2026-12-17) = klon sebagian git (isi file diambil saat dibutuhkan): ambil semua isi yang perlu SEKALIGUS,
+    // bukan satu per satu saat `git show`. Gagal di sini tidak masalah — `git show` tetap mengambilnya satu per satu.
+    if (String(git(["config", "--get", "remote.origin.promisor"]).out).trim() === "true") {
+      const perlu = [...new Set(ops.filter((o) => o.aksi !== "hapus").map((o) => o.rel)), MANIFEST];
+      const oid: string[] = [];
+      for (let i = 0; i < perlu.length; i += 100) {
+        const r = git(["ls-tree", "-r", commit, "--", ...perlu.slice(i, i + 100)]);
+        for (const l of String(r.out).split("\n")) {
+          const m = /^\d+ blob ([0-9a-f]{40,64})\t/.exec(l);
+          if (m) oid.push(m[1]);
+        }
+      }
+      if (oid.length) log(`• mengambil ${oid.length} file dari gudang rilis…`);
+      for (let i = 0; i < oid.length; i += 200) git(["fetch", "-q", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "origin", ...oid.slice(i, i + 200)]);
     }
     // terapkan; file asli yang diganti/dihapus dicadangkan dulu → bila gagal di tengah, semua dikembalikan
     const done: { rel: string; hadBackup: boolean }[] = [];
@@ -259,7 +280,7 @@ export const pembaruan = (ROOT: string) => {
     const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
     const out: string[] = [];
     for (const rel of list) {
-      if (!m.file[rel] || milikPembeli(rel)) continue;
+      if (!m.file[rel] || milikPembeli(rel) || pg.lewati(rel)) continue;
       const r = git(["show", `${c}:${rel}`], true);
       if (!r.ok) continue;
       const f = join(ROOT, rel);
@@ -281,5 +302,21 @@ export const pembaruan = (ROOT: string) => {
     writeState(st);
   };
 
-  return { status, cek, pasang, kembalikan, setOff, ubahan };
+  /**
+   * Paket gaya baru dipasang dari ZIP versi lain (mis. paket 1.1.4 ke aplikasi 1.1.5): file paket yang berbeda dari versi
+   * aplikasi terpasang diambil dari gudang rilis (git), supaya paket selalu cocok dengan versi aplikasi.
+   */
+  const selaraskanPaket = (id: string) => {
+    const beda = ubahan()
+      .filter((u) => studioDariPathPaket(u.path) === id)
+      .map((u) => u.path);
+    if (!beda.length) return { beda: 0, dipulihkan: 0 };
+    try {
+      return { beda: beda.length, dipulihkan: kembalikan(beda).dipulihkan.length };
+    } catch {
+      return { beda: beda.length, dipulihkan: 0 };
+    }
+  };
+
+  return { status, cek, pasang, kembalikan, setOff, ubahan, selaraskanPaket };
 };

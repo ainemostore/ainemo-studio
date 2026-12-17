@@ -32,6 +32,8 @@ import { DETIK_GALERI, TITIK_GALERI, bacaGaleri, daftarGaleri, fileKini, galeriB
 import { bacaSetuju, bacaStoryboard, dariPemilik, hashStoryboard, simpanSetuju, simpanStoryboard } from "./lib/pemilik.ts";
 import { edition } from "./lib/edition.ts";
 import { studioDariKategori as studioKat } from "../src/scene/studios.ts";
+import { FORMAT_IDS, FORMATS, formatDariNaskah, isFormat, moodFormat } from "../src/scene/format.ts";
+import { ANATOMI_TEMPLATES, ensureAnatomi } from "./lib/anatomi-data.ts";
 
 const [, , cmd, ...rest] = process.argv;
 const flags: Record<string, string | true> = {};
@@ -121,7 +123,13 @@ const loadProject = (slug: string): ProjectSpec => {
   return r.project as ProjectSpec;
 };
 
-const moodOf = (pr: ProjectSpec): Mood => pr.mood ?? CATEGORIES[pr.category].mood;
+/** mood musik: scene.json → format cerita (mitos/what-if punya mood sendiri, 2026-12-17) → kategori */
+const moodOf = (pr: ProjectSpec, slug?: string): Mood => {
+  if (pr.mood) return pr.mood;
+  const sp = slug ? proj(slug).script : null;
+  const fm = sp && existsSync(sp) ? moodFormat(formatDariNaskah(readFileSync(sp, "utf8"))) : null;
+  return (fm as Mood | null) ?? CATEGORIES[pr.category].mood;
+};
 
 /** Musik: milik pengguna bila ada, jika tidak dibuat (ulang bila mood/durasi berubah). */
 const ensureMusic = (slug: string, pr: ProjectSpec, seconds: number, accents: number[] = []) => {
@@ -129,7 +137,7 @@ const ensureMusic = (slug: string, pr: ProjectSpec, seconds: number, accents: nu
   const user = findUserMusic(p.audioDir);
   if (user) return { file: user, user: true };
   const metaPath = join(p.build, "music.json");
-  const mood = moodOf(pr);
+  const mood = moodOf(pr, slug);
   const want = { mood, seconds: Math.ceil(seconds), seed: slug, accents: accents.map((a) => Math.round(a * 100) / 100) };
   const have = existsSync(metaPath) ? readJson<typeof want>(metaPath) : null;
   if (!existsSync(p.music) || JSON.stringify(have) !== JSON.stringify(want)) {
@@ -293,6 +301,8 @@ const main = async () => {
     const sj = proj(pos[0]).scene;
     const scr = proj(pos[0]).script;
     const studioGeo = existsSync(scr) && /Style video:\s*geografi-3d/i.test(readFileSync(scr, "utf8"));
+    // studio Anatomi 3D (2026-12-17): data anatomi asli BodyParts3D diunduh sekali bila dipakai
+    if (existsSync(sj) && ANATOMI_TEMPLATES.some((k) => readFileSync(sj, "utf8").includes(`"${k}"`))) await ensureAnatomi(log);
     if (existsSync(sj) && (studioGeo || GEO_TEMPLATES.some((k) => readFileSync(sj, "utf8").includes(`"${k}"`)))) {
       await ensureGeoData(log);
       // Geografi v2 (2026-12-17): semua templat geografi memakai citra Bumi NASA
@@ -316,9 +326,12 @@ const main = async () => {
       const dur = Number(flags.duration ?? 80);
       if (!VIDEO.durations.includes(dur as never)) die("durasi harus 60, 80, 100, atau 120");
       const c = CATEGORIES[cat as keyof typeof CATEGORIES];
+      // format cerita (2026-12-17): terpisah dari kategori; mitos-fakta / what-if membawa mood musiknya sendiri
+      const fmt0 = (flags.format as string) ?? "penjelasan";
+      const fmt = isFormat(fmt0) ? fmt0 : die(`format tidak dikenal. Pilihan: ${FORMAT_IDS.join(", ")}`);
       writeFileSync(
         p.script,
-        `# ${title}\n\n- Kategori: ${cat}\n- Gaya: ${flags.style ?? c.style}\n- Mood musik: ${c.mood}\n- Durasi: ${dur} dtk (±${VIDEO.words[dur]} kata)\n\n## Narasi\n\n<!-- tulis narasi di sini; teks ini yang direkam di ElevenLabs -->\n\n## Catatan visual\n\n`,
+        `# ${title}\n\n- Kategori: ${cat}\n- Format: ${fmt}\n- Gaya: ${flags.style ?? c.style}\n- Mood musik: ${moodFormat(fmt) ?? c.mood}\n- Durasi: ${dur} dtk (±${VIDEO.words[dur]} kata)\n\n## Narasi\n\n<!-- tulis narasi di sini; teks ini yang direkam di ElevenLabs -->\n\n## Catatan visual\n\n`,
       );
       log(`✔ dibuat ${p.dir}\n  tulis ## Narasi di script.md lalu: npm run ainemo -- naskah ${slug}`);
       break;
@@ -378,6 +391,10 @@ const main = async () => {
       // aturan mutlak gaya bahasa (pemilik 2026-12-13)
       const gb = checkGaya(md);
       log(`• gaya bahasa: ${GAYA_LABEL[gb.gaya]}`);
+      // format cerita (2026-12-17)
+      const fmLine = /^-\s*Format:\s*(.*)$/im.exec(md)?.[1]?.trim();
+      if (fmLine && !isFormat(fmLine)) die(`baris "- Format: ${fmLine}" tidak dikenal. Pilihan: ${FORMAT_IDS.join(", ")}`);
+      log(`• format cerita: ${FORMATS[formatDariNaskah(md)].nama}`);
       for (const w of gb.warn) log(`  ! ${w}`);
       // naskah dari suara pemilik (alur "Sudah punya MP3", 2026-12-14): narasi = transkrip rekaman, tidak bisa diubah → hanya peringatan
       if (/^-\s*Sumber naskah:\s*suara pemilik/im.test(md) && gb.err.length) {
@@ -428,6 +445,7 @@ const main = async () => {
     case "catalog": {
       const md: string[] = [];
       md.push("## Kategori → gaya lama cadangan, mood (gaya terpakai selalu sinematik)", ...Object.entries(CATEGORIES).map(([k, v]) => `- ${k}: ${v.style}, ${v.mood}`));
+      md.push("", "## Format cerita (berlaku di semua studio; `- Format:` di script.md)", ...Object.entries(FORMATS).map(([k, v]) => `- ${k}: ${v.nama} — ${v.ringkas}${v.mood ? ` (mood ${v.mood})` : ""}`));
       md.push("", "## Objek (type)", ...Object.entries(PROPS).map(([k, v]) => `- \`${k}\` [${v.layer}] ${v.desc}`));
       md.push(
         "",
@@ -806,7 +824,7 @@ const main = async () => {
     }
     default:
       log(`ainemo — perintah:
-  new <slug> --title "…" --category "…" --duration 60|80|100|120
+  new <slug> --title "…" --category "…" --duration 60|80|100|120 [--format penjelasan|mitos-fakta|what-if|how-to|kisah]
   naskah <slug>                  tulis elevenlabs/narasi.txt (siap tempel ke ElevenLabs)
   paket <slug>                   paket unggah 4 platform dari paket.json → output/<tanggal>/<slug>/ (satu folder dengan MP4 + SRT)
   asset-search <kata…>           cari model 3D CC0 di Poly Haven

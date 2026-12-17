@@ -1,4 +1,4 @@
-# ainemo Studio 1.1.4 — mulai di sini
+# ainemo Studio 1.2.0 — mulai di sini
 
 Pabrik video edukasi vertikal (9:16) bergaya **3D sinematik**. Kamu cukup menulis judul. Claude meriset dan menulis
 naskah; kamu merekam suaranya; lalu adegan 3D realistis, musik, efek suara, subtitle per kata, dan MP4 dibuat
@@ -59,18 +59,30 @@ Butuh bantuan? Kirim file **install-log.txt** (di folder aplikasi) ke penjual be
 5. Lihat daftar periksa di bawah: bila Lisensi, Mesin AI, Nama channel, dan Logo sudah ✔, tekan **Selesai, mulai buat
    video**. Studio membuka beranda dan langsung menawarkan **Buat proyek baru**.
 
-## Tiga studio
-Aplikasi ini punya tiga studio gaya animasi. Semuanya memakai gaya sinematik modern yang sama (latar gelap, bokeh,
+## Studio gaya
+Aplikasi ini punya beberapa studio gaya animasi. Semuanya memakai gaya sinematik modern yang sama (latar gelap, bokeh,
 kamera bergerak, depth of field, bingkai HUD tipis); yang berbeda warna, elemen latar, kategori, dan templatnya.
 
 | Studio | Untuk video tentang | Kategori |
 |---|---|---|
-| 🎬 **Sinematik** | cerita dengan tokoh utama 3D: survival, tubuh, mitos, sains, sejarah, psikologi, makanan, uang | How to & Survival · Simulasi "What If" · Tubuh & Medis (X-Ray) · Mitos vs Fakta · Sains & Alam · Sejarah & Rekonstruksi · Psikologi & Kebiasaan · Makanan & Gizi · Uang & Ekonomi |
+| 🎬 **Sinematik** | cerita dengan tokoh utama 3D: survival, sains, sejarah, psikologi, makanan, uang | How to & Survival · Sains & Alam · Sejarah & Rekonstruksi · Psikologi & Kebiasaan · Makanan & Gizi · Uang & Ekonomi |
 | ⚙️ **Bedah Mekanisme** | membongkar mesin & teknologi (tanpa tokoh): cutaway, exploded view, aliran di dalam komponen | Cara Kerja & Mekanisme · Teknologi & Inovasi |
 | 🌍 **Geografi 3D Maps** | globe, peta berelief asli, rute, peta data, perbandingan skala negara | Negara & Perbatasan Unik, Perbandingan Ukuran & Skala, Rute & Jalur Dunia, Peta Data & Statistik, Tempat Ekstrem & Flyover, Sejarah di Peta |
+| 🫀 **Anatomi 3D** (segera hadir) | tubuh manusia gaya X-ray hologram: organ, penyakit, efek kebiasaan, batas ekstrem tubuh | Organ & Cara Kerja Tubuh · Penyakit & Pertahanan Tubuh · Kebiasaan & Efek ke Tubuh · Tubuh di Batas Ekstrem |
+
+Selain kategori (topik), setiap video punya **🧩 Format** cerita yang bisa dipakai di studio mana pun: Penjelasan,
+Mitos vs Fakta, Simulasi "What If", How to, atau Kisah. Biarkan "Otomatis" agar Claude memilih dari judul.
+
+### Memasang paket gaya
+Setiap studio adalah **paket gaya** terpisah (`ainemo-gaya-<nama>-<versi>.zip`) yang kamu terima bersama aplikasinya,
+kecuali kamu membeli edisi lengkap (semua paket sudah terpasang). Cara memasang, setelah lisensi aktif:
+**⚙ Pengaturan → Paket gaya → Pasang paket (ZIP)** → pilih ZIP paketnya. Jangan mengekstrak ZIP paket secara manual.
+Studio yang paketnya belum dipasang tampil "📦 Paket belum dipasang". Paket yang sudah terpasang ikut diperbarui saat
+kamu menekan **Perbarui aplikasi**.
 
 Pilih studio di beranda (bagian **Pilih studio**) sebelum membuat proyek. Studio yang tidak termasuk lisensimu tampil
-terkunci (🔒); untuk menambahnya, beli studio itu lalu tempel kunci baru di **Pengaturan awal → Lisensi**. Bila judulmu
+terkunci (🔒); untuk menambahnya, beli studio itu, tempel kunci baru di **Pengaturan awal → Lisensi**, lalu pasang ZIP
+paket gayanya. Bila judulmu
 lebih cocok untuk studio lain, studio memberi tahu dan menawarkan tombol pindah studio.
 
 ## Membuat video
@@ -82,6 +94,7 @@ Di beranda studio pilih studio, tekan **＋ Buat proyek baru**, lalu pilih salah
 Judul       : Membedah Cara Kerja AC
 Durasi      : 60 / 80 / 100 / 120 detik   (kosong = 80)
 Kategori    : otomatis                    (AI memilih dari kategori milik studio yang aktif)
+Format      : otomatis                    (penjelasan / mitos vs fakta / what if / how to / kisah)
 Gaya bahasa : formal / lo-gue / lo-gue + kata kasar
 Alur cerita : cerita beneran / cerita absurd
 Catatan     : (opsional; di alur absurd dipakai sebagai kerangka cerita yang dikunci)

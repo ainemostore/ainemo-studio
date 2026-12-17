@@ -41,7 +41,7 @@ export const fbm = (x: number, y: number, z: number, oct = 4) => {
 export const rnd = (i: number, seed = 0) => hash3(i * 0.731 + seed * 17.13, seed * 3.7 + i * 0.113, 0.5 + i * 0.0137);
 
 // ---------------------------------------------------------------- GLSL
-const GLSL_NOISE = /* glsl */ `
+export const GLSL_NOISE = /* glsl */ `
 float h3(vec3 p){ return fract(sin(dot(p, vec3(127.1,311.7,74.7)))*43758.5453); }
 float vn(vec3 p){
   vec3 i=floor(p); vec3 f=fract(p); f=f*f*(3.-2.*f);
@@ -62,6 +62,8 @@ export const makeHolo = (color: string, opts: { power?: number; base?: number } 
       uPow: { value: opts.power ?? 2.4 },
       uBase: { value: opts.base ?? 0.035 },
       uTime: { value: 0 },
+      // garis pindai (studio Anatomi 3D, 2026-12-17): bagian di bawah y dunia ini dibuang; bawaan mati
+      uPotong: { value: -1e6 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vN; varying vec3 vV; varying vec3 vW;
@@ -72,9 +74,10 @@ export const makeHolo = (color: string, opts: { power?: number; base?: number } 
         gl_Position = projectionMatrix*mv;
       }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 uColor; uniform float uOpacity; uniform float uPow; uniform float uBase; uniform float uTime;
+      uniform vec3 uColor; uniform float uOpacity; uniform float uPow; uniform float uBase; uniform float uTime; uniform float uPotong;
       varying vec3 vN; varying vec3 vV; varying vec3 vW;
       void main(){
+        if (vW.y < uPotong) discard;
         float f = pow(1.-abs(dot(normalize(vN), normalize(vV))), uPow);
         float scan = .82 + .18*sin(vW.y*90. - uTime*4.);
         float a = (uBase + f*.95)*uOpacity*scan;
@@ -119,19 +122,22 @@ export const makeOrgan = (o: OrganOpts) =>
       uFog: { value: col(o.fog?.color ?? "#000000") },
       uFogNear: { value: o.fog?.near ?? 1e4 },
       uFogFar: { value: o.fog?.far ?? 2e4 },
+      uPotong: { value: -1e6 },
     },
     vertexShader: /* glsl */ `
-      varying vec3 vN; varying vec3 vV; varying vec3 vP; varying float vD;
+      varying vec3 vN; varying vec3 vV; varying vec3 vP; varying float vD; varying float vWy;
       void main(){
         vec4 mv = modelViewMatrix*vec4(position,1.);
         vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); vP = position; vD = -mv.z;
+        vWy = (modelMatrix*vec4(position,1.)).y;
         gl_Position = projectionMatrix*mv;
       }`,
     fragmentShader: /* glsl */ `
       ${GLSL_NOISE}
-      uniform vec3 uColor, uDeep, uRim, uFog; uniform float uScale, uVein, uSpec, uTar, uGlow, uDesat, uOpacity, uFogNear, uFogFar;
-      varying vec3 vN; varying vec3 vV; varying vec3 vP; varying float vD;
+      uniform vec3 uColor, uDeep, uRim, uFog; uniform float uScale, uVein, uSpec, uTar, uGlow, uDesat, uOpacity, uFogNear, uFogFar, uPotong;
+      varying vec3 vN; varying vec3 vV; varying vec3 vP; varying float vD; varying float vWy;
       void main(){
+        if (vWy < uPotong) discard;
         vec3 n = normalize(vN); vec3 v = normalize(vV);
         if (!gl_FrontFacing) n = -n;
         float t = fbm(vP*uScale);

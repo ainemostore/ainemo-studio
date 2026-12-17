@@ -1,4 +1,4 @@
-# ainemo Studio 1.1.4 — pabrik video animasi 3D (Remotion + three.js)
+# ainemo Studio 1.2.0 — pabrik video animasi 3D (Remotion + three.js)
 
 Ini edisi jual ainemo Studio yang dipasang oleh pembeli. "Pemilik channel" / "pengguna" di bawah berarti pembeli ini.
 Baca seluruhnya sebelum bekerja di folder ini.
@@ -34,11 +34,12 @@ Pemilik memulai video dengan format ini (di chat atau di form ainemo studio):
 ```
 Judul    : <judul video>
 Durasi   : 60 / 80 / 100 / 120 detik   (kosong = 80)
-Kategori : <salah satu dari 12 kategori di bawah> atau "otomatis"   (kosong = otomatis)
+Kategori : <salah satu kategori milik studio> atau "otomatis"   (kosong = otomatis)
+Format   : otomatis / penjelasan / mitos-fakta / what-if / how-to / kisah   (kosong = otomatis; lihat "Format cerita")
 Catatan  : <opsional: sudut pandang, fakta yang wajib masuk, gaya seri mis. "Membedah">
 Bahasa   : formal / informal (lo-gue) / kasar (lo-gue + kata kasar)   (kosong = formal)
 Alur     : beneran / absurd   (kosong = beneran)
-Style    : sinematik-manekin / bedah-mekanisme / geografi-3d   (kosong = sinematik-manekin; lihat "Tiga studio gaya")
+Style    : sinematik-manekin / bedah-mekanisme / geografi-3d / anatomi-3d   (kosong = sinematik-manekin; lihat "Empat studio gaya")
 ```
 Hanya **Judul** yang wajib. Claude yang menentukan slug, mood musik, palet, naskah, dan seluruh adegan.
 **Kata "Karakter 3D" / "karakter" / "orang" di Catatan atau naskah = tokoh utama resmi style proyek** (style
@@ -103,19 +104,39 @@ Revisi naskah juga mengikuti alur yang tercatat di script.md.
 menempatkan penonton di situasi nyata — revisi pemilik 2026-12-15, kalimat 2 menaikkan taruhan dengan fakta bersumber). Akhir narasi WAJIB tuntas: DILARANG kata/kalimat
 menggantung yang disambung ke awal video (aturan loop naskah lama dihapus). Detail: `references/naskah.md` → Struktur.
 
+### Format cerita (keputusan pemilik 2026-12-17, berlaku di SEMUA studio)
+Format = CARA bercerita, terpisah dari kategori (topik) dan studio. Dicatat di kepala script.md `- Format: <id>`
+(studio: pilihan "🧩 Format"; chat: baris `Format`; kosong/otomatis = Claude memilih dari judul). Daftar resmi: `engine/src/scene/format.ts`.
+| id | Nama | Pola naskah & visual | Mood musik |
+|---|---|---|---|
+| `penjelasan` | Penjelasan (bawaan) | apa/kenapa/bagaimana sebuah topik | ikut kategori |
+| `mitos-fakta` | Mitos vs Fakta | hook = klaim populer → uji/bukti → putusan fakta; visual benar vs salah, pembuktian 3D, twist dekat akhir | twist-misterius |
+| `what-if` | Simulasi "What If" | pengandaian → akibat berantai langkah demi langkah → kesimpulan; visual simulasi, skala ekstrem | megah-petualangan |
+| `how-to` | How to (langkah praktis) | masalah → langkah berurutan → hasil; visual cara salah vs benar | ikut kategori |
+| `kisah` | Kisah (kronologi) | awal → titik balik → akhir, urut waktu | ikut kategori |
+Tanda di judul: "Benarkah/Mitos/…atau hoaks?/Apakah benar" → mitos-fakta; "Bagaimana jika/Apa yang terjadi kalau/What if/
+Seandainya" → what-if; "Kisah/Tragedi/Tenggelamnya/Asal-usul/Detik-detik" → kisah; "Cara …(bukan cara kerja)/Langkah/Tips" → how-to.
+Contoh lintas studio: "Mitos Mesin Mobil Harus Dipanaskan" → Bedah Mekanisme · Cara Kerja & Mekanisme · mitos-fakta;
+"Bagaimana Jika Indonesia Tanpa Pulau Jawa" → Geografi · Peta Data & Statistik · what-if. Cara menerapkan format di tiap
+studio: bagian "Format cerita" di `styles/<id>/STYLE.md`. Proyek lama berkategori "Mitos vs Fakta" / 'Simulasi "What If"'
+tetap diterima (formatnya dibaca dari kategori lama).
+
 ### Kategori WAJIB cocok dengan judul
 Kategori menentukan mood musik dan palet, jadi tidak boleh meleset. Selalu cocokkan judul dengan pedoman di bawah,
 **termasuk saat pemilik sudah memilih kategori**. Bila pilihan pemilik tidak cocok dengan isi judul, pakai kategori yang
 benar, lalu sebutkan perubahan beserta alasannya dalam satu kalimat (di chat, atau di ringkasan studio).
-Bila Kategori "otomatis" atau kosong, Claude WAJIB memilih sendiri sesuai judul — hanya dari kategori milik studio proyek (lihat "Tiga studio gaya").
-Urutan cek (pakai yang pertama cocok):
-1. **Mitos vs Fakta**: judul menguji kebenaran klaim ("Benarkah…", "Mitos…", "Apakah benar…", "…atau hoaks?", "Fakta atau mitos").
-2. **Simulasi "What If"**: skenario pengandaian/mustahil ("Bagaimana jika…", "Apa yang terjadi kalau…", "What if…").
+Bila Kategori "otomatis" atau kosong, Claude WAJIB memilih sendiri sesuai judul — hanya dari kategori milik studio proyek (lihat "Empat studio gaya").
+**Kategori = TOPIK judul** (isinya tentang apa). Kata "Benarkah/Mitos/Bagaimana jika/What if" TIDAK menentukan kategori
+maupun studio — itu FORMAT cerita (lihat "Format cerita" di bawah); abaikan kata itu dan nilai topiknya.
+Urutan cek (pakai yang pertama cocok; nomor 1–2 lama "Mitos vs Fakta" & "Simulasi What If" kini FORMAT, 2026-12-17):
 3. **How to & Survival**: cara melakukan/menyelamatkan diri ("Cara selamat…", "Apa yang harus dilakukan saat…",
    pertolongan pertama, trik praktis).
 4. **Sejarah & Rekonstruksi**: peristiwa, tokoh, penemuan, tragedi/misteri di masa lalu ("Kisah…", "Asal-usul…",
    "Tenggelamnya…", "Siapa penemu…").
-5. **Tubuh & Medis (X-Ray)**: tubuh manusia, organ, penyakit, obat, prosedur medis, efek kebiasaan pada tubuh (rokok, begadang).
+5. **Studio Anatomi 3D (4 kategori, pemilik 2026-12-17; menggantikan "Tubuh & Medis (X-Ray)")**: tubuh manusia →
+   **Organ & Cara Kerja Tubuh** (cara kerja organ & sistem), **Penyakit & Pertahanan Tubuh** (virus, bakteri, imun, penyakit),
+   **Kebiasaan & Efek ke Tubuh** (rokok, begadang, gula, duduk lama, olahraga), **Tubuh di Batas Ekstrem** (ketinggian,
+   dingin, tanpa air, luar angkasa). Perjalanan makanan di dalam tubuh → studio ini; makanannya sendiri → Makanan & Gizi.
 6. **Makanan & Gizi**: makanan/minuman, gizi, pencernaan, proses produksi makanan, sains kuliner.
 7. **Psikologi & Kebiasaan**: pikiran, emosi, perilaku, ilusi, dopamin, fokus, produktivitas, kebiasaan mental.
 8. **Uang & Ekonomi**: uang, kekayaan, bank, inflasi, harga, investasi, rantai pasok.
@@ -130,19 +151,19 @@ Urutan cek (pakai yang pertama cocok):
     mikroba → Sains & Alam (no. 12), walaupun menyebut nama tempat. Kategori lama "Geografi & Fakta Dunia" tidak dipakai lagi.
 12. **Sains & Alam**: fenomena alam, fisika, kimia, antariksa, cuaca, laut, hewan, tumbuhan (selain yang sudah di atas).
 Pembeda yang sering tertukar: benda/mesin dibongkar → Cara Kerja & Mekanisme; chip/AI/internet/inovasi →
-Teknologi & Inovasi. Organ & penyakit → Tubuh & Medis; otak dari sisi perilaku → Psikologi & Kebiasaan.
+Teknologi & Inovasi. Organ & penyakit → Anatomi 3D; otak dari sisi organ/saraf → Anatomi 3D, dari sisi perilaku → Psikologi & Kebiasaan.
 Contoh: "Membedah Cara Kerja Kulkas" → Cara Kerja & Mekanisme; "Membedah CPU" → Teknologi & Inovasi;
-"Bagaimana Jika Bulan Hilang?" → Simulasi "What If"; "Cara Selamat dari Arus Balik" → How to & Survival;
-"Bahaya Merokok" → Tubuh & Medis (X-Ray); "Kenapa Langit Biru?" → Sains & Alam; "Tenggelamnya Titanic" →
+"Bagaimana Jika Bulan Hilang?" → Sains & Alam + format What If; "Cara Selamat dari Arus Balik" → How to & Survival;
+"Bahaya Merokok" → Anatomi 3D · Kebiasaan & Efek ke Tubuh; "Kenapa Langit Biru?" → Sains & Alam; "Tenggelamnya Titanic" →
 Sejarah & Rekonstruksi; "Negara Terkecil di Dunia" → Negara & Perbatasan Unik; "Kenapa Kita Suka Menunda?" →
-Psikologi & Kebiasaan; "Benarkah Makan Malam Bikin Gemuk?" → Mitos vs Fakta; "Bagaimana Inflasi Terjadi?" →
-Uang & Ekonomi; "Apa yang Terjadi pada Nasi di Perutmu" → Makanan & Gizi.
+Psikologi & Kebiasaan; "Benarkah Makan Malam Bikin Gemuk?" → Makanan & Gizi + format Mitos vs Fakta; "Bagaimana Inflasi Terjadi?" →
+Uang & Ekonomi; "Apa yang Terjadi pada Nasi di Perutmu" → Anatomi 3D · Organ & Cara Kerja Tubuh (perjalanan di dalam tubuh).
 
 ### Penutup setiap proyek (wajib)
 Setiap kali video selesai dirender dan dilaporkan, akhiri dengan **dua pertanyaan** ke pemilik:
 1. "Video sudah final? Kalau ya, proyek `<slug>` akan dibersihkan: yang dihapus folder `projects/<slug>/`, staging, dan
    cache render; yang disimpan MP4, SRT, dan paket unggah. Boleh dihapus?"
-2. "Topik berikutnya apa? (format: Judul / Durasi / Kategori / Catatan)"
+2. "Topik berikutnya apa? (format: Judul / Durasi / Kategori / Format / Catatan)"
 Saat pemilik menyetujui final: buat paket unggah (bila belum), jalankan `clean`, lalu tanyakan lagi topik berikutnya.
 Di studio (tanpa chat), tulis kedua pertanyaan itu di akhir ringkasan. Pembersihan tetap hanya dijalankan setelah
 pemilik menyetujui (tombol Final/clean di studio, atau jawaban di chat).
@@ -173,22 +194,23 @@ pemilik menyetujui (tombol Final/clean di studio, atau jawaban di chat).
 - Subtitle: **tanpa kotak/blok latar**, hanya teks (beri outline/bayangan agar terbaca), disinkronkan **per kata**
   dengan voice-over (timestamp kata dari Whisper), kata yang sedang diucapkan disorot.
 
-## Tiga studio gaya (keputusan pemilik 2026-12-16, menggantikan "HANYA sinematik-manekin" 2026-12-14)
-Aplikasi = **satu mesin bersama + tiga studio gaya**. Studio proyek dicatat di kepala script.md `- Style video: <id>` (kosong =
+## Empat studio gaya (keputusan pemilik 2026-12-16; studio ke-4 Anatomi 3D 2026-12-17)
+Aplikasi = **satu mesin bersama + empat studio gaya**. Studio proyek dicatat di kepala script.md `- Style video: <id>` (kosong =
 `sinematik-manekin`). **Sebelum naskah/storyboard/adegan, baca dan ikuti `styles/<id>/STYLE.md` studio proyek seluruhnya.**
 Daftar resmi kategori & templat per studio: `engine/src/scene/studios.ts` (dipakai validator & studio).
 
 | Studio (id) | Kategori (DIKUNCI, pembeli hanya melihat ini) | Tokoh | Latar/palet | Templat milik studio |
 |---|---|---|---|---|
-| 🎬 Sinematik (`sinematik-manekin`) | How to & Survival, Simulasi "What If", Tubuh & Medis (X-Ray), Mitos vs Fakta, Sains & Alam, Sejarah & Rekonstruksi, Psikologi & Kebiasaan, Makanan & Gizi, Uang & Ekonomi | TokohUtama kapsul + Kapsul tambahan | DNA sinematik + grid pemindai, palet per kategori | manekin-aksi, benar-salah, xray-organ, kurva-data, ikon-kaca, stat-hero, crowd-ratio, compare-bars, cycle, hero-headline |
+| 🎬 Sinematik (`sinematik-manekin`) | How to & Survival, Sains & Alam, Sejarah & Rekonstruksi, Psikologi & Kebiasaan, Makanan & Gizi, Uang & Ekonomi | TokohUtama kapsul + Kapsul tambahan | DNA sinematik + grid pemindai, palet per kategori | manekin-aksi, benar-salah, kurva-data, ikon-kaca, stat-hero, crowd-ratio, compare-bars, cycle, hero-headline (+ xray-organ hanya proyek lama "Tubuh & Medis") |
 | ⚙️ Bedah Mekanisme (`bedah-mekanisme`) | Cara Kerja & Mekanisme, Teknologi & Inovasi | TANPA tokoh (fokus mesin) | DNA sinematik + biru-baja/oranye, landasan logam, rak komponen `PanggungBengkel` | cutaway-model, model-showcase, bongkar-mesin, aliran-dalam (+ Bongkar/Cutaway, pustaka kulkas/mobil/lift/jam/chip) |
 | 🌍 Geografi 3D Maps (`geografi-3d`) | Negara & Perbatasan Unik, Perbandingan Ukuran & Skala, Rute & Jalur Dunia, Peta Data & Statistik, Tempat Ekstrem & Flyover, Sejarah di Peta | TokohUtama HANYA untuk skala (`manekin-skala`) | VERSI 2 "Bumi Sinematik" (2026-12-17): globe foto satelit + medan relief gurun emas, HUD data (lihat STYLE.md); VERSI 3 "Atlas 3D Modern" (2026-12-17): Sutradara kamera — negara selalu utuh & di tengah, gerak + transisi selalu baru (sidik visual), storyboard sebelum render | terbang-bumi, peta-dunia, globe, peta-negara, zoom-angkasa, ukuran-asli, manekin-skala, rute, peta-data |
+| 🫀 Anatomi 3D (`anatomi-3d`, 2026-12-17) | Organ & Cara Kerja Tubuh, Penyakit & Pertahanan Tubuh, Kebiasaan & Efek ke Tubuh, Tubuh di Batas Ekstrem | TokohUtama kapsul sebagai pembuka, lalu tubuh kaca hologram | DNA sinematik + tosca medis, laboratorium hologram `PanggungLab` | xray-organ (templat lain menyusul, tahap 3 — lihat STYLE.md & docs/rencana-studio-tubuh.md) |
 
 - **Studio Geografi = BUKU VISUAL (pemilik 2026-12-17, wajib):** video hanya dirakit dari adegan andalan kategori
   (`engine/src/scene/buku-visual.ts`, `params.andalan`), kode adegan khusus DILARANG, pemeriksa wajib (negara disebut, globe ≥ 80 %
   tinggi & ≤ 25 % durasi, tanpa tepi peta/langit, templat maks. 2× berturut-turut, angka HUD = angka diucapkan), galeri uji tetap
   `docs/galeri-geo` disetujui pemilik, dan storyboard WAJIB disetujui pemilik di studio sebelum render. Detail: STYLE.md geografi-3d VERSI 4.
-- **DNA SINEMATIK MODERN wajib di ketiga studio** (pemilik 2026-12-16): latar gelap bergradien + bokeh/debu, kamera selalu
+- **DNA SINEMATIK MODERN wajib di keempat studio** (pemilik 2026-12-16): latar gelap bergradien + bokeh/debu, kamera selalu
   bergerak + getar genggam, depth of field, bloom, vignette, bingkai HUD tipis tanpa tulisan, benda 3D realistis, di layar hanya
   logo + subtitle. Pembeda studio HANYA warna & elemen set (`engine/src/cinematic/latar-studio.tsx`). Templat studio lain DITOLAK validator; kategori di
   luar studio DITOLAK validator.
@@ -196,7 +218,7 @@ Daftar resmi kategori & templat per studio: `engine/src/scene/studios.ts` (dipak
   tombol pindah studio (tebakan `tebakStudioJudul`, hanya bila jelas). Di chat: berhenti, beri tahu studio yang cocok.
 - Pedoman "Kategori WAJIB cocok dengan judul" tetap berlaku, tetapi pilihan kategori hanya dari kategori milik studio proyek.
 - Aturan di CLAUDE.md ini (format perintah, gaya bahasa, hook & akhir, spesifikasi, teknis, QA, audio, pembersihan, lisensi)
-  berlaku untuk ketiga studio.
+  berlaku untuk keempat studio.
 
 ## Mode hemat token (permintaan pemilik 2026-12-12)
 Ikuti `.claude/skills/ainemo/references/hemat.md` di setiap video.
@@ -209,9 +231,9 @@ Kategori **tidak mengubah style video**. Kategori menentukan mood musik dan tekn
 |---|---|---|---|---|
 | 1 | Cara Kerja & Mekanisme | Bedah bagian dalam mesin, benda harian, otomotif, aviasi | Exploded view & cutaway komponen | elektronik-modern |
 | 2 | How to & Survival | Cara selamat dari bahaya, pertolongan pertama, trik fisik praktis | Simulasi langkah + perbandingan benar vs salah | percaya-diri |
-| 3 | Simulasi "What If" | Skenario ekstrem fisika, antariksa, bencana, eksperimen mustahil | Simulasi VFX, kehancuran, skala ekstrem | megah-petualangan |
-| 4 | Tubuh & Medis (X-Ray) | Anatomi, reaksi organ, prosedur medis, penyakit | X-ray cutaway tubuh & mikroskopik | tenang-positif |
-| 5 | Mitos vs Fakta | Meluruskan kepercayaan populer yang salah kaprah | Perbandingan split-screen / pembuktian 3D | twist-misterius |
+| 3 | ~~Simulasi "What If"~~ → FORMAT `what-if` (2026-12-17) | Skenario ekstrem fisika, antariksa, bencana, eksperimen mustahil | Simulasi VFX, kehancuran, skala ekstrem | megah-petualangan |
+| 4 | Tubuh & Medis (X-Ray) → di studio Anatomi 3D dipecah jadi 4 kategori (2026-12-17) | Anatomi, reaksi organ, prosedur medis, penyakit | X-ray cutaway tubuh & mikroskopik | per kategori (STYLE.md anatomi-3d) |
+| 5 | ~~Mitos vs Fakta~~ → FORMAT `mitos-fakta` (2026-12-17) | Meluruskan kepercayaan populer yang salah kaprah | Perbandingan split-screen / pembuktian 3D | twist-misterius |
 | 6 | Sains & Alam | Fisika, antariksa, cuaca ekstrem, laut dalam, fauna | VFX prosedural alam, luar angkasa, hewan 3D | kagum-ambient |
 | 7 | Teknologi & Inovasi | Microchip, AI, internet, energi, megastruktur masa depan | Visual futuristik, alur sinyal/data, arsitektur raksasa | elektronik-modern |
 | 8 | Sejarah & Rekonstruksi | Peristiwa sejarah, penemuan, rekonstruksi tragedi/misteri nyata | Rekonstruksi 3D kronologis (kapal, bangunan, rute) | sinematik |
@@ -239,7 +261,7 @@ Gaya lama (hanya bila pemilik memintanya eksplisit): Gaya: `lowpoly` (flatShadin
   dan teks bertabrakan (`qa.json`); gerbang render menolak bila still cek punya temuan. Wajib diperbaiki, bukan di-`--force`.
 - **Penjaga frame (sejak 2026-12-17)**: setelah `render`, video dipindai; frame hitam/rusak terisolasi (kanvas WebGL
   terpotret sebelum selesai digambar di GPU) diganti frame sebelumnya otomatis (`scripts/lib/jaga-frame.ts`, log `penjaga frame`).
-- **Aturan adegan, karakter, dan gerak ditentukan STYLE.md studio proyek** (lihat "Tiga studio gaya"): `styles/<id>/STYLE.md`.
+- **Aturan adegan, karakter, dan gerak ditentukan STYLE.md studio proyek** (lihat "Empat studio gaya"): `styles/<id>/STYLE.md`.
 
 ## Audio
 - Voice-over direkam pengguna di ElevenLabs → `projects/<slug>/audio/voice.mp3` (wajib ada sebelum render).

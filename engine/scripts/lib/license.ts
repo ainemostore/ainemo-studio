@@ -14,6 +14,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { edition } from "./edition.ts";
 import { ROOT } from "./paths.ts";
+import { paketGaya } from "./paket-gaya.ts";
 import { isStudio, STUDIO_IDS, STUDIOS, type StudioId } from "../../src/scene/studios.ts";
 
 export type LicenseData = { v: 1; id: string; name: string; email: string; tier: string; issued: string; exp?: string | null; studio?: string[] | null };
@@ -91,12 +92,21 @@ export const studioBerlisensi = (): StudioId[] => {
   if (!st.ok) return [];
   const own = st.data.studio;
   if (!Array.isArray(own)) return [...STUDIO_IDS];
+  // keputusan pemilik 2026-12-17: kunci yang memuat ketiga studio awal (= "semua" sebelum studio ke-4) membuka SEMUA studio,
+  // termasuk studio baru (Anatomi 3D dan seterusnya)
+  if (["sinematik-manekin", "bedah-mekanisme", "geografi-3d"].every((x) => own.includes(x))) return [...STUDIO_IDS];
   return STUDIO_IDS.filter((id) => own.includes(id));
 };
 
-/** untuk CLI: hentikan perintah bila studio proyek tidak termasuk lisensi */
+/** untuk CLI: hentikan perintah bila studio proyek tidak termasuk lisensi, atau paket gayanya belum dipasang */
 export const requireStudio = (id: string, cmd: string) => {
-  if (!isStudio(id) || studioBerlisensi().includes(id)) return;
-  console.error(`✖ ${edition().product}: studio ${STUDIOS[id].nama} tidak termasuk lisensimu. Hubungi penjual untuk menambah studio ini. (perintah: ${cmd})`);
-  process.exit(3);
+  if (!isStudio(id)) return;
+  if (!studioBerlisensi().includes(id)) {
+    console.error(`✖ ${edition().product}: studio ${STUDIOS[id].nama} tidak termasuk lisensimu. Hubungi penjual untuk menambah studio ini. (perintah: ${cmd})`);
+    process.exit(3);
+  }
+  if (!paketGaya(ROOT).terpasang(id)) {
+    console.error(`✖ ${edition().product}: paket gaya ${STUDIOS[id].nama} belum dipasang. Buka studio → ⚙ Pengaturan → Paket gaya → Pasang paket (ZIP ainemo-gaya-${STUDIOS[id].pendek}-…). (perintah: ${cmd})`);
+    process.exit(3);
+  }
 };

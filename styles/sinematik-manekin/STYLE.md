@@ -34,11 +34,20 @@ Kata "Karakter 3D" / "karakter" / "orang" di Catatan pemilik atau naskah = **TOK
 **Karakter (keputusan pemilik 2026-12-16, menggantikan manekin kayu): TOKOH UTAMA = karakter kartun 3D kapsul `TokohUtama` (`engine/src/cinematic/kapsul.tsx`)** — cowok ±24 tahun, rambut textured crop + fade samping warna hitam kecokelatan (rujukan foto pemilik), kaos hitam lengan pendek, celana levis, sepatu hitam; tampilannya dikunci di `TOKOH_UTAMA` dan sama di semua video. Manekin kayu TIDAK dipakai lagi kecuali pemilik memintanya. **Karakter tambahan/lain** (ibu-ibu, bapak-bapak, warga, penjual, pembeli, petugas, pejabat, presiden, kerumunan, dll.) wajib dipisahkan dari tokoh utama dan memakai `Kapsul` jenis `bapak` / `ibu` / `cowok` / `cewek` (wajah kartun, tubuh kapsul berbaju, tangan bulat, tanpa papan nama bertulisan) sesuai gender & umur. Rangka & gerak keduanya = pustaka gerak yang sudah di-ACC (`gerak/*.ts`, rangka `solveMannequin`).
 
 ## Studio ini dalam tiga studio (keputusan pemilik 2026-12-16)
-Studio Sinematik memegang 9 kategori: How to & Survival, Simulasi "What If", Tubuh & Medis (X-Ray), Mitos vs Fakta, Sains & Alam,
+Studio Sinematik memegang 7 kategori (revisi 2026-12-17: Mitos vs Fakta & Simulasi "What If" jadi FORMAT): How to & Survival, Tubuh & Medis (X-Ray), Sains & Alam,
 Sejarah & Rekonstruksi, Psikologi & Kebiasaan, Makanan & Gizi, Uang & Ekonomi. Cara Kerja & Mekanisme + Teknologi & Inovasi
 pindah ke studio `bedah-mekanisme`; Geografi & Fakta Dunia pindah ke studio `geografi-3d` (di sana dipecah jadi 6 kategori, 2026-12-16). Templat `cutaway-model`, `model-showcase` dan semua
 templat geografi tidak boleh dipakai di studio ini (ditolak validator). Baris tabel di bawah untuk kategori yang sudah pindah
 hanya catatan sejarah.
+
+## Format cerita di studio ini (pemilik 2026-12-17; daftar & pola: CLAUDE.md "Format cerita")
+"Mitos vs Fakta" dan 'Simulasi "What If"' bukan kategori lagi, tetapi FORMAT yang bisa dipakai dengan kategori mana pun.
+- `mitos-fakta`: templat `benar-salah` (split salah vs benar), palet violet/red (mitos) → teal (fakta), tokoh memeragakan
+  mitos lalu fakta; twist disimpan dekat akhir.
+- `what-if`: simulasi VFX & skala ekstrem, palet violet/red (+blue untuk antariksa), tokoh menyaksikan akibat berantai.
+- `how-to`: langkah nyata tokoh berurutan (raih → pegang → tarik/dorong → lepas), cara salah (red/amber) vs benar (teal).
+- `kisah`: rekonstruksi kronologis, palet amber (+teal).
+Palet dasar tetap mengikuti kategori; palet format di atas dipakai di babak yang sesuai (mis. babak mitos vs babak fakta).
 
 ## Kekuatan visual per kategori (style ini)
 | No | Kategori | Fokus pembahasan | Kekuatan visual 3D (tetap gaya sinematik) | Mood musik |
