@@ -23,6 +23,7 @@ import { studioDariNaskah } from "../src/scene/studios.ts";
 import { BUNDLE_DIR, makeBundle, renderStills, renderVideo } from "./lib/render.ts";
 import { cekMesin } from "./lib/cek-mesin.ts";
 import { jagaFrame } from "./lib/jaga-frame.ts";
+import { periksaKedip } from "./lib/jaga-kedip.ts";
 import { catatSidik, pilihGaram } from "./lib/sidik-visual.ts";
 import { ensureBendera, ensureBumi, ensureDem, ensureDemKotak, ensureGeoData, ensureSat, GEO_TEMPLATES } from "./lib/geo-data.ts";
 import { defaultConcurrency, glMode } from "./lib/mesin.ts";
@@ -34,7 +35,7 @@ import { edition } from "./lib/edition.ts";
 import { studioDariKategori as studioKat } from "../src/scene/studios.ts";
 import { FORMAT_IDS, FORMATS, formatDariNaskah, isFormat, moodFormat } from "../src/scene/format.ts";
 import { ANATOMI_TEMPLATES, ensureAnatomi } from "./lib/anatomi-data.ts";
-import { ambilArtikel, ambilCommons, ambilPexels, detik, dirAset, indeksAset, jalankanBelanja, periksaWajah, potongKlip, salinAsetPakai, siapkanFoto } from "./lib/aset.ts";
+import { ambilArtikel, ambilCommons, ambilPexels, detik, dirAset, indeksAset, indeksFootage, jalankanBelanja, periksaWajah, potongKlip, salinAsetPakai, siapkanFoto } from "./lib/aset.ts";
 import { saveSecret } from "./lib/assets.ts";
 import { bacaPustaka, pilihLagu } from "./lib/pustaka.ts";
 const pilihLaguId = (id: string) => bacaPustaka().lagu.find((l) => l.id === id && l.terpasang) ?? null;
@@ -78,9 +79,18 @@ const log = (s: string) => {
   console.log(s);
   activity(s);
 };
+/** baris status akhir render yang jelas (pemilik 2026-12-19): ✅ VIDEO JADI / ⚠ VIDEO JADI, PERIKSA / ❌ RENDER DIBATALKAN */
+const GARIS = "═".repeat(60);
+const statusAkhir = (judul: string, baris: string[]) => {
+  for (const s of ["", GARIS, `  ${judul}`, ...baris.map((b) => `  ${b}`), GARIS]) {
+    console.log(s);
+    activity(s);
+  }
+};
 const die = (s: string): never => {
   console.error(`✖ ${s}`);
   activity(`✖ ${s}`);
+  if (cmd === "render") statusAkhir("❌ RENDER DIBATALKAN — video TIDAK dibuat", [`Sebab: ${s.split("\n")[0]}`, "Perbaiki sebabnya, lalu jalankan render lagi."]);
   activity(`■ [${stamp()}] gagal`);
   process.exit(1);
 };
@@ -232,6 +242,26 @@ const sceneFrames = (slug: string, style: string, at: number[] = [0.6]) => {
   const total = existsSync(p.voice) ? ffprobeDuration(p.voice) + tailSec(pr) : pr.durationSec;
   const res = resolveProject(pr, caps, total, VIDEO.fps, style === "auto" ? undefined : style);
   return res.scenes.flatMap((sc) => at.map((u) => ({ frame: sc.from + Math.round(sc.durationInFrames * u), id: sc.spec.id, set: sc.spec.cinematic ? "-" : sc.set, style: sc.spec.cinematic ? `sinematik ${sc.spec.cinematic}` : sc.style })));
+};
+
+/** rentang frame transisi adegan (dikecualikan pemeriksa kedip: transisi memang berubah cepat) */
+const jendelaTransisi = (slug: string, style: string): [number, number][] => {
+  const p = proj(slug);
+  const pr = loadProject(slug);
+  const caps = existsSync(p.captions) ? readJson<CaptionWord[]>(p.captions) : [];
+  const total = existsSync(p.voice) ? ffprobeDuration(p.voice) + tailSec(pr) : pr.durationSec;
+  const res = resolveProject(pr, caps, total, VIDEO.fps, style === "auto" ? undefined : style);
+  // tiap pergantian adegan: ±0,5 dtk + lama transisi modern; adegan pertama: hentakan zoom + kamera tiba (±0,8 dtk)
+  return [[0, 24], ...res.scenes.slice(1).map((sc) => [sc.from - 15, sc.from + (sc.modernIn?.T ?? 0) + 15] as [number, number])];
+};
+/** rentang adegan yang menampilkan klip video NYATA (area bingkainya tidak diperiksa pemeriksa kedip) */
+const zonaFootage = (slug: string, style: string): [number, number][] => {
+  const p = proj(slug);
+  const pr = loadProject(slug);
+  const caps = existsSync(p.captions) ? readJson<CaptionWord[]>(p.captions) : [];
+  const total = existsSync(p.voice) ? ffprobeDuration(p.voice) + tailSec(pr) : pr.durationSec;
+  const res = resolveProject(pr, caps, total, VIDEO.fps, style === "auto" ? undefined : style);
+  return res.scenes.filter((sc) => (sc.spec.params as Record<string, unknown> | undefined)?.video === true).map((sc) => [sc.from - 15, sc.from + sc.durationInFrames + sc.ekor] as [number, number]);
 };
 
 /** program D: cetak & simpan temuan pemeriksa QA; mengembalikan jumlah temuan */
@@ -741,6 +771,8 @@ const main = async () => {
       reportQa(res.qa, join(p.build, "qa.json"));
       // penjaga frame (pemilik 2026-12-17): frame hitam/rusak terisolasi diganti frame sebelumnya
       if (!flags["tanpa-jaga"]) jagaFrame(p.outMp4, log);
+      // pemeriksa kedip (pemilik 2026-12-18): bagian yang berkedip (z-fighting, bayangan bergaris) dilaporkan ✖ + detik & posisi
+      const kedip = flags["tanpa-kedip"] ? 0 : periksaKedip(p.outMp4, VIDEO.fps, jendelaTransisi(slug, styleFlag()), join(p.build, "kedip.json"), log, zonaFootage(slug, styleFlag()));
       // sidik visual video ini dicatat → video berikutnya wajib berbeda
       catatSidik(loadProject(slug), slug, readJson<Manifest>(join(p.publicDir, "manifest.json")).visualSalt ?? 0);
       writeFileSync(p.outSrt, toSrt(readJson<CaptionWord[]>(p.captions)), "utf8");
@@ -751,6 +783,12 @@ const main = async () => {
       );
       log(probe.stdout.trim());
       log(`✔ selesai dalam ${(res.seconds / 60).toFixed(1)} menit → ${p.outMp4} + ${p.outSrt}`);
+      if (kedip) log(`✖ PERHATIAN: pemeriksa kedip menemukan ${kedip} bagian berkedip — lihat ✖ [QA] kedip di atas sebelum video dianggap final`);
+      statusAkhir(kedip ? "⚠ VIDEO JADI, TAPI PERIKSA DULU" : "✅ VIDEO JADI", [
+        `Video   : ${p.outMp4}`,
+        `Subtitle: ${p.outSrt}`,
+        kedip ? `Pemeriksa kedip menandai ${kedip} bagian (lihat ✖ [QA] kedip di atas) — tonton bagian itu sebelum final.` : "Semua pemeriksaan lolos. Tonton videonya, lalu nyatakan final.",
+      ]);
       break;
     }
     case "setujui-storyboard": {
@@ -856,8 +894,14 @@ const main = async () => {
     case "aset": {
       // indeks aset nyata: potong shot, lembar kontak, transkrip (AI melihat lembar kontak, bukan video utuh)
       const slug = need(pos[0], "slug");
-      await indeksAset(slug, { transkrip: !!flags.transkrip, bahasa: flags.bahasa as string | undefined, model: flags.model as string | undefined, log });
-      log(`→ baca projects/${slug}/aset/indeks.md lalu lihat lembar kontaknya`);
+      const cari = typeof flags.cari === "string" ? flags.cari : undefined;
+      await indeksAset(slug, { transkrip: !!flags.transkrip, cari, pustaka: !!flags.pustaka, bahasa: flags.bahasa as string | undefined, model: flags.model as string | undefined, log });
+      log(cari ? `→ baca DULU projects/${slug}/aset/temuan.md, lalu hanya lembar kontak yang memuat shot kandidat` : `→ baca projects/${slug}/aset/indeks.md lalu lihat lembar kontaknya`);
+      break;
+    }
+    case "footage": {
+      // perpustakaan footage bersama (aset-saya/footage): indeks sekali, dipakai semua proyek (kode L…)
+      await indeksFootage({ transkrip: !!flags.transkrip, bahasa: flags.bahasa as string | undefined, model: flags.model as string | undefined, log });
       break;
     }
     case "ambil-aset": {
@@ -952,6 +996,17 @@ const main = async () => {
       } else log(`! bersih: ${d.length} item, ${total.toFixed(1)} MB sampah uji — hapus (setelah pemilik setuju): npm run ainemo -- bersih --hapus`);
       break;
     }
+    case "cek-kedip": {
+      // pemeriksa kedip untuk video yang sudah dirender (tanpa render ulang)
+      const slug = need(pos[0], "slug");
+      const p = proj(slug);
+      const mp4 = typeof flags.video === "string" ? flags.video : p.outMp4;
+      if (!existsSync(mp4)) die(`video belum ada: ${mp4} — render dulu`);
+      mkdirSync(p.build, { recursive: true });
+      const n = periksaKedip(mp4, VIDEO.fps, jendelaTransisi(slug, styleFlag()), join(p.build, "kedip.json"), log, zonaFootage(slug, styleFlag()));
+      if (n) process.exitCode = 1;
+      break;
+    }
     case "cek-hukum": {
       // ide 4: angka bersumber + kata tuduhan berstatus hukum (galat = wajib diperbaiki sebelum render)
       const slug = need(pos[0], "slug");
@@ -1014,8 +1069,10 @@ const main = async () => {
   geo-data [--force]   (unduh data peta Natural Earth, domain publik → public/geo)
   uji-bumi                       klip uji Geografi v2 "Bumi Sinematik" → output/uji/uji-bumi-sinematik.mp4
   cek-mesin [--tanpa-whisper] [--tanpa-uji]   (cek komputer, pilih mode GPU, render uji 3 dtk, unduh Whisper)
-  render <slug> [--style s] [--concurrency 6] [--force]   (cek layar penuh dulu; --force melewati)
-  aset <slug> [--transkrip] [--bahasa english]   indeks foto/video di projects/<slug>/aset/ (shot, lembar kontak, transkrip)
+  render <slug> [--style s] [--concurrency 6] [--force]   (cek layar penuh dulu; --force melewati; setelah render: penjaga frame + pemeriksa kedip)
+  cek-kedip <slug> [--video file.mp4]   pemeriksa kedip untuk video yang sudah dirender (✖ + detik & posisi, laporan build/kedip.json)
+  aset <slug> [--transkrip] [--cari "kata1, kata2"] [--pustaka] [--bahasa english]   indeks foto/video proyek (+ perpustakaan footage bersama); --cari = lembar kontak hanya di sekitar ucapan/catatan yang cocok + aset/temuan.md
+  footage [--transkrip]          indeks perpustakaan footage bersama aset-saya/footage (sekali; dipakai semua proyek, kode LV…/LF…)
   ambil-aset <slug> [--url <artikel>]… [--cari "<kata>"]… [--sumber commons|pexels|semua] [--jumlah 6] [--video]
   ambil-aset [<slug>] --pexels-key <key>   simpan API key Pexels
   klip <slug> <id-shot> [--mulai m:ss --selesai m:ss] [--suara]   potong klip → aset/.pakai/

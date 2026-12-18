@@ -25,7 +25,7 @@ const ASPEK = 1080 / 1920;
 
 // ------------------------------------------------------------------ konteks adegan (diisi SceneCanvas)
 /** dur & ekor dalam DETIK */
-export type KonteksSutradara = { rencana: RencanaAdegan | null; dur: number; ekor: number; index: number; id?: string; mulaiDtk?: number };
+export type KonteksSutradara = { rencana: RencanaAdegan | null; dur: number; ekor: number; index: number; id?: string; mulaiDtk?: number; slug?: string; kategori?: string };
 const Ctx = createContext<KonteksSutradara>({ rencana: null, dur: 6, ekor: 0, index: 0 });
 export const SutradaraProvider: React.FC<{ value: KonteksSutradara; children: React.ReactNode }> = ({ value, children }) => <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 export const useSutradara = () => useContext(Ctx);

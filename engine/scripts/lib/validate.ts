@@ -33,6 +33,8 @@ export const validateProject = (opts: {
   captions: CaptionWord[] | null;
   voiceDurationSec: number | null;
   scriptMd: string | null;
+  /** folder aset siap pakai proyek (projects/<slug>/aset/.pakai) — studio 3D Explainer Documentary */
+  dirAset?: string;
 }): Report => {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -90,6 +92,30 @@ export const validateProject = (opts: {
       for (const x of Array.isArray(pr?.simulasi) ? pr.simulasi : []) if (!isSimulasi(x)) errors.push(`adegan "${s.id}": simulasi "${String(x)}" tidak dikenal (pilihan: ${SIMULASI.join(", ")})`);
       info.push(`adegan "${s.id}": simulasi ${simulasiDipakai(pr).join(", ") || "—"}`);
     }
+  }
+
+  // studio 3D Explainer Documentary (pemilik 2026-12-18): hanya templat dok-*, aset nyata wajib ada, kartu berita lengkap
+  if (opts.scriptMd && studio === "explainer-dokumenter") {
+    const DOK = STUDIOS["explainer-dokumenter"].templat;
+    const asetAda = (x: unknown) => typeof x !== "string" || !x.startsWith("aset/") || !opts.dirAset || existsSync(join(opts.dirAset, x.slice(5)));
+    for (const s of p.scenes) {
+      if (!s.cinematic || !DOK.includes(s.cinematic)) {
+        errors.push(`adegan "${s.id}": studio 3D Explainer Documentary hanya memakai templat ${DOK.join(", ")} (adegan kode khusus/latar 3D lain DILARANG)`);
+        continue;
+      }
+      const pr = (s.params ?? {}) as Record<string, unknown>;
+      for (const k of ["foto", "kedalaman"]) {
+        if (k in pr && typeof pr[k] === "string" && !(pr[k] as string).startsWith("aset/")) errors.push(`adegan "${s.id}": params.${k} wajib berupa "aset/<nama>" (foto/klip dari folder aset proyek)`);
+        if (!asetAda(pr[k])) errors.push(`adegan "${s.id}": ${String(pr[k])} belum ada di aset/.pakai — siapkan dulu: npm run ainemo -- foto/klip <slug> …`);
+      }
+      if ((s.cinematic === "dok-foto") && typeof pr.foto !== "string") errors.push(`adegan "${s.id}": dok-foto wajib params.foto`);
+      if (s.cinematic === "dok-berita" && (typeof pr.media !== "string" || typeof pr.judul !== "string" || typeof pr.tanggal !== "string"))
+        errors.push(`adegan "${s.id}": dok-berita wajib params.media, params.tanggal, dan params.judul (judul ASLI artikel dari ## Sumber)`);
+      if (s.cinematic === "dok-peta" && !existsSync(join(PUBLIC, "geo", "negara-50m.json")))
+        errors.push(`adegan "${s.id}": dok-peta butuh data peta (paket Geografi 3D Maps / npm run ainemo -- geo-data) — ganti dengan templat lain bila tidak tersedia`);
+    }
+    const foto = p.scenes.filter((s) => typeof (s.params as Record<string, unknown> | undefined)?.foto === "string").length;
+    if (p.scenes.length >= 6 && foto < 2) warnings.push(`baru ${foto} adegan memakai foto/klip nyata — gaya dokumenter butuh bukti visual nyata (isi folder aset proyek)`);
   }
 
   // lapisan & isi per adegan
@@ -176,5 +202,6 @@ export const validateFiles = (paths: { scene: string; captions: string; script: 
     captions: existsSync(paths.captions) ? (JSON.parse(readFileSync(paths.captions, "utf8")) as CaptionWord[]) : null,
     voiceDurationSec,
     scriptMd: existsSync(paths.script) ? readFileSync(paths.script, "utf8") : null,
+    dirAset: join(paths.scene, "..", "aset", ".pakai"),
   });
 };

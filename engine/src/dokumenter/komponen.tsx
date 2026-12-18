@@ -101,6 +101,20 @@ export const GrafikPena: React.FC<{ judul: string; sub?: string; batang: Batang[
   const sumbu = jalan(f, 14, 32);
   return (
     <Kertas x={(W - KW) / 2} y={(H - KH) / 2 + 40} w={KW} h={KH} rot={-1.6} masuk={mulai - 12}>
+      {/* kertas grafik: kotak-kotak biru pudar (kertas tidak pernah putih polos sebelum pena menggambar) */}
+      <svg width={KW} height={KH} style={{ position: "absolute", inset: 0 }}>
+        <defs>
+          <pattern id="kotak-grafik" width={44} height={44} patternUnits="userSpaceOnUse">
+            <path d="M44 0 H0 V44" fill="none" stroke="#7fa3c9" strokeOpacity={0.4} strokeWidth={1.6} />
+          </pattern>
+          <pattern id="kotak-grafik-besar" width={220} height={220} patternUnits="userSpaceOnUse">
+            <path d="M220 0 H0 V220" fill="none" stroke="#5f86b3" strokeOpacity={0.5} strokeWidth={2.6} />
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#kotak-grafik)" />
+        <rect width="100%" height="100%" fill="url(#kotak-grafik-besar)" />
+        <line x1={78} y1={0} x2={78} y2={KH} stroke="#d1302a" strokeOpacity={0.45} strokeWidth={2.4} />
+      </svg>
       <svg width={KW} height={KH} style={{ position: "absolute", inset: 0 }}>
         <defs>
           <clipPath id="tulisJudul">
@@ -153,7 +167,7 @@ export const GrafikPena: React.FC<{ judul: string; sub?: string; batang: Batang[
 
 // ------------------------------------------------------------------ IDE 2b: lini masa benang merah
 export type Titik = { tanggal: string; nilai: string; catatan?: string };
-export const LiniMasa: React.FC<{ titik: Titik[]; mulai: number; durasi: number; gelap?: boolean }> = ({ titik, mulai, durasi, gelap = true }) => {
+export const LiniMasa: React.FC<{ titik: Titik[]; mulai: number; durasi: number; gelap?: boolean; latar?: boolean }> = ({ titik, mulai, durasi, gelap = true, latar = true }) => {
   const f = useCurrentFrame() - mulai;
   const n = titik.length;
   const jarak = Math.min(400, 1500 / n);
@@ -171,7 +185,7 @@ export const LiniMasa: React.FC<{ titik: Titik[]; mulai: number; durasi: number;
   const zoom = interpolate(f, [0, durasi], [1.04, 1.12]);
   return (
     <AbsoluteFill>
-      <Meja gelap={gelap} />
+      {latar ? <Meja gelap={gelap} /> : null}
       <AbsoluteFill style={{ transform: `scale(${zoom})` }}>
         <svg width={W} height={H} style={{ position: "absolute", inset: 0 }}>
           <path d={d} stroke="#c0161c" strokeWidth={5} fill="none" pathLength={1} strokeDasharray="1" strokeDashoffset={1 - tarik} style={{ filter: "drop-shadow(0 6px 4px rgba(0,0,0,.45))" }} />
@@ -214,7 +228,7 @@ export const LiniMasa: React.FC<{ titik: Titik[]; mulai: number; durasi: number;
 };
 
 // ------------------------------------------------------------------ IDE 2c: peta polaroid
-export const PetaPolaroid: React.FC<{ a3: string; sorot?: [number, number, number, number]; catatan: string; angka?: string; mulai: number }> = ({ a3, sorot, catatan, angka, mulai }) => {
+export const PetaPolaroid: React.FC<{ a3: string; sorot?: [number, number, number, number]; catatan: string; angka?: string; mulai: number; latar?: boolean }> = ({ a3, sorot, catatan, angka, mulai, latar = true }) => {
   const f = useCurrentFrame() - mulai;
   const data = useGeo("negara-50m");
   const PW = 960;
@@ -249,7 +263,7 @@ export const PetaPolaroid: React.FC<{ a3: string; sorot?: [number, number, numbe
   const zoom = interpolate(f, [0, 110], [1, 1.07], { extrapolateRight: "clamp" });
   return (
     <AbsoluteFill>
-      <Meja />
+      {latar ? <Meja /> : null}
       <AbsoluteFill style={{ transform: `scale(${zoom})` }}>
         <Kertas x={(W - PW) / 2} y={250} w={PW} h={PH} rot={2.2} masuk={mulai - 12} warna="#f7f5ef">
           <div style={{ position: "absolute", left: 40, top: 40, width: MW, height: MH, background: "#c9d6d3", overflow: "hidden" }}>
@@ -258,7 +272,20 @@ export const PetaPolaroid: React.FC<{ a3: string; sorot?: [number, number, numbe
                 <pattern id="arsirPeta" width={12} height={12} patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
                   <line x1={0} y1={0} x2={0} y2={12} stroke={MERAH} strokeWidth={6} />
                 </pattern>
+                {/* garis lintang-bujur peta kertas (laut tidak pernah polos, temuan render pemilik 2026-12-19) */}
+                <pattern id="gratikul" width={55} height={55} patternUnits="userSpaceOnUse">
+                  <path d="M55 0 H0 V55" fill="none" stroke="#7d9692" strokeOpacity={0.55} strokeWidth={1.6} />
+                </pattern>
+                <pattern id="gratikulBesar" width={165} height={165} patternUnits="userSpaceOnUse">
+                  <path d="M165 0 H0 V165" fill="none" stroke="#5f7a75" strokeOpacity={0.6} strokeWidth={2.6} strokeDasharray="10 6" />
+                </pattern>
+                <pattern id="ombak" width={46} height={22} patternUnits="userSpaceOnUse">
+                  <path d="M2 14 q9 -8 18 0 t18 0" fill="none" stroke="#6f8a86" strokeOpacity={0.45} strokeWidth={1.8} />
+                </pattern>
               </defs>
+              <rect width={MW} height={MH} fill="url(#ombak)" />
+              <rect width={MW} height={MH} fill="url(#gratikul)" />
+              <rect width={MW} height={MH} fill="url(#gratikulBesar)" />
               {peta?.bentuk.map((b, i) => (
                 <path key={i} d={b.d} fill="#eadfc4" stroke="#6b5a43" strokeWidth={1.4} />
               ))}
@@ -273,6 +300,12 @@ export const PetaPolaroid: React.FC<{ a3: string; sorot?: [number, number, numbe
             </svg>
             <div style={{ position: "absolute", inset: 0, background: "radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 55%, rgba(60,40,10,.35) 100%)", mixBlendMode: "multiply" }} />
           </div>
+          {/* garis buku di bawah peta (kertas tidak polos sebelum catatan ditulis) */}
+          <svg width={PW} height={PH - MH - 60} style={{ position: "absolute", left: 0, top: MH + 60 }}>
+            {[0, 1, 2, 3].map((k) => (
+              <line key={k} x1={44} x2={PW - 44} y1={58 + k * 48} y2={58 + k * 48} stroke="#8fa7c4" strokeOpacity={0.5} strokeWidth={2} />
+            ))}
+          </svg>
           <div style={{ position: "absolute", left: 50, right: 40, top: MH + 60, fontFamily: TANGAN, fontSize: 70, color: TINTA, clipPath: `inset(0 ${(1 - tulis) * 100}% 0 0)` }}>
             {catatan} {angka ? <span style={{ color: MERAH, fontWeight: 700 }}>{angka}</span> : null}
           </div>

@@ -1,4 +1,4 @@
-# ainemo Studio 1.2.1 — pabrik video animasi 3D (Remotion + three.js)
+# ainemo Studio 1.2.2 — pabrik video animasi 3D (Remotion + three.js)
 
 Ini edisi jual ainemo Studio yang dipasang oleh pembeli. "Pemilik channel" / "pengguna" di bawah berarti pembeli ini.
 Baca seluruhnya sebelum bekerja di folder ini.
@@ -39,7 +39,7 @@ Format   : otomatis / penjelasan / mitos-fakta / what-if / how-to / kisah   (kos
 Catatan  : <opsional: sudut pandang, fakta yang wajib masuk, gaya seri mis. "Membedah">
 Bahasa   : formal / informal (lo-gue) / kasar (lo-gue + kata kasar)   (kosong = formal)
 Alur     : beneran / absurd   (kosong = beneran)
-Style    : sinematik-manekin / bedah-mekanisme / geografi-3d / anatomi-3d   (kosong = sinematik-manekin; lihat "Empat studio gaya")
+Style    : sinematik-manekin / bedah-mekanisme / geografi-3d / anatomi-3d / explainer-dokumenter   (kosong = sinematik-manekin; lihat "Lima studio gaya")
 ```
 Hanya **Judul** yang wajib. Claude yang menentukan slug, mood musik, palet, naskah, dan seluruh adegan.
 **Kata "Karakter 3D" / "karakter" / "orang" di Catatan atau naskah = tokoh utama resmi style proyek** (style
@@ -125,7 +125,7 @@ tetap diterima (formatnya dibaca dari kategori lama).
 Kategori menentukan mood musik dan palet, jadi tidak boleh meleset. Selalu cocokkan judul dengan pedoman di bawah,
 **termasuk saat pemilik sudah memilih kategori**. Bila pilihan pemilik tidak cocok dengan isi judul, pakai kategori yang
 benar, lalu sebutkan perubahan beserta alasannya dalam satu kalimat (di chat, atau di ringkasan studio).
-Bila Kategori "otomatis" atau kosong, Claude WAJIB memilih sendiri sesuai judul — hanya dari kategori milik studio proyek (lihat "Empat studio gaya").
+Bila Kategori "otomatis" atau kosong, Claude WAJIB memilih sendiri sesuai judul — hanya dari kategori milik studio proyek (lihat "Lima studio gaya").
 **Kategori = TOPIK judul** (isinya tentang apa). Kata "Benarkah/Mitos/Bagaimana jika/What if" TIDAK menentukan kategori
 maupun studio — itu FORMAT cerita (lihat "Format cerita" di bawah); abaikan kata itu dan nilai topiknya.
 Urutan cek (pakai yang pertama cocok; nomor 1–2 lama "Mitos vs Fakta" & "Simulasi What If" kini FORMAT, 2026-12-17):
@@ -149,6 +149,11 @@ Urutan cek (pakai yang pertama cocok; nomor 1–2 lama "Mitos vs Fakta" & "Simul
     **Perbandingan Ukuran & Skala**, **Rute & Jalur Dunia**, **Peta Data & Statistik**, **Tempat Ekstrem & Flyover**,
     **Sejarah di Peta** (definisi & templat: `styles/geografi-3d/STYLE.md`). Fenomena alam yang intinya mekanisme/kimia/
     mikroba → Sains & Alam (no. 12), walaupun menyebut nama tempat. Kategori lama "Geografi & Fakta Dunia" tidak dipakai lagi.
+11b. **Studio 3D Explainer Documentary (7 kategori — pemilik 2026-12-18)**: dokumenter dari foto, berita, dokumen, dan data —
+    **Berita & Politik** (isu terkini, kebijakan, data resmi), **Kasus Kriminal** (kasus yang diproses hukum), **Misteri Belum
+    Terpecahkan**, **Sejarah Masa Lalu** (sejarah dari arsip/foto; rekonstruksi 3D dengan tokoh → Sinematik · Sejarah & Rekonstruksi),
+    **Penjelajah Dunia** (tempat/budaya lewat foto & berita; bila sebagian besar bisa di atas peta → Geografi), **Penjelajah Waktu**
+    (dulu vs sekarang), **Kisah Brand & Tokoh** (naik-turunnya perusahaan/merek/tokoh). Contoh: "Kemiskinan di Indonesia" → Berita & Politik.
 12. **Sains & Alam**: fenomena alam, fisika, kimia, antariksa, cuaca, laut, hewan, tumbuhan (selain yang sudah di atas).
 Pembeda yang sering tertukar: benda/mesin dibongkar → Cara Kerja & Mekanisme; chip/AI/internet/inovasi →
 Teknologi & Inovasi. Organ & penyakit → Anatomi 3D; otak dari sisi organ/saraf → Anatomi 3D, dari sisi perilaku → Psikologi & Kebiasaan.
@@ -191,11 +196,14 @@ pemilik menyetujui (tombol Final/clean di studio, atau jawaban di chat).
   `data-qa-hud`) dan `LabelLokasi` (`bumi.tsx`); hanya dipakai templat geografi (dikunci validator ke studio itu).
   **Tambahan v2.1 (pemilik 2026-12-17):** studio Geografi juga WAJIB menampilkan **label negara kecil (bendera + nama)**
   untuk setiap negara yang disebut, dengan warna berbeda per negara; titik & garis rute berwarna sian (lihat STYLE.md v2.1).
+  **Pengecualian studio 3D Explainer Documentary (pemilik 2026-12-18):** judul kinetik, kartu bukti (berita/hitungan/data/kutipan),
+  tulisan tangan & stabilo boleh — hanya lewat templat `dok-*` (lapisan `data-qa-teks-studio`); subtitle studio ini bergaya khas
+  (`engine/src/dokumenter/subtitle.tsx`): kata kunci sans tebal huruf besar, kata sambung serif miring, kata aktif merah muda per huruf.
 - Subtitle: **tanpa kotak/blok latar**, hanya teks (beri outline/bayangan agar terbaca), disinkronkan **per kata**
   dengan voice-over (timestamp kata dari Whisper), kata yang sedang diucapkan disorot.
 
-## Empat studio gaya (keputusan pemilik 2026-12-16; studio ke-4 Anatomi 3D 2026-12-17)
-Aplikasi = **satu mesin bersama + empat studio gaya**. Studio proyek dicatat di kepala script.md `- Style video: <id>` (kosong =
+## Lima studio gaya (keputusan pemilik 2026-12-16; studio ke-4 Anatomi 3D 2026-12-17; studio ke-5 3D Explainer Documentary 2026-12-18)
+Aplikasi = **satu mesin bersama + lima studio gaya**. Studio proyek dicatat di kepala script.md `- Style video: <id>` (kosong =
 `sinematik-manekin`). **Sebelum naskah/storyboard/adegan, baca dan ikuti `styles/<id>/STYLE.md` studio proyek seluruhnya.**
 Daftar resmi kategori & templat per studio: `engine/src/scene/studios.ts` (dipakai validator & studio).
 
@@ -205,12 +213,24 @@ Daftar resmi kategori & templat per studio: `engine/src/scene/studios.ts` (dipak
 | ⚙️ Bedah Mekanisme (`bedah-mekanisme`) | Cara Kerja & Mekanisme, Teknologi & Inovasi | TANPA tokoh (fokus mesin) | DNA sinematik + biru-baja/oranye, landasan logam, rak komponen `PanggungBengkel` | cutaway-model, model-showcase, bongkar-mesin, aliran-dalam (+ Bongkar/Cutaway, pustaka kulkas/mobil/lift/jam/chip) |
 | 🌍 Geografi 3D Maps (`geografi-3d`) | Negara & Perbatasan Unik, Perbandingan Ukuran & Skala, Rute & Jalur Dunia, Peta Data & Statistik, Tempat Ekstrem & Flyover, Sejarah di Peta | TokohUtama HANYA untuk skala (`manekin-skala`) | VERSI 2 "Bumi Sinematik" (2026-12-17): globe foto satelit + medan relief gurun emas, HUD data (lihat STYLE.md); VERSI 3 "Atlas 3D Modern" (2026-12-17): Sutradara kamera — negara selalu utuh & di tengah, gerak + transisi selalu baru (sidik visual), storyboard sebelum render | terbang-bumi, peta-dunia, globe, peta-negara, zoom-angkasa, ukuran-asli, manekin-skala, rute, peta-data |
 | 🫀 Anatomi 3D (`anatomi-3d`, 2026-12-17) | Organ & Cara Kerja Tubuh, Penyakit & Pertahanan Tubuh, Kebiasaan & Efek ke Tubuh, Tubuh di Batas Ekstrem | TokohUtama kapsul sebagai pembuka, lalu tubuh kaca hologram | DNA sinematik + tosca medis, laboratorium hologram `PanggungLab` | xray-organ (templat lain menyusul, tahap 3 — lihat STYLE.md & docs/rencana-studio-tubuh.md) |
+| 🔎 3D Explainer Documentary (`explainer-dokumenter`, 2026-12-18) | Berita & Politik, Kasus Kriminal, Misteri Belum Terpecahkan, Sejarah Masa Lalu, Penjelajah Dunia, Penjelajah Waktu, Kisah Brand & Tokoh | TANPA tokoh kapsul (manusia hanya lewat foto/klip nyata; terduga belum terbukti = siluet) | dunia 3D "Meja Investigasi" menerus (`engine/src/dokumenter/dunia-meja.tsx`), terang abu/sepia; Kasus Kriminal & Misteri gelap; subtitle khas gaya yapping guy | dok-judul, dok-foto, dok-berita, dok-angka, dok-lini-masa, dok-peta, dok-kutipan (`engine/src/dokumenter/templat-dok.tsx`; panduan `styles/explainer-dokumenter/PANDUAN-ADEGAN.md`) |
 
 - **Studio Geografi = BUKU VISUAL (pemilik 2026-12-17, wajib):** video hanya dirakit dari adegan andalan kategori
   (`engine/src/scene/buku-visual.ts`, `params.andalan`), kode adegan khusus DILARANG, pemeriksa wajib (negara disebut, globe ≥ 80 %
   tinggi & ≤ 25 % durasi, tanpa tepi peta/langit, templat maks. 2× berturut-turut, angka HUD = angka diucapkan), galeri uji tetap
   `docs/galeri-geo` disetujui pemilik, dan storyboard WAJIB disetujui pemilik di studio sebelum render. Detail: STYLE.md geografi-3d VERSI 4.
-- **DNA SINEMATIK MODERN wajib di keempat studio** (pemilik 2026-12-16): latar gelap bergradien + bokeh/debu, kamera selalu
+- **Studio 3D Explainer Documentary (pemilik 2026-12-18):** hanya templat `dok-*` (kode adegan khusus DILARANG); foto/klip NYATA
+  dari `projects/<slug>/aset/` (+ `sumber.txt`) — setelah proyek dibuat Claude WAJIB mengingatkan pemilik mengisi folder itu;
+  `cek-hukum <slug>` wajib lolos; kartu berita = judul asli + media + tanggal; terduga belum terbukti = siluet, wajah anak diburamkan.
+  **Memilih footage hemat token (pemilik 2026-12-18):** AI TIDAK menonton video. Indeks di PC pemilik (0 token):
+  `aset <slug> --transkrip --cari "kata1, kata2"` → baca `aset/temuan.md` (teks) DULU, lalu buka HANYA lembar kontak yang memuat
+  shot kandidat; potong dengan `klip <slug> <id-shot> --mulai m:ss --selesai m:ss` (3–8 dtk sesuai adegan). Video proyek tanpa
+  temuan/tanpa ucapan tetap tampil utuh (tidak ada yang terlewat); video pustaka tanpa temuan dilewati.
+  **Perpustakaan footage bersama** `aset-saya/footage/` (kode L…, indeks `footage --transkrip`, dipakai semua proyek; isi lewat
+  tombol 📁 Aset → centang pustaka). Folder milik pemilik: TIDAK ikut edisi jual (pembeli mendapat fiturnya, foldernya kosong).
+  **Pengecualian teks layar & DNA:** teks bukti/judul kinetik boleh (hanya lewat templat dok-*, ditandai `data-qa-teks-studio`),
+  latar terang abu/sepia boleh; logo & subtitle tetap wajib. Detail: `styles/explainer-dokumenter/STYLE.md`.
+- **DNA SINEMATIK MODERN wajib di kelima studio** (pemilik 2026-12-16; pengecualian studio 3D Explainer Documentary di atas): latar gelap bergradien + bokeh/debu, kamera selalu
   bergerak + getar genggam, depth of field, bloom, vignette, bingkai HUD tipis tanpa tulisan, benda 3D realistis, di layar hanya
   logo + subtitle. Pembeda studio HANYA warna & elemen set (`engine/src/cinematic/latar-studio.tsx`). Templat studio lain DITOLAK validator; kategori di
   luar studio DITOLAK validator.
@@ -218,7 +238,7 @@ Daftar resmi kategori & templat per studio: `engine/src/scene/studios.ts` (dipak
   tombol pindah studio (tebakan `tebakStudioJudul`, hanya bila jelas). Di chat: berhenti, beri tahu studio yang cocok.
 - Pedoman "Kategori WAJIB cocok dengan judul" tetap berlaku, tetapi pilihan kategori hanya dari kategori milik studio proyek.
 - Aturan di CLAUDE.md ini (format perintah, gaya bahasa, hook & akhir, spesifikasi, teknis, QA, audio, pembersihan, lisensi)
-  berlaku untuk keempat studio.
+  berlaku untuk kelima studio.
 
 ## Mode hemat token (permintaan pemilik 2026-12-12)
 Ikuti `.claude/skills/ainemo/references/hemat.md` di setiap video.
@@ -261,7 +281,12 @@ Gaya lama (hanya bila pemilik memintanya eksplisit): Gaya: `lowpoly` (flatShadin
   dan teks bertabrakan (`qa.json`); gerbang render menolak bila still cek punya temuan. Wajib diperbaiki, bukan di-`--force`.
 - **Penjaga frame (sejak 2026-12-17)**: setelah `render`, video dipindai; frame hitam/rusak terisolasi (kanvas WebGL
   terpotret sebelum selesai digambar di GPU) diganti frame sebelumnya otomatis (`scripts/lib/jaga-frame.ts`, log `penjaga frame`).
-- **Aturan adegan, karakter, dan gerak ditentukan STYLE.md studio proyek** (lihat "Empat studio gaya"): `styles/<id>/STYLE.md`.
+- **Pemeriksa kedip (sejak 2026-12-18)**: setelah penjaga frame, video dipindai mencari bagian yang BERKEDIP (piksel bolak-balik
+  antar-frame: z-fighting 3D, bayangan bergaris, tekstur bergetar; transisi, subtitle, tulisan tangan, & gerak kamera tidak
+  ikut). Temuan dicetak `✖ [QA] kedip di m:ss–m:ss · posisi …` + `build/kedip.json`. Video tidak boleh dianggap final selama ada
+  temuan; cari penyebab di posisi itu & perbaiki (bukan `--tanpa-kedip`). Cek ulang video lama: `npm run ainemo -- cek-kedip <slug>`.
+  Kode: `scripts/lib/jaga-kedip.ts`.
+- **Aturan adegan, karakter, dan gerak ditentukan STYLE.md studio proyek** (lihat "Lima studio gaya"): `styles/<id>/STYLE.md`.
 
 ## Audio
 - Voice-over direkam pengguna di ElevenLabs → `projects/<slug>/audio/voice.mp3` (wajib ada sebelum render).

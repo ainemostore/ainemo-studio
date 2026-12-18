@@ -863,7 +863,7 @@ const ownerSettings = (slug: string, b: Record<string, unknown>) => {
 const studioLine = (id: StudioId) => {
   const S = STUDIOS[id];
   const lain = (Object.values(STUDIOS) as (typeof S)[]).filter((x) => x.id !== id);
-  return `STUDIO ${S.nama.toUpperCase()} (id ${id}) — baca styles/${id}/STYLE.md sebelum naskah/adegan; kategori HANYA dari: ${S.kategori.join(" | ")}; templat scene.json milik studio ini: ${S.templat.join(", ")}; templat studio lain (${lain.map((x) => `${x.nama}: ${x.templat.join(", ")}`).join("; ")}) DILARANG dan ditolak validator;${id === "bedah-mekanisme" ? " TANPA tokoh/karakter (fokus mesin), latar PanggungBengkel dari src/cinematic/latar-studio.tsx untuk adegan kode baru;" : id === "geografi-3d" ? " GAYA WAJIB VERSI 2 \"Bumi Sinematik\" (disetujui pemilik 2026-12-17): utamakan templat terbang-bumi (globe foto satelit → tembus awan → medan berelief gurun emas, rute menyala ±3 dtk, HUD data angka besar + lokasi/koordinat, kamera terbang tanpa henti) — baca bagian VERSI 2 di STYLE.md & references/geografi-3d.md; angka HUD wajib dari riset bersumber; tokoh utama HANYA lewat templat manekin-skala (perbandingan skala); UJI PETA: topik hanya milik studio ini bila sebagian besar adegannya bisa diceritakan di atas peta/globe/rute/perbandingan skala — kalau intinya mekanisme, kimia, mikroba, tubuh, atau rekonstruksi bangunan, itu milik studio lain; pilih kategori memakai tabel 6 kategori di STYLE.md studio ini;" : ""} bila judul/isi suara jelas milik studio lain, jangan memaksakan: sebutkan di ringkasan studio yang cocok.`;
+  return `STUDIO ${S.nama.toUpperCase()} (id ${id}) — baca styles/${id}/STYLE.md sebelum naskah/adegan; kategori HANYA dari: ${S.kategori.join(" | ")}; templat scene.json milik studio ini: ${S.templat.join(", ")}; templat studio lain (${lain.map((x) => `${x.nama}: ${x.templat.join(", ")}`).join("; ")}) DILARANG dan ditolak validator;${id === "bedah-mekanisme" ? " TANPA tokoh/karakter (fokus mesin), latar PanggungBengkel dari src/cinematic/latar-studio.tsx untuk adegan kode baru;" : id === "geografi-3d" ? " GAYA WAJIB VERSI 2 \"Bumi Sinematik\" (disetujui pemilik 2026-12-17): utamakan templat terbang-bumi (globe foto satelit → tembus awan → medan berelief gurun emas, rute menyala ±3 dtk, HUD data angka besar + lokasi/koordinat, kamera terbang tanpa henti) — baca bagian VERSI 2 di STYLE.md & references/geografi-3d.md; angka HUD wajib dari riset bersumber; tokoh utama HANYA lewat templat manekin-skala (perbandingan skala); UJI PETA: topik hanya milik studio ini bila sebagian besar adegannya bisa diceritakan di atas peta/globe/rute/perbandingan skala — kalau intinya mekanisme, kimia, mikroba, tubuh, atau rekonstruksi bangunan, itu milik studio lain; pilih kategori memakai tabel 6 kategori di STYLE.md studio ini;" : id === "explainer-dokumenter" ? " DOKUMENTER GAYA VOX di dunia 3D Meja Investigasi: TANPA tokoh kapsul; semua adegan HANYA templat dok-* (panduan styles/explainer-dokumenter/PANDUAN-ADEGAN.md); foto/klip NYATA dari projects/<slug>/aset/ (indeks: `aset <slug>`, siapkan: `foto`/`klip`, dirujuk \"aset/<nama>\"); kartu berita WAJIB judul ASLI + media + tanggal dari ## Sumber; angka WAJIB bersumber (`cek-hukum <slug>` wajib lolos); pelaku/terduga yang belum terbukti atau wajah belum jelas WAJIB siluet hitam (`foto --siluet`), wajah anak WAJIB diburamkan; teks di layar boleh hanya lewat templat dok-*; bila folder aset kosong, ingatkan pemilik mengisinya;" : ""} bila judul/isi suara jelas milik studio lain, jangan memaksakan: sebutkan di ringkasan studio yang cocok.`;
 };
 
 /** kerangka cerita dari "Catatan (opsional)" pemilik — KHUSUS alur absurd (disimpan saat proyek dibuat) */
@@ -2214,6 +2214,77 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
         return send(res, 200, { ok: true, seconds: mediaDuration(p.voice) });
       } catch (e) {
         return fail(res, 400, (e as Error).message);
+      }
+    }
+    // 📁 UNGGAH ASET (pemilik 2026-12-18): foto/video proyek → projects/<slug>/aset/ + baris asal di aset/sumber.txt
+    if (seg[3] === "aset") {
+      // ?pustaka=1 → perpustakaan footage bersama aset-saya/footage (dipakai semua proyek, tidak pernah ikut edisi jual)
+      const lib = url.searchParams.get("pustaka") === "1";
+      const dirPustaka = join(ROOT, "aset-saya", "footage");
+      const dir = lib ? dirPustaka : join(p.dir, "aset");
+      const sumberF = join(dir, "sumber.txt");
+      const EXT_FOTO = [".jpg", ".jpeg", ".png", ".webp"];
+      const EXT_VIDEO = [".mp4", ".mov", ".m4v", ".webm"];
+      const bacaSumber = () => {
+        const m = new Map<string, string>();
+        if (existsSync(sumberF))
+          for (const l of readFileSync(sumberF, "utf8").split(/\r?\n/)) {
+            if (!l.trim() || l.trim().startsWith("#")) continue;
+            const [nama, ...rest] = l.split("|").map((x) => x.trim());
+            if (nama) m.set(nama, rest.filter((x) => x && x !== "-").join(" · "));
+          }
+        return m;
+      };
+      const daftar = (d = dir) => {
+        const sm = bacaSumber();
+        return existsSync(d)
+          ? readdirSync(d)
+              .filter((n) => [...EXT_FOTO, ...EXT_VIDEO].includes(extname(n).toLowerCase()) && statSync(join(d, n)).isFile())
+              .sort()
+              .map((n) => ({ nama: n, mb: +(statSync(join(d, n)).size / 1e6).toFixed(2), jenis: EXT_VIDEO.includes(extname(n).toLowerCase()) ? "video" : "foto", sumber: sm.get(n) ?? "" }))
+          : [];
+      };
+      if (method === "GET" && seg.length === 4) {
+        const pus = existsSync(dirPustaka) ? readdirSync(dirPustaka).filter((n) => [...EXT_FOTO, ...EXT_VIDEO].includes(extname(n).toLowerCase())).length : 0;
+        return send(res, 200, { folder: dir, file: daftar(), pustaka: { folder: dirPustaka, jumlah: pus } });
+      }
+      if (method === "POST" && seg.length === 4) {
+        const asli = basename(url.searchParams.get("nama") ?? "");
+        const ext = extname(asli).toLowerCase();
+        if (![...EXT_FOTO, ...EXT_VIDEO].includes(ext)) return fail(res, 400, `format tidak didukung: ${asli || "(tanpa nama)"} — foto JPG/PNG/WEBP atau video MP4/MOV/WEBM`);
+        // nama aman: huruf kecil, angka, minus; tidak menimpa file lain
+        const dasar = asli.slice(0, -ext.length).toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "aset";
+        mkdirSync(dir, { recursive: true });
+        let nama = `${dasar}${ext}`;
+        for (let i = 2; existsSync(join(dir, nama)); i++) nama = `${dasar}-${i}${ext}`;
+        const tujuan = join(dir, nama);
+        try {
+          let n = 0;
+          const ws = createWriteStream(tujuan);
+          for await (const c of req as AsyncIterable<Buffer>) {
+            n += c.length;
+            if (n > 2e9) throw new Error("berkas terlalu besar (maks. 2 GB)");
+            if (!ws.write(c)) await new Promise((r) => ws.once("drain", r));
+          }
+          await new Promise<void>((ok, bad) => ws.end((e?: Error | null) => (e ? bad(e) : ok())));
+          if (n < 100) throw new Error("berkas kosong");
+        } catch (e) {
+          rmSync(tujuan, { force: true });
+          return fail(res, 400, (e as Error).message);
+        }
+        const bersihkan = (x: string | null) => (x ?? "").replace(/[|\r\n]+/g, " ").trim().slice(0, 300);
+        const sumber = bersihkan(url.searchParams.get("sumber")) || "belum diisi";
+        if (!existsSync(sumberF)) writeFileSync(sumberF, "# nama-file | sumber | tautan | catatan\n", "utf8");
+        appendFileSync(sumberF, `${nama} | ${sumber} | ${bersihkan(url.searchParams.get("tautan")) || "-"} | ${bersihkan(url.searchParams.get("catatan")) || (asli !== nama ? `nama asli: ${asli}` : "-")}\n`, "utf8");
+        return send(res, 200, { ok: true, nama, file: daftar() });
+      }
+      if (method === "DELETE" && seg.length === 5) {
+        const nama = basename(decodeURIComponent(seg[4]));
+        const f = join(dir, nama);
+        if (!existsSync(f) || ![...EXT_FOTO, ...EXT_VIDEO].includes(extname(nama).toLowerCase())) return fail(res, 404, "file tidak ada");
+        rmSync(f, { force: true });
+        if (existsSync(sumberF)) writeFileSync(sumberF, readFileSync(sumberF, "utf8").split(/\r?\n/).filter((l) => l.split("|")[0].trim() !== nama).join("\n"), "utf8");
+        return send(res, 200, { ok: true, file: daftar() });
       }
     }
     // Geografi (nomor 5): pemilik menyetujui storyboard → persetujuan dicatat (token pemilik) → render penuh otomatis

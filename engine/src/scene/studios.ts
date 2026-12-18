@@ -6,7 +6,7 @@
 import type { Category } from "./catalog.ts";
 import { topikJudul } from "./format.ts";
 
-export type StudioId = "sinematik-manekin" | "bedah-mekanisme" | "geografi-3d" | "anatomi-3d";
+export type StudioId = "sinematik-manekin" | "bedah-mekanisme" | "geografi-3d" | "anatomi-3d" | "explainer-dokumenter";
 
 export type StudioDef = {
   id: StudioId;
@@ -97,6 +97,19 @@ export const STUDIOS: Record<StudioId, StudioDef> = {
     pendek: "anatomi",
     paket: ["styles/anatomi-3d/", ".claude/skills/ainemo/references/anatomi-3d.md", "engine/public/anatomi/"],
   },
+  // studio ke-5 (keputusan pemilik 2026-12-18): dokumenter gaya Vox — satu dunia 3D "Meja Investigasi" (meja + papan bukti +
+  // peta + arsip), transisi = gerak kamera; foto/klip NYATA dari folder aset proyek; teks di layar khusus studio ini boleh.
+  "explainer-dokumenter": {
+    id: "explainer-dokumenter",
+    nama: "3D Explainer Documentary",
+    ikon: "🔎",
+    ringkas: "Dokumenter gaya Vox di meja investigasi 3D: berita, kasus, misteri, sejarah, penjelajah dunia & waktu, kisah brand.",
+    kategori: ["Berita & Politik", "Kasus Kriminal", "Misteri Belum Terpecahkan", "Sejarah Masa Lalu", "Penjelajah Dunia", "Penjelajah Waktu", "Kisah Brand & Tokoh"],
+    templat: ["dok-judul", "dok-foto", "dok-berita", "dok-angka", "dok-lini-masa", "dok-peta", "dok-kutipan"],
+    tema: { aksen: "#e0242f", gelap: "#1c1a17", lembut: "#f1ece3" },
+    pendek: "explainer",
+    paket: ["styles/explainer-dokumenter/"],
+  },
 };
 
 export const STUDIO_IDS = Object.keys(STUDIOS) as StudioId[];
@@ -141,7 +154,10 @@ export const tebakStudioJudul = (judul: string): StudioId | null => {
   // tanda Anatomi 3D (2026-12-17): organ, penyakit, efek ke tubuh
   const anat =
     / (tubuh|jantung|paru|paru-paru|organ|ginjal|lambung|usus|liver|tulang|kerangka|otot|saraf|darah|pembuluh|sel darah|virus|bakteri|imun|kekebalan|penyakit|kanker|diabetes|stroke|obat|rokok|merokok|begadang|dehidrasi|hipotermia|kulit|gigi|mata|telinga|perut|perutmu|tubuhmu|pencernaan|anatomi) /;
-  const hits = [sine.test(j) && "sinematik-manekin", bedah.test(j) && "bedah-mekanisme", geo.test(j) && "geografi-3d", anat.test(j) && "anatomi-3d"].filter(Boolean) as StudioId[];
+  // tanda 3D Explainer Documentary (2026-12-18): berita, politik, kasus, misteri, brand & tokoh
+  const dok =
+    / (berita|politik|pemilu|pilkada|dpr|korupsi|koruptor|kasus|pembunuhan|penculikan|perampokan|penipuan|skandal|misteri|misterius|hilangnya|menghilang|teori konspirasi|brand|merek|perusahaan|startup|bangkrut|kemiskinan|rakyat|pemerintah|presiden|menteri|demo|demonstrasi) /;
+  const hits = [sine.test(j) && "sinematik-manekin", bedah.test(j) && "bedah-mekanisme", geo.test(j) && "geografi-3d", anat.test(j) && "anatomi-3d", dok.test(j) && "explainer-dokumenter"].filter(Boolean) as StudioId[];
   if (hits.length === 1) return hits[0];
   // tubuh vs Sinematik (2026-12-17): kata tubuh/organ lebih spesifik ("Bahaya Merokok", "Nasi di Perutmu" → Anatomi 3D),
   // kecuali judulnya jelas cara selamat / pertolongan (How to & Survival)

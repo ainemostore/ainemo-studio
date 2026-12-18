@@ -10,6 +10,8 @@ import { z } from "zod";
 import { Soundtrack } from "./audio/Soundtrack.tsx";
 import { Logo, Subtitles } from "./overlay/Overlay.tsx";
 import { QaLabels } from "./overlay/QaLabels.tsx";
+import { SubtitlesDokumenter } from "./dokumenter/subtitle.tsx";
+import { studioDariKategori } from "./scene/studios.ts";
 import { STYLES, VIDEO } from "./scene/catalog.ts";
 import { projectSchema, tailSec, type CaptionWord, type Manifest, type ProjectSpec } from "./scene/schema.ts";
 import { resolveProject } from "./scene/timing.ts";
@@ -58,17 +60,17 @@ export const AinemoVideo: React.FC<AinemoProps> = ({ slug, style, project, capti
         <Sequence key={s.spec.id} from={s.from} durationInFrames={s.durationInFrames + s.ekor} premountFor={45} name={`Adegan ${s.index + 1} · ${s.spec.id} · ${s.style}`}>
           {s.modernIn || s.modernOut ? (
             <AdeganBertransisi scene={s}>
-              <SceneCanvas scene={s} />
+              <SceneCanvas scene={s} slug={slug} kategori={project.category} />
             </AdeganBertransisi>
           ) : (
-            <SceneCanvas scene={s} />
+            <SceneCanvas scene={s} slug={slug} kategori={project.category} />
           )}
         </Sequence>
       ))}
       {/* SFX transisi modern dari pustaka (titik sinkron di puncak gerak) */}
       {resolved.scenes.map((s) => (s.modernIn ? <SfxTransisi key={`sfx-${s.spec.id}`} jenis={s.modernIn.jenis} puncak={s.from + s.modernIn.T / 2} kunci={`${slug}${s.index}`} /> : null))}
       <Logo />
-      <Subtitles captions={captions} />
+      {studioDariKategori(project.category) === "explainer-dokumenter" ? <SubtitlesDokumenter captions={captions} /> : <Subtitles captions={captions} />}
       <QaLabels />
       <Soundtrack project={project} resolved={resolved} captions={captions} manifest={manifest} base={`projects/${slug}`} />
     </AbsoluteFill>

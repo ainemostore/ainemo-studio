@@ -22,7 +22,9 @@ Bahasa kerja: balas pengguna dalam bahasa Indonesia.
 > ikuti `styles/<id>/STYLE.md`: `sinematik-manekin` (Sinematik), `bedah-mekanisme` (Bedah Mekanisme, tanpa tokoh, latar
 > `PanggungBengkel`), `geografi-3d` (Geografi 3D Maps, latar `PanggungAtlas`, panduan templat `references/geografi-3d.md`), `anatomi-3d`
 > (Anatomi 3D, tubuh anatomi asli + simulasi organ wajib, latar `PanggungLab`, pembuka tokoh kapsul → pindai; panduan adegan
-> `references/anatomi-3d.md`, aturan konten medis wajib).
+> `references/anatomi-3d.md`, aturan konten medis wajib), `explainer-dokumenter` (3D Explainer Documentary: dunia 3D meja
+> investigasi, HANYA templat dok-*, foto/klip nyata dari folder aset proyek, teks bukti boleh, tanpa tokoh; panduan
+> `styles/explainer-dokumenter/PANDUAN-ADEGAN.md`).
 > Kategori & templat dikunci per studio (`engine/src/scene/studios.ts`, ditolak validator bila salah). Semua uraian visual di
 > skill ini (sinematik, manekin, M/POV/T) milik studio `sinematik-manekin` kecuali disebut lain.
 

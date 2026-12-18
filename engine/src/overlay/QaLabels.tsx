@@ -48,8 +48,9 @@ export const QaLabels: React.FC = () => {
     for (let n = walker.nextNode(); n && liar.length < 4; n = walker.nextNode()) {
       const txt = (n.textContent ?? "").trim();
       const el = n.parentElement;
-      // HUD data studio Geografi (keputusan pemilik 2026-12-16) boleh tampil; tetap ikut cek tabrakan di bawah
-      if (!txt || !el || el.closest("[data-qa-sub]") || el.closest("[data-qa-hud]") || el.closest("style,script,noscript,title")) continue;
+      // HUD data studio Geografi (keputusan pemilik 2026-12-16) dan teks studio 3D Explainer Documentary (keputusan pemilik
+      // 2026-12-18 no. 2, hanya templat dok-*) boleh tampil; tetap ikut cek tabrakan di bawah
+      if (!txt || !el || el.closest("[data-qa-sub]") || el.closest("[data-qa-hud]") || el.closest("[data-qa-teks-studio]") || el.closest("style,script,noscript,title")) continue;
       if (!visible(el)) continue;
       range.selectNodeContents(n);
       const r = range.getBoundingClientRect();

@@ -375,6 +375,7 @@ const STUDIO_LEAD = {
   "bedah-mekanisme": "Mesin dibongkar dan dipotong di bengkel 3D: exploded view, cutaway, aliran di dalam komponen, musik, subtitle, dan render otomatis.",
   "geografi-3d": "Globe, peta berelief asli, rute, dan perbandingan skala dalam 3D, lengkap dengan musik, subtitle, dan render otomatis.",
   "anatomi-3d": "Tubuh manusia gaya X-ray hologram: tokoh kapsul membuka cerita, lalu kamera masuk ke organ, lengkap dengan musik, subtitle, dan render otomatis.",
+  "explainer-dokumenter": "Dokumenter gaya Vox di meja investigasi 3D: foto & klip nyata dari folder asetmu, kartu berita, grafik pena, lini masa benang merah, dan peta, lengkap dengan musik, subtitle khas, dan render otomatis.",
 };
 const S = { lastLogAt: 0, meta: null, list: null, slug: null, step: null, detail: null, job: null, es: null, logText: "", dirty: false, progress: null };
 
@@ -679,6 +680,7 @@ const renderProject = () => {
       <span class="txt"><small>Langkah ${stepN(s)} · ${esc(stepWho(s))}</small><b>${esc(s.label)}</b><em>${STATE_LABEL[s.state]}</em></span></button>`,
     )
     .join("")}</div>
+  ${studioProyek(d) === "explainer-dokumenter" ? `<div id="aset-card"></div>` : ""}
   <div class="layout">
     <section id="panel">${PANELS[step](d)}</section>
     ${consoleHtml()}
@@ -687,7 +689,80 @@ const renderProject = () => {
   paintJob();
   afterPanel(step, d);
   brandAI();
+  if ($("#aset-card")) paintAset(d.slug);
 };
+
+// ================================================================ 📁 unggah aset foto/video proyek (pemilik 2026-12-18)
+const studioProyek = (d) => /^-\s*Style video:\s*([\w-]+)/im.exec(d.script?.md ?? "")?.[1] ?? "";
+const paintAset = async (slug) => {
+  const box = $("#aset-card");
+  if (!box) return;
+  const r = await api(`/api/projects/${slug}/aset`).catch((e) => ({ galat: e.message }));
+  if (r.galat) return (box.innerHTML = `<div class="card"><p class="err">${esc(r.galat)}</p></div>`);
+  const tanpaSumber = r.file.filter((x) => !x.sumber || /^belum diisi/.test(x.sumber)).length;
+  box.innerHTML = `
+  <div class="card">
+    <div class="card-head"><h2>📁 Aset foto &amp; video <span class="chip ${r.file.length ? "ok" : "warn"}">${r.file.length} file</span>${tanpaSumber ? ` <span class="chip warn">${tanpaSumber} tanpa sumber</span>` : ""}</h2></div>
+    <p class="hint" style="margin-top:0">Seret foto (JPG/PNG/WEBP) atau video (MP4/MOV) ke kotak ini. File disimpan di <code>${esc(r.folder)}</code> dan asalnya dicatat di <code>sumber.txt</code>. Setelah selesai, tulis di kotak pesan Claude: <b>"aset sudah diisi"</b> — Claude memilih foto/klip yang cocok untuk tiap kalimat narasi.</p>
+    <div class="inline" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <label style="flex:1;min-width:180px">Sumber / pemilik foto<input id="aset-sumber" placeholder="mis. ANTARA Foto, rekaman sendiri, Kompas.com" /></label>
+      <label style="flex:1;min-width:180px">Tautan (opsional)<input id="aset-tautan" placeholder="https://…" /></label>
+      <label style="flex:1;min-width:180px">Catatan (opsional)<input id="aset-catatan" placeholder="isi kata kunci untuk video tanpa ucapan, mis. pasar, antre sembako, 0:10–0:25" /></label>
+    </div>
+    <div style="display:flex;align-items:flex-start;gap:10px;margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface2)"><input type="checkbox" id="aset-pustaka" style="width:18px;height:18px;margin-top:2px;flex:none" /><span style="font-size:13px;line-height:1.5"><b>Simpan ke perpustakaan footage bersama</b> — bisa dipakai proyek ini &amp; proyek lain (sekarang ${r.pustaka?.jumlah ?? 0} file)<br /><small class="muted">${esc(r.pustaka?.folder ?? "")}</small></span></div>
+    <div class="drop" id="aset-drop"><div class="drop-ic">📁</div><b>Seret foto / video ke sini</b><div class="hint">atau klik untuk memilih · boleh banyak file sekaligus · maks. 2 GB per file</div>
+      <input type="file" id="aset-file" accept=".jpg,.jpeg,.png,.webp,.mp4,.mov,.m4v,.webm" multiple hidden /></div>
+    <p id="aset-msg" class="hint"></p>
+    ${r.file.length ? `<ul class="paket-list" style="margin-top:8px">${r.file
+      .map((x) => `<li>${x.jenis === "video" ? "🎞" : "🖼"} <b>${esc(x.nama)}</b> <span class="chip">${x.mb.toFixed(1)} MB</span> <small class="muted">${esc(x.sumber || "sumber belum diisi")}</small> <button class="btn sm danger-ghost" data-aset-hapus="${esc(x.nama)}">Hapus</button></li>`)
+      .join("")}</ul>` : ""}
+  </div>`;
+  const drop = $("#aset-drop");
+  const input = $("#aset-file");
+  drop.onclick = () => input.click();
+  input.onchange = () => input.files.length && unggahAset(slug, [...input.files]);
+  drop.ondragover = (e) => (e.preventDefault(), drop.classList.add("over"));
+  drop.ondragleave = () => drop.classList.remove("over");
+  drop.ondrop = (e) => {
+    e.preventDefault();
+    drop.classList.remove("over");
+    if (e.dataTransfer.files.length) unggahAset(slug, [...e.dataTransfer.files]);
+  };
+};
+const unggahAset = async (slug, files) => {
+  const msg = $("#aset-msg");
+  const sumber = $("#aset-sumber")?.value ?? "";
+  const tautan = $("#aset-tautan")?.value ?? "";
+  const catatan = $("#aset-catatan")?.value ?? "";
+  const pustaka = $("#aset-pustaka")?.checked;
+  let ok = 0;
+  for (const [i, f] of files.entries()) {
+    msg.textContent = `Mengunggah ${i + 1}/${files.length}: ${f.name} (${fmtSize(f.size)})…`;
+    try {
+      const q = new URLSearchParams({ nama: f.name, sumber, tautan, catatan, ...(pustaka ? { pustaka: "1" } : {}) });
+      await api(`/api/projects/${slug}/aset?${q}`, { method: "POST", body: f });
+      ok++;
+    } catch (err) {
+      toast(`${f.name}: ${err.message}`, true);
+    }
+  }
+  msg.textContent = "";
+  if (ok) toast(`📁 ${ok} file masuk ke ${pustaka ? "perpustakaan footage bersama" : "folder aset proyek"}${sumber ? "" : " · isi kolom Sumber agar asalnya tercatat"}`, !sumber);
+  paintAset(slug);
+};
+document.addEventListener("click", async (e) => {
+  const h = e.target.closest("[data-aset-hapus]");
+  if (!h || !S.detail) return;
+  const nama = h.dataset.asetHapus;
+  if (!confirm(`Hapus ${nama} dari folder aset? File akan dihapus permanen.`)) return;
+  try {
+    await api(`/api/projects/${S.detail.slug}/aset/${encodeURIComponent(nama)}`, { method: "DELETE" });
+    toast(`${nama} dihapus`);
+    paintAset(S.detail.slug);
+  } catch (err) {
+    toast(err.message, true);
+  }
+});
 
 const running = () => S.job?.running;
 const claudeRunning = (d, task) => S.job?.running && S.job.slug === d.slug && (task ? S.job.cmd === `claude:${task}` : S.job.cmd.startsWith("claude"));

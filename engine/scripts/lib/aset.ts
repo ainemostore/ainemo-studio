@@ -15,7 +15,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, extname, join, relative } from "node:path";
-import { proj, ENGINE } from "./paths.ts";
+import { proj, ENGINE, ROOT } from "./paths.ts";
 import { pexelsKey } from "./assets.ts";
 
 const FOTO = new Set([".jpg", ".jpeg", ".png", ".webp"]);
@@ -52,6 +52,26 @@ export const dirAset = (slug: string) => {
   return { d, indeks: join(d, "indeks.json"), md: join(d, "indeks.md"), mini: join(d, ".indeks"), pakai: join(d, ".pakai"), sumber: join(d, "sumber.txt"), berita: join(d, "berita.json") };
 };
 
+/**
+ * PERPUSTAKAAN FOOTAGE BERSAMA (keputusan pemilik 2026-12-18): aset-saya/footage/ — foto & video yang bisa dipakai SEMUA
+ * proyek. Diindeks sekali (shot + lembar kontak + transkrip, disimpan & dipakai ulang), kodenya berawalan "L"
+ * (LV1-03 = shot ke-3 video pustaka ke-1, LF2 = foto pustaka ke-2). Folder ini milik pengguna: TIDAK pernah ikut edisi jual.
+ */
+export const DIR_FOOTAGE = join(ROOT, "aset-saya", "footage");
+type Folder = { d: string; indeks: string; md: string; mini: string; sumber: string; prefix: "" | "L"; nama: string; rel: string };
+const folderProyek = (slug: string): Folder => ({ ...dirAset(slug), prefix: "", nama: `proyek ${slug}`, rel: "aset" });
+export const folderFootage = (): Folder => ({
+  d: DIR_FOOTAGE,
+  indeks: join(DIR_FOOTAGE, "indeks.json"),
+  md: join(DIR_FOOTAGE, "indeks.md"),
+  mini: join(DIR_FOOTAGE, ".indeks"),
+  sumber: join(DIR_FOOTAGE, "sumber.txt"),
+  prefix: "L",
+  nama: "perpustakaan footage bersama",
+  rel: "aset-saya/footage",
+});
+const adaMedia = (d: string) => existsSync(d) && readdirSync(d).some((f) => !f.startsWith(".") && (FOTO.has(extname(f).toLowerCase()) || VIDEO.has(extname(f).toLowerCase())));
+
 export const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 /** "2:14" / "134" / "1:02:03" → detik */
 export const detik = (s: string) => s.trim().split(":").reduce((a, b) => a * 60 + Number(b.replace(",", ".")), 0);
@@ -73,8 +93,8 @@ const probe = (f: string) => {
 };
 
 /** sumber.txt → peta nama file → {sumber, tautan, catatan} */
-export const bacaSumber = (slug: string) => {
-  const { sumber } = dirAset(slug);
+export const bacaSumber = (slug: string, file?: string) => {
+  const sumber = file ?? dirAset(slug).sumber;
   const out = new Map<string, { sumber?: string; tautan?: string; catatan?: string }>();
   if (!existsSync(sumber)) return out;
   for (const line of readFileSync(sumber, "utf8").split(/\r?\n/)) {
@@ -162,16 +182,15 @@ const barisTranskrip = (caps: { text: string; startMs: number; endMs: number }[]
  * Buat/perbarui indeks aset. File yang tidak berubah (ukuran + waktu ubah sama) dipakai ulang dari indeks lama.
  * opsi.transkrip: transkripsi ucapan di video (Whisper, GPU) — untuk mencari kutipan dari kata-katanya.
  */
-export const indeksAset = async (slug: string, opsi: { transkrip?: boolean; bahasa?: string; model?: string; log: (s: string) => void }) => {
-  const A = dirAset(slug);
+const indeksFolder = async (A: Folder, opsi: { transkrip?: boolean; bahasa?: string; model?: string; log: (s: string) => void }) => {
   if (!existsSync(A.d)) throw new Error(`folder aset belum ada: ${A.d}`);
   mkdirSync(A.mini, { recursive: true });
   const lama = existsSync(A.indeks) ? (JSON.parse(readFileSync(A.indeks, "utf8")) as IndeksAset) : null;
-  const src = bacaSumber(slug);
+  const src = bacaSumber("", A.sumber);
   const files = readdirSync(A.d)
     .filter((f) => !f.startsWith(".") && (FOTO.has(extname(f).toLowerCase()) || VIDEO.has(extname(f).toLowerCase())))
     .sort((a, b) => a.localeCompare(b));
-  if (!files.length) throw new Error(`folder aset kosong: ${A.d} — isi dulu dengan foto/video (atau jalankan ambil-aset)`);
+  if (!files.length) return { dibuat: new Date().toISOString(), lembar: [], files: [] } as IndeksAset;
   const hasil: AsetFile[] = [];
   let nf = 0;
   let nv = 0;
@@ -179,7 +198,7 @@ export const indeksAset = async (slug: string, opsi: { transkrip?: boolean; baha
     const full = join(A.d, f);
     const st = statSync(full);
     const jenis = FOTO.has(extname(f).toLowerCase()) ? "foto" : "video";
-    const kode = jenis === "foto" ? `F${++nf}` : `V${++nv}`;
+    const kode = `${A.prefix}${jenis === "foto" ? `F${++nf}` : `V${++nv}`}`;
     const info = src.get(f.toLowerCase()) ?? {};
     const pakaiLama = lama?.files.find((x) => x.file === f && x.ukuran === st.size && x.mtime === Math.round(st.mtimeMs) && x.kode === kode);
     if (pakaiLama && (!opsi.transkrip || !pakaiLama.adaSuara || pakaiLama.transkrip)) {
@@ -193,7 +212,7 @@ export const indeksAset = async (slug: string, opsi: { transkrip?: boolean; baha
       e.adaSuara = pr.adaSuara;
       e.rentang = rentangDari(info.catatan);
       const [a, b] = e.rentang ?? [0, pr.durasi];
-      opsi.log(`• ${kode} ${f}: ${mmss(pr.durasi)}${e.rentang ? ` (hanya ${mmss(a)}–${mmss(b)} sesuai sumber.txt)` : ""} — memotong per shot…`);
+      opsi.log(`• ${kode} ${f}: ${mmss(pr.durasi)}${e.rentang ? ` (hanya ${mmss(a)}–${mmss(b)} sesuai sumber.txt)` : ""} — memotong per shot… (${A.nama})`);
       const seg = potongShot(full, a, b);
       const shots: Shot[] = [];
       let buang = 0;
@@ -226,59 +245,165 @@ export const indeksAset = async (slug: string, opsi: { transkrip?: boolean; baha
     hasil.push(e);
   }
 
-  // lembar kontak: foto dulu, lalu shot video berurutan; 25 sel per lembar
-  const sel: { gambar: string; label: string }[] = [];
-  for (const e of hasil.filter((x) => x.jenis === "foto")) sel.push({ gambar: join(A.mini, `${e.kode}.jpg`), label: `${e.kode} ${e.file.slice(0, 20)}` });
-  for (const e of hasil.filter((x) => x.jenis === "video")) for (const s of e.shots ?? []) sel.push({ gambar: join(A.mini, `${s.id}.jpg`), label: `${s.id} ${mmss(s.mulai)}-${mmss(s.selesai)}` });
-  const lembar: string[] = [];
-  for (let i = 0; i < sel.length; i += SEL * SEL) {
-    const nama = join(".indeks", `lembar-${String(lembar.length + 1).padStart(2, "0")}.jpg`);
-    await lembarKontak(sel.slice(i, i + SEL * SEL), join(A.d, nama));
-    lembar.push(nama);
-  }
-  const idx: IndeksAset = { dibuat: new Date().toISOString(), lembar, files: hasil };
+  const idx: IndeksAset = { dibuat: new Date().toISOString(), lembar: lama?.lembar ?? [], files: hasil };
   writeFileSync(A.indeks, JSON.stringify(idx, null, 2), "utf8");
-  writeFileSync(A.md, ringkasan(slug, idx), "utf8");
-  opsi.log(`✔ indeks aset ${slug}: ${nf} foto, ${nv} video, ${sel.length} sel di ${lembar.length} lembar kontak → aset/indeks.md`);
+  opsi.log(`✔ indeks ${A.nama}: ${nf} foto, ${nv} video`);
   return idx;
 };
 
-/** ringkasan untuk AI: lihat lembar kontak (bukan video), baca transkrip bila perlu, lalu pilih dengan `klip` / `foto` */
-const ringkasan = (slug: string, idx: IndeksAset) => {
-  const L = [`# Indeks aset — ${slug}`, "", `Dibuat ${idx.dibuat}. LIHAT lembar kontak di bawah (Read gambar) — JANGAN membuka video utuh.`, ""];
-  L.push("## Lembar kontak", ...idx.lembar.map((l) => `- aset/${l.replace(/\\/g, "/")}`), "", "## File");
+/** susun lembar kontak dari daftar sel → <folder>/.indeks/<awalan>-NN.jpg (25 sel per lembar) */
+const buatLembar = async (A: Folder, sel: { gambar: string; label: string }[], awalan: string) => {
+  const lembar: string[] = [];
+  for (let i = 0; i < sel.length; i += SEL * SEL) {
+    const nama = join(".indeks", `${awalan}-${String(lembar.length + 1).padStart(2, "0")}.jpg`);
+    await lembarKontak(sel.slice(i, i + SEL * SEL), join(A.d, nama));
+    lembar.push(nama);
+  }
+  return lembar;
+};
+const selFile = (A: Folder, e: AsetFile, shots = e.shots ?? []) =>
+  e.jenis === "foto" ? [{ gambar: join(A.mini, `${e.kode}.jpg`), label: `${e.kode} ${e.file.slice(0, 20)}` }] : shots.map((s) => ({ gambar: join(A.mini, `${s.id}.jpg`), label: `${s.id} ${mmss(s.mulai)}-${mmss(s.selesai)}` }));
+
+// ------------------------------------------------------------------ --cari: hanya momen yang relevan (pemilik 2026-12-18)
+export type Temuan = { kode: string; file: string; folder: string; detik: number; teks: string; kata: string; semua?: boolean };
+const normal = (x: string) => x.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+/** cari kata di transkrip (baris "[m:ss] teks") & catatan sumber.txt; kembalikan temuan berurutan */
+const cariDiFolder = (A: Folder, idx: IndeksAset, kata: string[]): Temuan[] => {
+  const out: Temuan[] = [];
   for (const e of idx.files) {
-    const sumber = e.sumber ? ` · sumber: ${e.sumber}${e.tautan ? ` (${e.tautan})` : ""}` : " · ⚠ sumber belum dicatat di sumber.txt";
+    const cat = normal(`${e.catatan ?? ""} ${e.file}`);
+    for (const k of kata) if (cat.includes(k)) out.push({ kode: e.kode, file: e.file, folder: A.rel, detik: e.rentang?.[0] ?? 0, teks: `(catatan/nama file) ${e.catatan && e.catatan !== "-" ? e.catatan : e.file}`, kata: k, semua: true });
+    if (!e.transkrip || !existsSync(join(A.d, e.transkrip))) continue;
+    for (const baris of readFileSync(join(A.d, e.transkrip), "utf8").split(/\r?\n/)) {
+      const m = /^\[(\d+(?::\d+)+)\]\s*(.*)$/.exec(baris);
+      if (!m) continue;
+      const k = kata.find((x) => normal(m[2]).includes(x));
+      if (k) out.push({ kode: e.kode, file: e.file, folder: A.rel, detik: detik(m[1]), teks: m[2].slice(0, 160), kata: k });
+    }
+  }
+  return out;
+};
+const JENDELA: [number, number] = [8, 14]; // shot di sekitar ucapan: 8 dtk sebelum s/d 14 dtk sesudah
+
+/**
+ * Buat/perbarui indeks aset proyek + perpustakaan footage bersama, lalu lembar kontak.
+ *  - tanpa `cari`: lembar kontak semua foto & shot (proyek; pustaka hanya bila proyek kosong atau `pustaka: true`)
+ *  - `cari` ("miskin, kota, sembako"): transkrip dibuat otomatis, kata dicari di transkrip & catatan; lembar kontak HANYA
+ *    shot di sekitar temuan. Video yang tidak memuat kata apa pun (atau tanpa ucapan) → lembar penuh video itu (aman, tidak
+ *    ada yang terlewat). Daftar temuan (teks, murah dibaca AI) → aset/temuan.md.
+ */
+export const indeksAset = async (slug: string, opsi: { transkrip?: boolean; cari?: string; pustaka?: boolean; bahasa?: string; model?: string; log: (s: string) => void }) => {
+  const P = folderProyek(slug);
+  const L = folderFootage();
+  const kata = (opsi.cari ?? "").split(",").map((x) => normal(x.trim())).filter((x) => x.length >= 3);
+  const transkrip = opsi.transkrip || kata.length > 0;
+  const adaP = adaMedia(P.d);
+  const pakaiL = adaMedia(L.d) && (opsi.pustaka || kata.length > 0 || !adaP);
+  if (!adaP && !pakaiL) throw new Error(`folder aset kosong: ${P.d} — isi dulu foto/video (tombol 📁 di studio), atau isi perpustakaan footage bersama ${L.d}`);
+  const idxP = adaP ? await indeksFolder(P, { ...opsi, transkrip }) : ({ dibuat: new Date().toISOString(), lembar: [], files: [] } as IndeksAset);
+  const idxL = pakaiL ? await indeksFolder(L, { ...opsi, transkrip }) : null;
+  const sumberList: { A: Folder; idx: IndeksAset }[] = [{ A: P, idx: idxP }, ...(idxL ? [{ A: L, idx: idxL }] : [])];
+
+  let temuan: Temuan[] = [];
+  const lembarP: string[] = [];
+  const lembarL: string[] = [];
+  for (const { A, idx } of sumberList) {
+    const sel: { gambar: string; label: string }[] = [];
+    const hits = kata.length ? cariDiFolder(A, idx, kata) : [];
+    temuan = temuan.concat(hits);
+    for (const e of idx.files) {
+      const h = hits.filter((t) => t.kode === e.kode);
+      if (!kata.length) sel.push(...selFile(A, e));
+      else if (h.length && e.jenis === "video") {
+        // hanya shot di sekitar ucapan/catatan yang cocok
+        // temuan di Catatan/nama file = seluruh video (atau rentang di Catatan, yang sudah membatasi shot saat indeks)
+        const dekat = h.some((t) => t.semua) ? (e.shots ?? []) : (e.shots ?? []).filter((s) => h.some((t) => s.selesai >= t.detik - JENDELA[0] && s.mulai <= t.detik + JENDELA[1]));
+        sel.push(...selFile(A, e, dekat.length ? dekat : e.shots));
+      } else if (h.length || A.prefix === "") {
+        // foto yang cocok, atau file PROYEK tanpa temuan (mis. video tanpa ucapan) → semua shot: tidak ada yang terlewat
+        sel.push(...selFile(A, e));
+      }
+      // file PUSTAKA tanpa temuan dilewati (sudah dicari di transkrip & Catatan) — inilah penghematannya
+    }
+    const l = await buatLembar(A, sel, A.prefix ? `proyek-${slug}` : kata.length ? "cari" : "lembar");
+    (A.prefix ? lembarL : lembarP).push(...l);
+    if (!A.prefix) idxP.lembar = l;
+    else if (idxL && !kata.length) idxL.lembar = l;
+    opsi.log(`  ${A.nama}: ${sel.length} sel → ${l.length} lembar kontak${kata.length ? ` (${hits.length} temuan)` : ""}`);
+  }
+  writeFileSync(P.indeks, JSON.stringify(idxP, null, 2), "utf8");
+  if (idxL) writeFileSync(L.indeks, JSON.stringify(idxL, null, 2), "utf8");
+  writeFileSync(P.md, ringkasan(slug, idxP, idxL, lembarL, kata), "utf8");
+  if (kata.length) {
+    const T = [`# Temuan --cari "${opsi.cari}" — ${slug}`, "", `Baca daftar ini DULU (teks, murah). Pilih kandidat per kalimat narasi, lalu buka HANYA lembar kontak yang memuat shot kandidat.`, ""];
+    if (!temuan.length) T.push("(tidak ada kata yang ditemukan — lembar kontak berisi semua shot; lihat indeks.md)");
+    for (const t of temuan) T.push(`- ${t.kode} ${mmss(t.detik)} [${t.kata}] ${t.teks}  · ${t.folder}/${t.file}`);
+    writeFileSync(join(P.d, "temuan.md"), T.join("\n") + "\n", "utf8");
+    opsi.log(`✔ --cari: ${temuan.length} temuan → aset/temuan.md (baca dulu sebelum lembar kontak)`);
+  }
+  opsi.log(`✔ indeks aset ${slug}: ${lembarP.length + lembarL.length} lembar kontak → aset/indeks.md`);
+  return idxP;
+};
+
+/** indeks perpustakaan footage bersama saja (sekali; dipakai ulang semua proyek) */
+export const indeksFootage = async (opsi: { transkrip?: boolean; bahasa?: string; model?: string; log: (s: string) => void }) => {
+  const L = folderFootage();
+  mkdirSync(L.d, { recursive: true });
+  if (!adaMedia(L.d)) throw new Error(`perpustakaan footage masih kosong: ${L.d}`);
+  const idx = await indeksFolder(L, opsi);
+  idx.lembar = await buatLembar(L, idx.files.flatMap((e) => selFile(L, e)), "lembar");
+  writeFileSync(L.indeks, JSON.stringify(idx, null, 2), "utf8");
+  writeFileSync(L.md, ringkasan("(pustaka)", idx, null, [], []), "utf8");
+  opsi.log(`✔ perpustakaan footage: ${idx.files.length} file, ${idx.lembar.length} lembar kontak → aset-saya/footage/indeks.md`);
+  return idx;
+};
+
+
+/** ringkasan untuk AI: lihat lembar kontak (bukan video), baca transkrip/temuan bila perlu, lalu pilih dengan `klip` / `foto` */
+const ringkasan = (slug: string, idx: IndeksAset, idxL: IndeksAset | null, lembarL: string[], kata: string[]) => {
+  const L = [`# Indeks aset — ${slug}`, "", `Dibuat ${idx.dibuat}. LIHAT lembar kontak di bawah (Read gambar) — JANGAN membuka video utuh.`, ""];
+  if (kata.length) L.push(`**--cari aktif** (${kata.join(", ")}): baca aset/temuan.md DULU, lalu buka hanya lembar yang memuat shot kandidat.`, "");
+  L.push("## Lembar kontak", ...idx.lembar.map((l) => `- aset/${l.replace(/\\/g, "/")}`), ...lembarL.map((l) => `- aset-saya/footage/${l.replace(/\\/g, "/")} (pustaka bersama)`), "", "## File proyek");
+  const baris = (e: AsetFile, rel: string) => {
+    const sumber = e.sumber ? ` · sumber: ${e.sumber}${e.tautan && e.tautan !== "-" ? ` (${e.tautan})` : ""}` : " · ⚠ sumber belum dicatat di sumber.txt";
     if (e.jenis === "foto") L.push(`- ${e.kode} foto ${e.file} ${e.lebar}×${e.tinggi}${sumber}${e.catatan ? ` · ${e.catatan}` : ""}`);
     else {
       L.push(`- ${e.kode} video ${e.file} ${mmss(e.durasi ?? 0)} ${e.lebar}×${e.tinggi}, ${e.shots?.length ?? 0} shot${e.adaSuara ? ", ada suara" : ""}${sumber}${e.catatan ? ` · ${e.catatan}` : ""}`);
-      if (e.transkrip) L.push(`  transkrip: aset/${e.transkrip.replace(/\\/g, "/")}`);
+      if (e.transkrip) L.push(`  transkrip: ${rel}/${e.transkrip.replace(/\\/g, "/")}`);
     }
+  };
+  for (const e of idx.files) baris(e, "aset");
+  if (idxL?.files.length) {
+    L.push("", "## Perpustakaan footage bersama (aset-saya/footage — kode berawalan L)");
+    for (const e of idxL.files) baris(e, "aset-saya/footage");
   }
-  L.push("", "## Memakai", `- klip: npm run ainemo -- klip ${slug} <id-shot> [--mulai m:ss --selesai m:ss] [--suara]`, `- foto: npm run ainemo -- foto ${slug} <kode> [--potong | --siluet]`, "- hasil ada di aset/.pakai/ → di scene.json dirujuk sebagai \"aset/<nama>\"");
+  L.push("", "## Memakai", `- klip: npm run ainemo -- klip ${slug} <id-shot, mis. V1-03 / LV2-05> [--mulai m:ss --selesai m:ss] [--suara]`, `- foto: npm run ainemo -- foto ${slug} <kode, mis. F2 / LF1> [--potong | --siluet | --kedalaman | --buram-wajah]`, "- hasil ada di aset/.pakai/ → di scene.json dirujuk sebagai \"aset/<nama>\" (klip dari pustaka disalin ke proyek)");
   return L.join("\n") + "\n";
 };
 
-const bacaIndeks = (slug: string) => {
-  const A = dirAset(slug);
-  if (!existsSync(A.indeks)) throw new Error(`indeks belum ada — jalankan: npm run ainemo -- aset ${slug}`);
-  return JSON.parse(readFileSync(A.indeks, "utf8")) as IndeksAset;
+/** file aset berdasarkan kode: proyek (V1, F2) atau perpustakaan footage bersama (LV1, LF2) */
+const cariAset = (slug: string, kode: string, jenis: "foto" | "video") => {
+  const pustaka = kode.startsWith("L");
+  const A = pustaka ? folderFootage() : folderProyek(slug);
+  if (!existsSync(A.indeks)) throw new Error(pustaka ? "perpustakaan footage belum diindeks — jalankan: npm run ainemo -- footage --transkrip" : `indeks belum ada — jalankan: npm run ainemo -- aset ${slug}`);
+  const idx = JSON.parse(readFileSync(A.indeks, "utf8")) as IndeksAset;
+  const e = idx.files.find((x) => x.kode === kode && x.jenis === jenis);
+  if (!e) throw new Error(`${jenis} ${kode} tidak ada di indeks ${A.nama}`);
+  return { e, path: join(A.d, e.file), A };
 };
+
 
 /** potong klip pendek dari shot (atau rentang bebas di dalam video yang sama) → aset/.pakai/<id>.mp4 */
 export const potongKlip = (slug: string, id: string, opsi: { mulai?: number; selesai?: number; suara?: boolean; nama?: string }) => {
   const A = dirAset(slug);
-  const idx = bacaIndeks(slug);
-  const kodeV = id.split("-")[0];
-  const e = idx.files.find((x) => x.kode === kodeV && x.jenis === "video");
-  if (!e) throw new Error(`video ${kodeV} tidak ada di indeks`);
+  const { e, path: berkas } = cariAset(slug, id.split("-")[0], "video");
   const sh = e.shots?.find((s) => s.id === id);
   const a = opsi.mulai ?? sh?.mulai;
   const b = opsi.selesai ?? sh?.selesai;
   if (a === undefined || b === undefined || b <= a) throw new Error(`rentang klip tidak valid untuk ${id}`);
   mkdirSync(A.pakai, { recursive: true });
   const out = join(A.pakai, `${opsi.nama ?? id}.mp4`);
-  const args = ["-hide_banner", "-v", "error", "-y", "-ss", a.toFixed(2), "-to", b.toFixed(2), "-i", join(A.d, e.file), "-vf", "scale='min(1080,iw)':-2,fps=30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart"];
+  const args = ["-hide_banner", "-v", "error", "-y", "-ss", a.toFixed(2), "-to", b.toFixed(2), "-i", berkas, "-vf", "scale='min(1080,iw)':-2,fps=30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart"];
   args.push(...(opsi.suara && e.adaSuara ? ["-c:a", "aac", "-b:a", "160k"] : ["-an"]), out);
   execFileSync("ffmpeg", args);
   return { out, durasi: b - a, sumber: e.sumber, tautan: e.tautan };
@@ -298,12 +423,11 @@ export const siapkanFoto = async (
 ) => {
   const A = dirAset(slug);
   const log = opsi.log ?? (() => {});
-  const idx = bacaIndeks(slug);
-  const e = idx.files.find((x) => x.kode === kode && x.jenis === "foto");
-  if (!e) throw new Error(`foto ${kode} tidak ada di indeks`);
+  const { e, path: asal } = cariAset(slug, kode, "foto");
   mkdirSync(A.pakai, { recursive: true });
+  mkdirSync(A.mini, { recursive: true });
   const sharp = (await import("sharp")).default;
-  let src = join(A.d, e.file);
+  let src = asal;
   const hasil: string[] = [];
   if (opsi.buramWajah !== undefined && opsi.buramWajah !== false) {
     const { deteksiWajah, buramWajah } = await import("./model-lokal.ts");
@@ -335,12 +459,12 @@ export const siapkanFoto = async (
 /** daftar wajah di foto + pratinjau bernomor (.indeks/<kode>-wajah.jpg) — AI melihatnya untuk memilih yang diburamkan */
 export const periksaWajah = async (slug: string, kode: string, log: (s: string) => void) => {
   const A = dirAset(slug);
-  const e = bacaIndeks(slug).files.find((x) => x.kode === kode && x.jenis === "foto");
-  if (!e) throw new Error(`foto ${kode} tidak ada di indeks`);
+  const { path: asal } = cariAset(slug, kode, "foto");
+  mkdirSync(A.mini, { recursive: true });
   const { deteksiWajah, pratinjauWajah } = await import("./model-lokal.ts");
-  const w = await deteksiWajah(join(A.d, e.file), log);
+  const w = await deteksiWajah(asal, log);
   const out = join(A.mini, `${kode}-wajah.jpg`);
-  await pratinjauWajah(join(A.d, e.file), w, out);
+  await pratinjauWajah(asal, w, out);
   return { wajah: w, pratinjau: out };
 };
 
@@ -555,7 +679,7 @@ export type Belanja = {
 export const jalankanBelanja = async (slug: string, opsi: { jumlah: number; log: (s: string) => void }) => {
   const A = dirAset(slug);
   const f = join(A.d, "belanja.json");
-  if (!existsSync(f)) throw new Error(`aset/belanja.json belum ada — AI menulisnya dari narasi (lihat references/dokumenter.md)`);
+  if (!existsSync(f)) throw new Error(`aset/belanja.json belum ada — AI menulisnya dari narasi (lihat styles/explainer-dokumenter/PANDUAN-ADEGAN.md)`);
   const daftar = (JSON.parse(readFileSync(f, "utf8")) as { kebutuhan: Belanja[] }).kebutuhan;
   const sebelum = () => new Set(readdirSync(A.d));
   for (const b of daftar) {
