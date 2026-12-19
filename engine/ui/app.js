@@ -2337,7 +2337,6 @@ const TRANSISI_INFO = [
   ["glitch", "Glitch VHS", "Gangguan video lama — khusus montase arsip", 13.8],
   ["cahaya", "Bocoran cahaya", "Cahaya film hangat menyapu layar (pengganti kilat putih)", 15.0],
   ["iris", "Iris", "Lingkaran membuka dari tengah, seperti sorotan detektif", 16.7],
-  ["zoom-mundur", "Zoom mundur", "Kamera menjauh: adegan lama mengecil, yang baru terungkap", 18.3],
   ["putar", "Putar", "Whip berputar dengan buram, berganti di puncak putaran", 20.0],
   ["tirai", "Tirai", "Adegan baru terbuka lewat bilah-bilah tirai berurutan", 21.5],
 ];
@@ -2369,9 +2368,22 @@ const renderPustaka = async () => {
         <select data-pus-ubah="${esc(x.id)}">${Object.entries(MOOD_LABEL).map(([k, n]) => `<option value="${k}" ${x.mood === k ? "selected" : ""}>${esc(n)}${x.moodAsli === k && x.mood !== k ? " (otomatis)" : ""}</option>`).join("")}</select>
         <span class="chip" title="${esc(x.tautan ?? "")}">${esc(x.sumber)} · ${esc(x.lisensi)}</span>${bintang(x.id)}</div>`).join("") || `<p class="muted">Tidak ada yang cocok.</p>`}</div>`;
   } else if (u.tab === "transisi") {
-    isi = `<p class="hint">Transisi dipilih otomatis oleh "sutradara transisi": tidak pernah sama 2× berturut-turut, arah selalu berganti, transisi berat dijatah. Klik nama untuk melihat contohnya.</p>
-      <video id="pus-trans-video" controls preload="metadata" src="${pusUrl("pustaka/transisi/contoh.mp4")}" style="max-width:300px;float:right;margin:0 0 12px 12px" onerror="this.remove()"></video>
-      <div class="pus-list">${TRANSISI_INFO.map(([id, n, d, t]) => `<div class="pus-row"><button class="btn sm" data-pus-trans="${t}">▶</button><div class="pus-main"><b>${esc(n)}</b> <span class="muted">${esc(id)}</span><div class="hint">${esc(d)}</div></div></div>`).join("")}</div>`;
+    // PRATINJAU TRANSISI (pemilik 2026-12-19): klip ±1 dtk per jenis + 👍 suka / 👎 tidak suka (👎 = tidak pernah dipakai lagi)
+    const T = (S.transisi = S.transisi || (await api("/api/transisi").catch(() => ({ jenis: [], suka: [], tolak: [], dihapus: [] }))));
+    const info = Object.fromEntries(TRANSISI_INFO.map(([id, n, d]) => [id, [n, d]]));
+    isi = `<p class="hint">Transisi dipilih otomatis oleh "sutradara transisi": tidak pernah sama 2× berturut-turut dan arahnya selalu berganti. Tonton klipnya, lalu tandai: <b>👍 Suka</b> = lebih sering dipakai, <b>👎 Tidak suka</b> = tidak pernah dipakai lagi di video berikutnya.</p>
+      <p class="hint">Klip belum muncul? Buka terminal di folder <code>engine</code> studio lalu jalankan <code>npm run ainemo -- pratinjau-transisi</code>.${T.dihapus?.length ? ` Sudah dihapus permanen: ${T.dihapus.map(esc).join(", ")}.` : ""}</p>
+      <div class="pus-trans-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px">${T.jenis
+        .map((id) => {
+          const [n, d] = info[id] ?? [id, ""];
+          const st = T.suka.includes(id) ? "suka" : T.tolak.includes(id) ? "tolak" : "";
+          return `<div class="card" style="padding:8px;${st === "tolak" ? "opacity:.45" : ""}${st === "suka" ? "outline:2px solid var(--aksen,#2fe0c0)" : ""}">
+            <video src="${pusUrl(`pustaka/transisi/${id}.mp4`)}" muted loop autoplay playsinline preload="metadata" style="width:100%;aspect-ratio:9/16;object-fit:cover;background:#000;border-radius:6px" onerror="this.outerHTML='<div class=&quot;muted&quot; style=&quot;aspect-ratio:9/16;display:grid;place-items:center&quot;>klip belum dibuat</div>'"></video>
+            <div><b>${esc(n)}</b> <span class="muted">${esc(id)}</span></div><div class="hint">${esc(d)}</div>
+            <div class="inline"><button class="btn sm ${st === "suka" ? "primary" : "ghost"}" data-trans-nilai="suka" data-trans-jenis="${esc(id)}">👍 Suka</button><button class="btn sm ${st === "tolak" ? "primary" : "ghost"}" data-trans-nilai="tolak" data-trans-jenis="${esc(id)}">👎 Tidak suka</button></div>
+          </div>`;
+        })
+        .join("")}</div>`;
   } else {
     const baris = (x) => `<div class="pus-row">${putar(x.file, x.id)}<div class="pus-main"><b>${esc(x.nama)}</b> <span class="muted">${fmtSize(x.ukuran)}</span></div>${bintang(x.id)}</div>`;
     isi = `<p class="hint">Aset milikmu sendiri (folder <code>aset-saya</code>, tidak pernah disentuh pembaruan). Pastikan kamu punya hak memakainya secara komersial.</p>
@@ -2386,6 +2398,17 @@ const renderPustaka = async () => {
 };
 document.addEventListener("click", async (e) => {
   if (location.hash !== "#/pustaka") return;
+  const tn = e.target.closest("[data-trans-nilai]");
+  if (tn) {
+    const jenis = tn.dataset.transJenis;
+    const T = S.transisi || { suka: [], tolak: [] };
+    const sekarang = T.suka.includes(jenis) ? "suka" : T.tolak.includes(jenis) ? "tolak" : null;
+    const nilai = sekarang === tn.dataset.transNilai ? null : tn.dataset.transNilai; // klik lagi = batal
+    const r = await api("/api/transisi", { method: "POST", body: JSON.stringify({ jenis, nilai }) }).catch((er) => (alert(er.message), null));
+    if (r) S.transisi = { ...T, suka: r.suka, tolak: r.tolak };
+    renderPustaka();
+    return;
+  }
   const t = e.target.closest("[data-pus-tab],[data-pus-kat],[data-pus-mood],[data-pus-play],[data-pus-fav],[data-pus-trans]");
   if (!t) return;
   const a = $("#pus-audio");

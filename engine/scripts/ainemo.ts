@@ -23,7 +23,8 @@ import { studioDariNaskah } from "../src/scene/studios.ts";
 import { BUNDLE_DIR, makeBundle, renderStills, renderVideo } from "./lib/render.ts";
 import { cekMesin } from "./lib/cek-mesin.ts";
 import { jagaFrame } from "./lib/jaga-frame.ts";
-import { periksaKedip } from "./lib/jaga-kedip.ts";
+import { periksaKedip, kedipDariGambar } from "./lib/jaga-kedip.ts";
+import { hitungSfxAksi } from "./lib/sfx-aksi.ts";
 import { catatSidik, pilihGaram } from "./lib/sidik-visual.ts";
 import { ensureBendera, ensureBumi, ensureDem, ensureDemKotak, ensureGeoData, ensureSat, GEO_TEMPLATES } from "./lib/geo-data.ts";
 import { defaultConcurrency, glMode } from "./lib/mesin.ts";
@@ -37,10 +38,13 @@ import { FORMAT_IDS, FORMATS, formatDariNaskah, isFormat, moodFormat } from "../
 import { ANATOMI_TEMPLATES, ensureAnatomi } from "./lib/anatomi-data.ts";
 import { ambilArtikel, ambilCommons, ambilPexels, detik, dirAset, indeksAset, indeksFootage, jalankanBelanja, periksaWajah, potongKlip, salinAsetPakai, siapkanFoto } from "./lib/aset.ts";
 import { saveSecret } from "./lib/assets.ts";
-import { bacaPustaka, pilihLagu } from "./lib/pustaka.ts";
+import { bacaPilihanTransisi, bacaPustaka, pilihLagu } from "./lib/pustaka.ts";
+import { aturPilihanTransisi } from "../src/scene/sutradara-transisi.ts";
 const pilihLaguId = (id: string) => bacaPustaka().lagu.find((l) => l.id === id && l.terpasang) ?? null;
 import { periksaHukum } from "./lib/penjaga-hukum.ts";
 import { hapusSampah, pindaiSampah, UMUR_JAM } from "./lib/bersih.ts";
+// pilihan 👍/👎 transisi pemilik (Pratinjau transisi, 2026-12-19) — dipakai validator, jendela kedip, & manifest
+aturPilihanTransisi(bacaPilihanTransisi());
 
 const [, , cmd, ...rest] = process.argv;
 const flags: Record<string, string | true> = {};
@@ -60,7 +64,7 @@ for (let i = 0; i < rest.length; i++) {
  */
 const activityFile = (() => {
   const slug = pos[0];
-  if (!slug || !/^[a-z0-9-]+$/.test(slug) || ["new", "catalog", "sfx", "music-test", "demo", "asset", "asset-search", "cek-mesin", "geo-data", "uji-transisi", "bersih"].includes(cmd ?? "")) return null;
+  if (!slug || !/^[a-z0-9-]+$/.test(slug) || ["new", "catalog", "sfx", "music-test", "demo", "asset", "asset-search", "cek-mesin", "geo-data", "uji-transisi", "pratinjau-transisi", "bersih"].includes(cmd ?? "")) return null;
   return join(proj(slug).build, "activity.log");
 })();
 const activity = (line: string) => {
@@ -225,8 +229,12 @@ const prepare = (slug: string, opts: { requireVoice: boolean }) => {
     preparedAt: new Date().toISOString(),
     // studio Geografi: komposisi/kamera/transisi berbeda dari video sebelumnya (docs/riwayat-visual-geo.json)
     visualSalt: pilihGaram(pr, slug, log),
+    transisi: bacaPilihanTransisi(),
+    // SFX mengikuti isi naskah (pemilik 2026-12-19): bunyi aksi tokoh & benda di detik sentuhannya
+    sfxAksi: hitungSfxAksi(pr, resolveProject(pr, withVoice ? readJson<CaptionWord[]>(p.captions) : [], withVoice ? voiceDur! + tailSec(pr) : pr.durationSec, VIDEO.fps), VIDEO.fps),
   };
   writeFileSync(join(p.publicDir, "manifest.json"), JSON.stringify(manifest, null, 2));
+  if (manifest.sfxAksi?.length) log(`• SFX aksi: ${manifest.sfxAksi.length} bunyi (${[...new Set(manifest.sfxAksi.map((x) => x.id))].join(", ")})`);
   const nAset = salinAsetPakai(slug, p.publicDir); // studio 3D Explainer Documentary: klip & foto pilihan
   if (nAset) log(`• aset nyata: ${nAset} file → public/projects/${slug}/aset/`);
   log(`✔ prepare ${slug}: suara ${withVoice ? `${voiceDur!.toFixed(1)} dtk` : "—"}, musik ${music.user ? "milik pengguna" : "generator"}`);
@@ -645,6 +653,23 @@ const main = async () => {
       reportQa(r.qa, join(p.stills, "qa.json"));
       const bad = reportCoverage(r.files, meta, join(p.stills, "report.json"));
       if (bad) log(`✖ ${bad} still melanggar aturan layar penuh — tambah objek latar / ganti set / ubah kamera`);
+      // CEK KEDIP DARI STILL (ide di-ACC pemilik 2026-12-19): f, f+1, f+2 tiap adegan → sel bolak-balik; ±1 menit
+      if (meta && !flags["tanpa-kedip"]) {
+        const dirK = join(p.build, "kedip-still");
+        const lanjut = meta.flatMap((m) => [m.frame + 1, m.frame + 2]);
+        log(`• cek kedip: ${lanjut.length} frame tambahan (2 per adegan)…`);
+        const rk = await renderStills({ serveUrl, compId: "Ainemo", inputProps: { slug, style: styleFlag() }, frames: lanjut, outDir: dirK, prefix: "k", scale: Number(flags.scale ?? 0.5), log: () => {} });
+        let nK = 0;
+        meta.forEach((m, i) => {
+          const pos = kedipDariGambar(r.files[i], rk.files[i * 2], rk.files[i * 2 + 1]);
+          if (pos.length) {
+            nK++;
+            log(`✖ [QA] kedip (still) adegan "${m.id}" f${m.frame}–${m.frame + 2} · posisi ${pos.slice(0, 4).join(", ")}${pos.length > 4 ? ", …" : ""}`);
+          }
+        });
+        rmSync(dirK, { recursive: true, force: true });
+        log(nK ? `✖ cek kedip: ${nK} adegan berkedip — perbaiki sebelum render penuh` : "✔ cek kedip: tidak ada adegan yang berkedip di still");
+      }
       break;
     }
     case "storyboard": {
@@ -976,6 +1001,31 @@ const main = async () => {
       }
       break;
     }
+    case "pratinjau-transisi": {
+      // PRATINJAU TRANSISI (ide di-ACC pemilik 2026-12-19): satu klip ±1 dtk per jenis → public/pustaka/transisi/<jenis>.mp4,
+      // diputar di studio 🎧 Pustaka → 🎞 Transisi untuk ditandai 👍 / 👎. Dirender di GPU PC pemilik (CMD), tanpa suara.
+      const { JADWAL_CONTOH } = await import("../src/dokumenter/uji-transisi-daftar.ts");
+      const { DURASI_TRANSISI } = await import("../src/scene/sutradara-transisi.ts");
+      const dir = join(ENGINE, "public", "pustaka", "transisi");
+      mkdirSync(dir, { recursive: true });
+      const serveUrl = await makeBundle(log);
+      const contoh = join(dir, "contoh.mp4");
+      await renderVideo({ serveUrl, compId: "UjiTransisi", inputProps: {}, output: contoh, concurrency: Number(flags.concurrency ?? 6), log });
+      const jadwal: { jenis: string; detik: number }[] = [];
+      for (const { jenis, akhir } of JADWAL_CONTOH) {
+        const T = DURASI_TRANSISI[jenis as keyof typeof DURASI_TRANSISI] ?? 15;
+        const a = Math.max(0, akhir - T - 6) / VIDEO.fps;
+        const lama = Math.max(1, (T + 18) / VIDEO.fps);
+        const out = join(dir, `${jenis}.mp4`);
+        const r = spawnSync("ffmpeg", ["-hide_banner", "-v", "error", "-y", "-ss", a.toFixed(3), "-i", contoh, "-t", lama.toFixed(3), "-an", "-vf", "scale=360:-2", "-c:v", "libx264", "-crf", "23", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out], { stdio: "inherit" });
+        if (r.status !== 0) die(`ffmpeg gagal memotong klip ${jenis}`);
+        jadwal.push({ jenis, detik: +a.toFixed(2) });
+        log(`✔ ${jenis} → public/pustaka/transisi/${jenis}.mp4`);
+      }
+      writeFileSync(join(dir, "jadwal.json"), JSON.stringify(jadwal, null, 2));
+      log(`✔ ${jadwal.length} klip pratinjau transisi — buka studio 🎧 Pustaka → 🎞 Transisi untuk menandai 👍 / 👎`);
+      break;
+    }
     case "bersih": {
       // ATURAN KEBERSIHAN FOLDER (pemilik 2026-12-18): tanpa --hapus hanya laporan; --hapus setelah pemilik setuju
       const d = pindaiSampah();
@@ -1033,6 +1083,14 @@ const main = async () => {
       log(`→ buramkan: npm run ainemo -- foto ${slug} ${kode} --buram-wajah [--wajah 1,3]   (tanpa --wajah = semua)`);
       break;
     }
+    case "cari-foto": {
+      // lapis 3 Pabrik Adegan (2026-12-19): foto benda nyata CC0/CC BY → aset/.pakai (latar dipotong) + kredit otomatis
+      const slug = need(pos[0], "slug");
+      const kata = need(pos.slice(1).join(" "), 'kata kunci benda (bahasa Inggris lebih banyak hasil), mis. "plate of rice"');
+      const { unduhFotoBebas } = await import("./lib/cari-foto.ts");
+      await unduhFotoBebas(slug, kata, { nama: typeof flags.nama === "string" ? flags.nama : undefined, potong: !flags["tanpa-potong"], pilih: typeof flags.pilih === "string" ? Number(flags.pilih) : 0, log });
+      break;
+    }
     case "foto": {
       const slug = need(pos[0], "slug");
       const kode = need(pos[1], "kode foto (mis. F3)");
@@ -1045,6 +1103,7 @@ const main = async () => {
       log(`ainemo — perintah:
   new <slug> --title "…" --category "…" --duration 60|80|100|120 [--format penjelasan|mitos-fakta|what-if|how-to|kisah]
   naskah <slug>                  tulis elevenlabs/narasi.txt (siap tempel ke ElevenLabs)
+  cari-foto <slug> <benda…> [--nama x] [--tanpa-potong] [--pilih n]   foto benda nyata CC0/CC BY (Openverse → Wikimedia), latar dipotong → aset/.pakai, kredit otomatis
   paket <slug>                   paket unggah 4 platform dari paket.json → output/<tanggal>/<slug>/ (satu folder dengan MP4 + SRT)
   asset-search <kata…>           cari model 3D CC0 di Poly Haven
   asset <id|skf:uid> [--res 1k]  unduh model (Poly Haven / Sketchfab) → public/assets/models/ (+ LICENSE.json)
@@ -1077,6 +1136,7 @@ const main = async () => {
   ambil-aset [<slug>] --pexels-key <key>   simpan API key Pexels
   klip <slug> <id-shot> [--mulai m:ss --selesai m:ss] [--suara]   potong klip → aset/.pakai/
   foto <slug> <kode> [--potong | --siluet] [--buram-wajah [--wajah 1,3]] [--kedalaman]   siapkan foto → aset/.pakai/
+  pratinjau-transisi             klip ±1 dtk per jenis transisi → studio 🎧 Pustaka → 🎞 Transisi (tandai 👍 / 👎)
   uji-transisi [slug…]           render klip uji transisi modern proyek projects/uji-tr-* → output/uji/transisi-<studio>.mp4
   cek-hukum <slug>               penjaga hukum: angka di narasi wajib bersumber, kata tuduhan wajib berstatus hukum
   belanja <slug> [--jumlah 2]    ambil otomatis kebutuhan footage di aset/belanja.json → aset/BELANJA.md (sisa untuk pemilik)

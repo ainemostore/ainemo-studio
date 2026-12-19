@@ -13,6 +13,7 @@
  * Sumber (## Sumber di script.md) dan kredit model 3D CC BY ditambahkan otomatis.
  */
 import { ANATOMI_CREDIT, ANATOMI_TEMPLATES } from "./anatomi-data.ts";
+import { kreditFotoDipakai } from "./cari-foto.ts";
 import { proj } from "./paths.ts";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -86,6 +87,8 @@ export const readCredits = (slug: string, sceneJson: string) => {
     const l = JSON.parse(readFileSync(f, "utf8")) as { credit?: string | null };
     if (l.credit) credits.push(l.credit);
   }
+  // kartu foto (lapis 3 Pabrik Adegan, 2026-12-19): foto CC0/CC BY dari cari-foto → kredit penulis & lisensi
+  credits.push(...kreditFotoDipakai(slug, sceneJson));
   // musik pustaka (CC0, kredit tidak wajib tapi dicantumkan sebagai bukti lisensi)
   const mj = join(proj(slug).build, "music.json");
   if (existsSync(mj)) {

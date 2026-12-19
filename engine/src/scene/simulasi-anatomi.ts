@@ -36,3 +36,20 @@ export const simulasiDipakai = (params: Record<string, unknown> | undefined): Si
   const wajib = fokusDariParams(params).map((k) => SIMULASI_ORGAN[k]).filter(Boolean) as Simulasi[];
   return [...new Set([...tulis, ...wajib])];
 };
+
+/** templat `sehat-vs-rusak` (tahap 3, 2026-12-19): jenis kerusakan & organ yang boleh (organ tunggal, bukan sistem seluruh tubuh) */
+export const JENIS_RUSAK = ["tar", "lemak", "keras", "radang", "susut", "bengkak"] as const;
+export type JenisRusak = (typeof JENIS_RUSAK)[number];
+export const RUSAK_BAWAAN: Record<string, JenisRusak> = {
+  paru: "tar",
+  hati: "lemak",
+  jantung: "bengkak",
+  lambung: "radang",
+  usus: "radang",
+  ginjal: "keras",
+  otak: "susut",
+  pankreas: "radang",
+  limpa: "bengkak",
+  "kandung-kemih": "radang",
+};
+export const ORGAN_SEHAT_RUSAK = Object.keys(RUSAK_BAWAAN);

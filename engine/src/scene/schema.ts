@@ -214,4 +214,8 @@ export type Manifest = {
   preparedAt: string;
   /** garam rencana visual studio Geografi (sidik visual beda dari video sebelumnya, pemilik 2026-12-17) */
   visualSalt?: number;
+  /** pilihan transisi pemilik (👍/👎 Pratinjau transisi, 2026-12-19) — dibaca sutradara transisi */
+  transisi?: { tolak?: string[]; suka?: string[] };
+  /** SFX aksi otomatis (gerak tokoh + benda → bunyi pustaka di detik sentuhan; scripts/lib/sfx-aksi.ts, 2026-12-19) */
+  sfxAksi?: { frame: number; file: string; volume: number; id: string }[];
 };

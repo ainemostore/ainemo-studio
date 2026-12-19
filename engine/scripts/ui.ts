@@ -25,7 +25,8 @@ import { ainemoKey, anthropicKey, saveSecret, sketchfabToken } from "./lib/asset
 import { readMesin } from "./lib/mesin.ts";
 import { paketDir } from "./lib/paket.ts";
 import { BRAND, ENGINE, OUTPUT, PROJECTS, ROOT, findStrayVoice, findUserMusic, listOutput, proj } from "./lib/paths.ts";
-import { bacaPustaka, bacaSaya, DIR_SAYA, fileAman, pasangMusik, simpanSaya } from "./lib/pustaka.ts";
+import { bacaPilihanTransisi, bacaPustaka, bacaSaya, DIR_SAYA, fileAman, pasangMusik, simpanPilihanTransisi, simpanSaya } from "./lib/pustaka.ts";
+import { aturPilihanTransisi, TRANSISI_DILARANG, TRANSISI_MODERN } from "../src/scene/sutradara-transisi.ts";
 import { pindahProyekSuara, slugTerkini } from "./lib/pindah-suara.ts";
 import { edition, isKit, readConfig, writeConfig } from "./lib/edition.ts";
 import { hapusSampah, pindaiSampah, UMUR_JAM } from "./lib/bersih.ts";
@@ -35,6 +36,7 @@ import { pembaruan, sidik } from "./lib/pembaruan.ts";
 import { bacaSetuju, bacaStoryboard, buatTokenPemilik, hashStoryboard } from "./lib/pemilik.ts";
 import { GALERI_DIR, TITIK_GALERI, bacaGaleri, gerbangGaleri, sidikMesin } from "./lib/galeri.ts";
 import { SEMUA_ANDALAN } from "../src/scene/buku-visual.ts";
+aturPilihanTransisi(bacaPilihanTransisi());
 
 /** token persetujuan pemilik (storyboard & galeri): baru tiap studio menyala, hanya diberikan ke proses tombol pemilik */
 const TOKEN_PEMILIK = buatTokenPemilik();
@@ -1802,6 +1804,20 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
   // --- galeri uji Buku Visual Geografi (pemilik 2026-12-17, nomor 4)
   // ------------------------------------------------ PUSTAKA ASET (SFX, musik, transisi; pemilik 2026-12-18)
   if (method === "GET" && path === "/api/pustaka") return send(res, 200, bacaPustaka());
+  // PRATINJAU TRANSISI (pemilik 2026-12-19): 👍 suka / 👎 tidak suka per jenis → aset-saya/transisi-pilihan.json
+  if (method === "GET" && path === "/api/transisi") return send(res, 200, { ...bacaPilihanTransisi(), jenis: TRANSISI_MODERN.filter((j) => !TRANSISI_DILARANG.includes(j)), dihapus: TRANSISI_DILARANG });
+  if (method === "POST" && path === "/api/transisi") {
+    const b = JSON.parse((await readBody(req)) || "{}") as { jenis?: string; nilai?: "suka" | "tolak" | null };
+    if (!b.jenis || !(TRANSISI_MODERN as readonly string[]).includes(b.jenis)) return fail(res, 400, "jenis transisi tidak dikenal");
+    const p = bacaPilihanTransisi();
+    p.suka = p.suka.filter((x) => x !== b.jenis);
+    p.tolak = p.tolak.filter((x) => x !== b.jenis);
+    if (b.nilai === "suka") p.suka.push(b.jenis);
+    if (b.nilai === "tolak") p.tolak.push(b.jenis);
+    simpanPilihanTransisi(p);
+    aturPilihanTransisi(p);
+    return send(res, 200, { ok: true, ...p });
+  }
   if (method === "POST" && path === "/api/pustaka/favorit") {
     const b = JSON.parse((await readBody(req)) || "{}") as { id?: string; on?: boolean };
     if (!b.id) return fail(res, 400, "id kosong");

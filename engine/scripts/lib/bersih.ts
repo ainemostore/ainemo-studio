@@ -7,7 +7,7 @@
  *
  *   A. selalu sampah (umur berapa pun): file sementara `.tmp-*`, `*.tmp`, `*.tmp.js` (di luar ui/ yang sedang dipakai), arsip
  *      kerja `*.tgz` di engine/, docs/, Claude outputs/; salinan staging engine/public/projects/<slug> yang proyeknya sudah tidak ada.
- *   B. artefak uji berumur > UMUR_JAM (24 jam): isi output/uji/, docs/tinjau-*, projects/uji-<…>/build.
+ *   B. artefak uji berumur > UMUR_JAM (24 jam): isi output/uji/, output/<tanggal>/uji-*, docs/tinjau-*, projects/uji-<…>/build.
  *      KECUALI file/folder yang dirujuk sebagai bukti ACC di CLAUDE.md, KEPUTUSAN.md, styles/**\/STYLE.md, atau
  *      .claude/skills/ainemo/references/*.md (nama atau path-nya tertulis di sana).
  *   C. cadangan docs/cadangan-YYYY-MM-DD: hanya 3 terbaru yang disimpan.
@@ -108,6 +108,10 @@ export const pindaiSampah = (): Sampah[] => {
   // B. artefak uji > 24 jam (kecuali bukti yang dirujuk)
   const uji = join(OUTPUT, "uji");
   if (ada(uji)) for (const n of readdirSync(uji)) if (!dirujuk(join(uji, n))) tambah(join(uji, n), "klip uji", true);
+  // hasil render proyek uji di folder tanggal (output/<tanggal>/uji-<…>) juga artefak uji (pemilik 2026-12-19)
+  if (ada(OUTPUT))
+    for (const t of readdirSync(OUTPUT).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)))
+      for (const n of readdirSync(join(OUTPUT, t)).filter((x) => x.startsWith("uji-"))) if (!dirujuk(join(OUTPUT, t, n))) tambah(join(OUTPUT, t, n), "video uji", true);
   const docs = join(ROOT, "docs");
   if (ada(docs))
     for (const n of readdirSync(docs).filter((x) => x.startsWith("tinjau-"))) {

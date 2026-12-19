@@ -93,6 +93,11 @@ export const Soundtrack: React.FC<{
           }}
         />
       ) : null}
+      {(manifest?.sfxAksi ?? []).map((e, i) => (
+        <Sequence key={`aksi-${e.id}-${i}`} from={e.frame} durationInFrames={Math.round(fps * 3)} name={`SFX aksi ${e.id}`} layout="none">
+          <Audio src={staticFile(e.file)} volume={e.volume * a.sfxVolume} />
+        </Sequence>
+      ))}
       {sfx.map((e, i) => (
         <Sequence key={`${e.name}-${i}`} from={Math.max(0, e.frame)} durationInFrames={Math.round(fps * 1.5)} name={`SFX ${e.name}`} layout="none">
           <Audio src={staticFile(`sfx/${e.name}.wav`)} volume={e.volume * a.sfxVolume} />

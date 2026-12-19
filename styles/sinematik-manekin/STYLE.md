@@ -5,6 +5,46 @@ Style bawaan channel ainemo (sejak 2026-12-12, karakter manekin sejak 2026-12-13
 Aturan umum (bahasa, hook, kategori, spesifikasi, teknis, audio, pembersihan, lisensi) tetap dari `CLAUDE.md`.
 Panduan teknis lengkap style ini: `.claude/skills/ainemo/references/sinematik.md` (wajib dibaca sebelum storyboard).
 
+## Pabrik Adegan: gerak dasar & kartu foto (pemilik 2026-12-19 — CLAUDE.md cara kerja no. 12, WAJIB dibaca)
+Adegan WAJIB menggambarkan isi naskah secara nyata: tokoh melakukan aksi yang disebut, memakai benda yang disebut.
+**Gerak apa saja dirakit dari gerak dasar** lewat templat `manekin-aksi` mode rakit (`params.langkah`), tanpa kode adegan baru:
+```json
+{ "cinematic": "manekin-aksi", "params": {
+  "dasar": "duduk",                        // duduk (kursi + meja makan otomatis) | berdiri
+  "latar": "rumah",                        // rumah | dapur | lorong | studio
+  "kamera": "dekat",                       // dekat (kepala + tangan + meja) | lebar | samping | depan
+  "meja": true,
+  "benda": [                               // ruang tokoh: +z depan, +x KIRI tokoh, meja h 0,74 m
+    { "id": "piring", "jenis": "piring", "pos": [0, 0.74, 0.42] },
+    { "id": "sendok", "jenis": "sendok", "pos": [-0.14, 0.743, 0.36] },
+    { "id": "nasgor", "jenis": "foto", "src": "aset/nasi-goreng.png", "pos": [0.15, 0.74, 0.45], "lebar": 0.2 } ],
+  "langkah": [                             // mulai = detik sejak awal adegan; tangan l/r (bawaan r)
+    { "gerak": "ambil", "mulai": 0.4, "tangan": "r", "benda": "sendok", "ke": "sendok" },
+    { "gerak": "raih", "mulai": 1.5, "tangan": "r", "sasaran": [0, 0.775, 0.42] },
+    { "gerak": "suap", "mulai": 2.5, "tangan": "r" },
+    { "gerak": "kunyah", "mulai": 4.0 } ] } }
+```
+- Gerak dasar: `raih` (sentuh), `ambil` (raih + genggam), `letakkan`, `lepas`, `suap` (tangan/benda ke mulut, mulut membuka),
+  `kunyah`, `minum` (butuh benda), `tuang` (butuh benda, `sasaran` = mulut wadah), `tekan`, `putar` (`ke` panel → kenop ikut
+  berputar), `lempar` (butuh benda), `lambai`, `tunjuk`, `angguk`, `lihat`, `turun` (tangan kembali istirahat).
+  Rakit aksi baru dari gerak ini: makan = ambil sendok → raih piring → suap → kunyah; merokok = ambil rokok → suap → turun;
+  minum obat = ambil obat → suap → ambil gelas → minum.
+- Benda prosedural: `piring` (butir nasi asli), `sendok` (terisi nasi otomatis setelah menyentuh piring), `gelas`, `botol`,
+  `bola`, `panel` (tombol & kenop), `wadah` (kotak nasi sisa berembun, bisa diambil), `microwave` (`"nyala": <detik>` = lampu,
+  layar & piring putar menyala; tombol di sisi +x/kiri tokoh). **Benda lain apa pun = `foto`** (lapis 3, jaring pengaman): jalankan dulu
+  `npm run ainemo -- cari-foto <slug> "<benda dalam bahasa Inggris>" --nama <nama>` → foto CC0/CC BY dari Openverse /
+  Wikimedia, latar dipotong otomatis, kredit masuk paket unggah. Validator menolak foto yang belum diunduh.
+- Pembuka video = dunia nyata topik (tokoh melakukan aksi judulnya), BUKAN tokoh berdiri diam.
+- **Bunyi aksi otomatis** (2026-12-19): setiap langkah rakit berbunyi sendiri di detik sentuhannya (lihat CLAUDE.md Audio →
+  SFX mengikuti isi naskah). AI TIDAK perlu menulis SFX untuk aksi; cukup tulis langkah & benda dengan benar.
+- **KUNCI PULANG KE ISTIRAHAT (pemilik 2026-12-19, permanen, tidak bisa dimatikan):** setelah aksi selesai, tangan WAJIB kembali
+  ke posisi sebelum aksi (paha saat duduk, tergantung saat berdiri) — DILARANG tangan tertinggal di piring, gelas, tombol, atau
+  benda lain. Engine memasangnya otomatis (`lengkapiPulang`, `engine/src/cinematic/gerak/daftar-gerak.ts`): (1) akhir rantai
+  aksi tiap tangan → benda yang masih dipegang diletakkan kembali ke tempat asalnya, lalu `turun`; (2) tangan kosong yang diam
+  di luar istirahat > 1 dtk sebelum gerak berikutnya → `turun` dulu. Validator MENOLAK adegan yang berakhir sebelum tangan
+  pulang ("kunci pulang"). AI boleh menulis `letakkan`/`turun` sendiri; yang tidak ditulis dilengkapi engine. Sisakan ±1,7 dtk
+  di akhir adegan untuk pulang (letakkan 0,95 + turun 0,7).
+
 ## Gaya visual: SINEMATIK
 Pemilik channel menetapkan gaya video *Bahaya Merokok* sebagai standar semua topik: subjek literal 3D realistis-modern,
 latar gelap tenang (gradien + grid pemindai + bokeh), kamera selalu bergerak; di layar hanya logo + subtitle. Panduan lengkap:

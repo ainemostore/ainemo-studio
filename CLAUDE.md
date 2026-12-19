@@ -1,4 +1,4 @@
-# ainemo Studio 1.2.2 — pabrik video animasi 3D (Remotion + three.js)
+# ainemo Studio 1.2.3 — pabrik video animasi 3D (Remotion + three.js)
 
 Ini edisi jual ainemo Studio yang dipasang oleh pembeli. "Pemilik channel" / "pengguna" di bawah berarti pembeli ini.
 Baca seluruhnya sebelum bekerja di folder ini.
@@ -212,7 +212,7 @@ Daftar resmi kategori & templat per studio: `engine/src/scene/studios.ts` (dipak
 | 🎬 Sinematik (`sinematik-manekin`) | How to & Survival, Sains & Alam, Sejarah & Rekonstruksi, Psikologi & Kebiasaan, Makanan & Gizi, Uang & Ekonomi | TokohUtama kapsul + Kapsul tambahan | DNA sinematik + grid pemindai, palet per kategori | manekin-aksi, benar-salah, kurva-data, ikon-kaca, stat-hero, crowd-ratio, compare-bars, cycle, hero-headline (+ xray-organ hanya proyek lama "Tubuh & Medis") |
 | ⚙️ Bedah Mekanisme (`bedah-mekanisme`) | Cara Kerja & Mekanisme, Teknologi & Inovasi | TANPA tokoh (fokus mesin) | DNA sinematik + biru-baja/oranye, landasan logam, rak komponen `PanggungBengkel` | cutaway-model, model-showcase, bongkar-mesin, aliran-dalam (+ Bongkar/Cutaway, pustaka kulkas/mobil/lift/jam/chip) |
 | 🌍 Geografi 3D Maps (`geografi-3d`) | Negara & Perbatasan Unik, Perbandingan Ukuran & Skala, Rute & Jalur Dunia, Peta Data & Statistik, Tempat Ekstrem & Flyover, Sejarah di Peta | TokohUtama HANYA untuk skala (`manekin-skala`) | VERSI 2 "Bumi Sinematik" (2026-12-17): globe foto satelit + medan relief gurun emas, HUD data (lihat STYLE.md); VERSI 3 "Atlas 3D Modern" (2026-12-17): Sutradara kamera — negara selalu utuh & di tengah, gerak + transisi selalu baru (sidik visual), storyboard sebelum render | terbang-bumi, peta-dunia, globe, peta-negara, zoom-angkasa, ukuran-asli, manekin-skala, rute, peta-data |
-| 🫀 Anatomi 3D (`anatomi-3d`, 2026-12-17) | Organ & Cara Kerja Tubuh, Penyakit & Pertahanan Tubuh, Kebiasaan & Efek ke Tubuh, Tubuh di Batas Ekstrem | TokohUtama kapsul sebagai pembuka, lalu tubuh kaca hologram | DNA sinematik + tosca medis, laboratorium hologram `PanggungLab` | xray-organ (templat lain menyusul, tahap 3 — lihat STYLE.md & docs/rencana-studio-tubuh.md) |
+| 🫀 Anatomi 3D (`anatomi-3d`, 2026-12-17) | Organ & Cara Kerja Tubuh, Penyakit & Pertahanan Tubuh, Kebiasaan & Efek ke Tubuh, Tubuh di Batas Ekstrem | TokohUtama kapsul sebagai pembuka, lalu tubuh kaca hologram | DNA sinematik + tosca medis, laboratorium hologram `PanggungLab` | xray-organ, jalur-tubuh, sehat-vs-rusak (2026-12-19; tubuh-kaca, potong-organ, mikro, aliran-darah menyusul — lihat STYLE.md & docs/rencana-studio-tubuh.md) |
 | 🔎 3D Explainer Documentary (`explainer-dokumenter`, 2026-12-18) | Berita & Politik, Kasus Kriminal, Misteri Belum Terpecahkan, Sejarah Masa Lalu, Penjelajah Dunia, Penjelajah Waktu, Kisah Brand & Tokoh | TANPA tokoh kapsul (manusia hanya lewat foto/klip nyata; terduga belum terbukti = siluet) | dunia 3D "Meja Investigasi" menerus (`engine/src/dokumenter/dunia-meja.tsx`), terang abu/sepia; Kasus Kriminal & Misteri gelap; subtitle khas gaya yapping guy | dok-judul, dok-foto, dok-berita, dok-angka, dok-lini-masa, dok-peta, dok-kutipan (`engine/src/dokumenter/templat-dok.tsx`; panduan `styles/explainer-dokumenter/PANDUAN-ADEGAN.md`) |
 
 - **Studio Geografi = BUKU VISUAL (pemilik 2026-12-17, wajib):** video hanya dirakit dari adegan andalan kategori
@@ -296,6 +296,16 @@ Gaya lama (hanya bila pemilik memintanya eksplisit): Gaya: `lowpoly` (flatShadin
 - Musik latar, urutan: (1) file musik milik pengguna di `projects/<slug>/audio/`, (2) lagu pustaka sesuai mood (lagu video
   sebelumnya dihindari, `aset-saya/riwayat-musik.json`), (3) generator kode per mood. `- Musik: generator` di kepala script.md
   memaksa generator. Musik di-duck saat narasi; kredit lagu otomatis di paket unggah.
+- **SFX mengikuti isi naskah (pemilik 2026-12-19, KELIMA studio, ketiga mesin AI):** bunyi kejadian yang terlihat di layar dipasang
+  OTOMATIS oleh mesin (`scripts/lib/sfx-aksi.ts` → manifest.sfxAksi). Peta bunyi SEMUA templat: `engine/src/audio/kejadian-bunyi.ts`
+  (foto/kartu ditaruh, stabilo, klik kursor, pena, spidol, benang merah, casing dibuka, baut, motor, aliran, pin & HUD peta,
+  kamera menukik, pindai X-ray, penumpang tiba, organ rusak, data muncul). Templat baru WAJIB didaftarkan (atau `TANPA("alasan")`):
+  validator menolak templat tanpa peta, `kit/uji-paket.ts` menggagalkan rilis bila ada templat tertinggal atau SFX-nya tidak ada di paket.
+  Gerak tokoh mode rakit: gerak tokoh + benda → SFX pustaka tepat di detik sentuhan
+  (sendok di piring, gelas/wadah diletakkan, tombol, kenop, tuang, mengunyah, meneguk, microwave menyala, lempar). Benda/aksi
+  baru WAJIB didaftarkan di tabel PETA file itu; bunyi yang belum ada di pustaka dibuat dengan kode (`sumber: ainemo`).
+  Penekanan narasi (mis. ding saat angka penting) TIDAK otomatis: AI boleh menulis `sfx` adegan HANYA sesekali (maks. 3 per video,
+  di kalimat penekanan), tidak menimpa ucapan.
 - SFX transisi diambil dari pustaka (titik sinkron jatuh di puncak gerak). Pembeli: SFX ikut kit; musik dipasang dari SATU
   ZIP `ainemo-musik-<versi>.zip` (semua mood) (tab Pustaka → Pasang paket musik). Aset milik pengguna di `aset-saya/`.
 

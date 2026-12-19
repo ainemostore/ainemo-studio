@@ -21,6 +21,7 @@ import { TemplatGlobe, TemplatPetaDunia, TemplatPetaNegara } from "./templat-geo
 import { ManekinSkala, PetaData, Rute, UkuranAsli, ZoomAngkasa } from "./templat-geo2.tsx";
 import { TerbangBumi } from "./templat-bumi.tsx";
 import { TEMPLAT_DOK } from "../dokumenter/templat-dok.tsx";
+import { JalurTubuh, SehatRusak } from "./templat-anatomi.tsx";
 
 /** templat umum — dipakai ulang di semua topik (diatur lewat `params`) */
 export const TEMPLATES: Record<string, React.FC<CineProps>> = {
@@ -32,6 +33,8 @@ export const TEMPLATES: Record<string, React.FC<CineProps>> = {
   "hero-headline": HeroHeadline,
   // program B & E (2026-12-14)
   "xray-organ": XrayOrgan,
+  "jalur-tubuh": JalurTubuh,
+  "sehat-vs-rusak": SehatRusak,
   "benar-salah": BenarSalah,
   "cutaway-model": CutawayModel,
   "kurva-data": KurvaData,

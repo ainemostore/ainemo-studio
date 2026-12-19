@@ -1,0 +1,54 @@
+[
+  {
+    "jenis": "tempel",
+    "detik": 0.9
+  },
+  {
+    "jenis": "dorong",
+    "detik": 2.5
+  },
+  {
+    "jenis": "geser-meja",
+    "detik": 3.8
+  },
+  {
+    "jenis": "fokus",
+    "detik": 5.53
+  },
+  {
+    "jenis": "kibas",
+    "detik": 7.47
+  },
+  {
+    "jenis": "tembus",
+    "detik": 8.87
+  },
+  {
+    "jenis": "sobek",
+    "detik": 10.4
+  },
+  {
+    "jenis": "balik",
+    "detik": 12
+  },
+  {
+    "jenis": "glitch",
+    "detik": 13.93
+  },
+  {
+    "jenis": "cahaya",
+    "detik": 15.07
+  },
+  {
+    "jenis": "iris",
+    "detik": 16.8
+  },
+  {
+    "jenis": "putar",
+    "detik": 18.53
+  },
+  {
+    "jenis": "tirai",
+    "detik": 20
+  }
+]

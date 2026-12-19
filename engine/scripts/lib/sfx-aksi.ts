@@ -1,0 +1,82 @@
+/**
+ * SFX MENGIKUTI ISI NASKAH (ide di-ACC pemilik 2026-12-19, semua studio, sama untuk ketiga mesin AI pembeli).
+ * Berlaku di KELIMA studio: kejadian tiap templat (src/audio/kejadian-bunyi.ts) + gerak tokoh mode rakit (di bawah).
+ * Bunyi AKSI yang terlihat di layar dipasang OTOMATIS oleh mesin — bukan ditebak AI: setiap gerak dasar tokoh
+ * (templat manekin-aksi mode rakit) + jenis benda yang dipegang → satu SFX pustaka, tepat di detik sentuhannya
+ * (sendok menyentuh piring, gelas diletakkan, tombol ditekan, microwave menyala, mengunyah, meneguk, …).
+ * Langkah pulang otomatis (kunci pulang) ikut berbunyi. Hasil ditulis `prepare` ke manifest.sfxAksi.
+ * Penekanan narasi (ding saat angka penting) TIDAK otomatis: hanya bila AI menulis params `sfx` adegan, sesekali.
+ */
+import { lengkapiPulang, LAMA_GERAK, type GerakKepala, type GerakTangan } from "../../src/cinematic/gerak/daftar-gerak.ts";
+import type { ProjectSpec } from "../../src/scene/schema.ts";
+import type { ResolvedProject } from "../../src/scene/timing.ts";
+import { bacaPustaka } from "./pustaka.ts";
+import { KEJADIAN_BUNYI } from "../../src/audio/kejadian-bunyi.ts";
+
+export type SfxAksi = { frame: number; file: string; volume: number; id: string };
+type L = { gerak: GerakTangan | GerakKepala; mulai: number; lama?: number; tangan?: "l" | "r"; benda?: string; ke?: string; sasaran?: [number, number, number] };
+type B = { id: string; jenis: string; pos: [number, number, number]; nyala?: number };
+
+/** gerak (+ jenis benda yang dipegang / disentuh) → [id SFX pustaka, titik sentuh (porsi lama gerak), volume] */
+const PETA: Record<string, Record<string, [string, number, number]>> = {
+  ambil: { sendok: ["a-sendok-letak", 0.85, 0.45], gelas: ["w-foley-glass-touch", 0.85, 0.6], botol: ["w-foley-glass-touch", 0.85, 0.55], wadah: ["w-foley-plastic-touch", 0.85, 0.7] },
+  letakkan: { sendok: ["a-sendok-letak", 0.85, 0.7], gelas: ["w-foley-glass-touch", 0.85, 0.75], botol: ["w-foley-glass-touch", 0.85, 0.7], wadah: ["a-wadah-letak", 0.85, 0.8] },
+  "raih-piring": { sendok: ["a-sendok-piring", 0.88, 0.8] },
+  kunyah: { "*": ["a-kunyah", 0.0, 0.55] },
+  minum: { "*": ["a-teguk", 0.42, 0.7] },
+  tuang: { "*": ["a-liquid", 0.32, 0.6] },
+  tekan: { "*": ["w-click-button-soft", 0.45, 0.8] },
+  putar: { "*": ["w-click-latch-soft", 0.32, 0.7] },
+  lempar: { "*": ["w-swish-medium", 0.55, 0.7] },
+};
+
+export const hitungSfxAksi = (project: ProjectSpec, res: ResolvedProject, fps: number): SfxAksi[] => {
+  const kat = new Map(bacaPustaka().sfx.suara.map((s) => [s.id, s]));
+  const out: SfxAksi[] = [];
+  const pasang = (id: string, detik: number, vol: number) => {
+    const s = kat.get(id);
+    if (!s) return;
+    out.push({ id, file: s.file, volume: vol, frame: Math.max(0, Math.round((detik - (s.sinkron ?? 0)) * fps)) });
+  };
+  for (const sc of res.scenes) {
+    const pr = (sc.spec.params ?? {}) as Record<string, unknown>;
+    const t0 = sc.from / fps;
+    const dur = sc.durationInFrames / fps;
+    // kejadian templat (kelima studio, src/audio/kejadian-bunyi.ts)
+    const aturan = sc.spec.cinematic ? KEJADIAN_BUNYI[sc.spec.cinematic] : undefined;
+    if (typeof aturan === "function") {
+      const hud = (sc.visual as { hudPenuh?: number | null } | null)?.hudPenuh;
+      for (const x of aturan({ dur, beats: (sc.spec.beats ?? {}) as Record<string, number>, params: pr, fps, hudDtk: typeof hud === "number" ? hud : null }))
+        if (x.detik >= 0 && x.detik <= dur + 0.3) pasang(x.id, t0 + x.detik, x.vol);
+    }
+    if (sc.spec.cinematic !== "manekin-aksi" || !Array.isArray(pr.langkah)) continue;
+    const benda = (Array.isArray(pr.benda) ? pr.benda : []) as B[];
+    const jenis = new Map(benda.map((b) => [b.id, b.jenis]));
+    const piring = benda.find((b) => b.jenis === "piring");
+    const { langkah } = lengkapiPulang<L>({ langkah: (pr.langkah as L[]).filter((l) => typeof l.mulai === "number"), benda: benda.map((b) => ({ id: b.id, pos: b.pos })) });
+    const pegang: Record<"l" | "r", string | null> = { l: null, r: null };
+    for (const l of langkah) {
+      if (l.mulai > dur) break;
+      const tg = l.tangan ?? "r";
+      const lama = l.lama ?? LAMA_GERAK[l.gerak];
+      const dipegang = pegang[tg] ? (jenis.get(pegang[tg]!) ?? "") : "";
+      let kunci: string = l.gerak;
+      let j = "*";
+      if (l.gerak === "ambil") j = jenis.get(l.benda ?? l.ke ?? "") ?? "";
+      else if (l.gerak === "letakkan") j = dipegang;
+      else if (l.gerak === "raih") {
+        const kePiring = piring && (l.ke === piring.id || (l.sasaran && Math.hypot(l.sasaran[0] - piring.pos[0], l.sasaran[2] - piring.pos[2]) < 0.12));
+        if (kePiring) (kunci = "raih-piring"), (j = dipegang);
+      }
+      const e = PETA[kunci]?.[j] ?? PETA[kunci]?.["*"];
+      if (e) pasang(e[0], t0 + l.mulai + lama * e[1], e[2]);
+      if (l.gerak === "ambil" && l.benda) pegang[tg] = l.benda;
+      if (l.gerak === "letakkan" || l.gerak === "lepas" || l.gerak === "lempar") pegang[tg] = null;
+    }
+    // benda yang menyala sendiri (microwave: params benda "nyala": detik)
+    for (const b of benda) if (b.jenis === "microwave" && typeof b.nyala === "number" && b.nyala < dur) pasang("a-microwave-nyala", t0 + b.nyala - 0.05, 0.75);
+  }
+  // bunyi sama berdekatan (< 0,12 dtk) dilebur
+  out.sort((a, b) => a.frame - b.frame);
+  return out.filter((e, i) => !out.slice(0, i).some((x) => x.id === e.id && Math.abs(x.frame - e.frame) < fps * 0.12));
+};

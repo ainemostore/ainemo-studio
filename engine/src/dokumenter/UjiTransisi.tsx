@@ -7,8 +7,9 @@ import { AbsoluteFill, Img, staticFile, useCurrentFrame } from "remotion";
 import { Butiran, KartuBukti, LatarPetak, SANS, TeksKinetik, type Segmen } from "../kolase/komponen.tsx";
 import { GrafikPena, LiniMasa, Meja, PetaPolaroid } from "./komponen.tsx";
 import { DURASI_TRANSISI, Rangkai, type Adegan, type Masuk } from "./transisi.tsx";
+import { D_CONTOH, URUTAN_TRANSISI } from "./uji-transisi-daftar.ts";
 
-const D = 48;
+const D = D_CONTOH;
 const sg = (t: string, w?: Segmen["warna"]): Segmen => ({ t, gaya: "serif", warna: w });
 const B = (t: string, w?: Segmen["warna"]): Segmen => ({ t, gaya: "besar", warna: w });
 const Teks: React.FC<{ baris: Segmen[][]; seed: number }> = ({ baris, seed }) => (
@@ -33,23 +34,24 @@ const Grafik = () => (
 const Lini = () => <LiniMasa mulai={0} durasi={D} titik={[{ tanggal: "SEPT 2024", nilai: "24,06 jt" }, { tanggal: "MAR 2025", nilai: "23,85 jt" }, { tanggal: "SEPT 2025", nilai: "23,36 jt" }, { tanggal: "MAR 2026", nilai: "22,93 jt" }]} />;
 const Peta = () => <PetaPolaroid a3="IDN" sorot={[105, -8.95, 114.7, -5.8]} catatan="Pulau Jawa:" angka="52,42 %" mulai={0} />;
 
-const DAFTAR: [React.ReactNode, Masuk | undefined][] = [
-  [<Teks seed={1} baris={[[sg("hampir")], [B("23 JUTA", "pink")], [sg("orang miskin")]]} />, undefined],
-  [<Grafik />, { jenis: "tempel", arah: "bawah" }],
-  [<Berita />, { jenis: "dorong", arah: "atas" }],
-  [<Lini />, { jenis: "geser-meja", arah: "kiri" }],
-  [<Teks seed={2} baris={[[sg("garis kemiskinan")], [B("RP669.235", "putih")], [sg("per bulan")]]} />, { jenis: "fokus" }],
-  [<Peta />, { jenis: "kibas", arah: "kanan" }],
-  [<Teks seed={3} baris={[[B("8,07 %", "pink")], [sg("dari penduduk")]]} />, { jenis: "tembus" }],
-  [<Berita />, { jenis: "sobek" }],
-  [<Grafik />, { jenis: "balik", arah: "kiri" }],
-  [<Teks seed={4} baris={[[sg("turun")], [B("430 RIBU", "abu")]]} />, { jenis: "glitch" }],
-  [<Lini />, { jenis: "cahaya" }],
-  [<Teks seed={5} baris={[[sg("tapi")], [B("DESA", "pink")], [sg("masih tertinggal")]]} />, { jenis: "iris" }],
-  [<Peta />, { jenis: "zoom-mundur" }],
-  [<Berita />, { jenis: "putar", arah: "kanan" }],
-  [<Teks seed={6} baris={[[B("52 %", "pink")], [sg("ada di Pulau Jawa")]]} />, { jenis: "tirai", arah: "kanan" }],
+// isi tiap adegan contoh; jenis transisinya dari uji-transisi-daftar.ts (sama dengan perintah pratinjau-transisi)
+const ISI: React.ReactNode[] = [
+  <Teks seed={1} baris={[[sg("hampir")], [B("23 JUTA", "pink")], [sg("orang miskin")]]} />,
+  <Grafik />,
+  <Berita />,
+  <Lini />,
+  <Teks seed={2} baris={[[sg("garis kemiskinan")], [B("RP669.235", "putih")], [sg("per bulan")]]} />,
+  <Peta />,
+  <Teks seed={3} baris={[[B("8,07 %", "pink")], [sg("dari penduduk")]]} />,
+  <Berita />,
+  <Grafik />,
+  <Teks seed={4} baris={[[sg("turun")], [B("430 RIBU", "abu")]]} />,
+  <Lini />,
+  <Teks seed={5} baris={[[sg("tapi")], [B("DESA", "pink")], [sg("masih tertinggal")]]} />,
+  <Berita />,
+  <Teks seed={6} baris={[[B("52 %", "pink")], [sg("ada di Pulau Jawa")]]} />,
 ];
+const DAFTAR: [React.ReactNode, Masuk | undefined][] = URUTAN_TRANSISI.map((m, i) => [ISI[i % ISI.length], m]);
 const ADEGAN: Adegan[] = DAFTAR.map(([isi, masuk], i) => ({ isi, masuk, durasi: D + (i < DAFTAR.length - 1 && DAFTAR[i + 1][1] ? 0 : 0) }));
 export const UJI_TRANSISI_FRAMES = ADEGAN.reduce((a, x) => a + x.durasi, 0);
 

@@ -16,7 +16,7 @@ Panduan adegan & contoh scene.json: `styles/explainer-dokumenter/PANDUAN-ADEGAN.
 - **Suasana** otomatis dari kategori: terang abu/sepia (pengecualian DNA sinematik gelap, keputusan pemilik no. 4);
   **Kasus Kriminal** & **Misteri Belum Terpecahkan** = meja kayu gelap, lampu temaram.
 - **TANPA tokoh kapsul** (keputusan pemilik no. 6). Manusia hanya tampil lewat foto/klip nyata.
-- Transisi: transisi modern palet studio ini (dorong, geser-meja, fokus, tempel, kibas, tembus, zoom-mundur, iris, putar,
+- Transisi: transisi modern palet studio ini (dorong, geser-meja, fokus, tempel, kibas, tembus, iris, putar,
   tirai, sobek, balik, cahaya; `glitch` khusus klip arsip) + gerak kamera meja. Kilat putih TIDAK dipakai.
 - Butiran film + vinyet + cahaya lampu meja di semua adegan.
 

@@ -16,6 +16,7 @@ import { STYLES, VIDEO } from "./scene/catalog.ts";
 import { projectSchema, tailSec, type CaptionWord, type Manifest, type ProjectSpec } from "./scene/schema.ts";
 import { resolveProject } from "./scene/timing.ts";
 import { SceneCanvas } from "./three/SceneCanvas.tsx";
+import { aturPilihanTransisi } from "./scene/sutradara-transisi.ts";
 
 export const ainemoSchema = z.object({
   slug: z.string().describe("folder projects/<slug>"),
@@ -42,6 +43,7 @@ export const calculateAinemoMetadata: CalculateMetadataFunction<AinemoProps> = a
   if (!parsed.success) throw new Error(`scene.json tidak valid:\n${z.prettifyError(parsed.error)}`);
   const captions = manifest.hasVoice ? await fetchJson<CaptionWord[]>(`${base}/captions.json`, `Jalankan: npm run ainemo -- transcribe ${props.slug}`) : [];
   const totalSec = manifest.voiceDurationSec ? manifest.voiceDurationSec + tailSec(parsed.data) : parsed.data.durationSec;
+  aturPilihanTransisi(manifest.transisi);
   const resolved = resolveProject(parsed.data, captions, totalSec, VIDEO.fps, props.style, { slug: props.slug, salt: manifest.visualSalt ?? 0 });
   return {
     durationInFrames: resolved.durationInFrames,
@@ -52,6 +54,7 @@ export const calculateAinemoMetadata: CalculateMetadataFunction<AinemoProps> = a
 export const AinemoVideo: React.FC<AinemoProps> = ({ slug, style, project, captions = [], manifest = null }) => {
   if (!project) throw new Error("project belum dimuat (calculateMetadata)");
   const totalSec = manifest?.voiceDurationSec ? manifest.voiceDurationSec + tailSec(project) : project.durationSec;
+  aturPilihanTransisi(manifest?.transisi);
   const resolved = useMemo(() => resolveProject(project, captions, totalSec, VIDEO.fps, style, { slug, salt: manifest?.visualSalt ?? 0 }), [project, captions, totalSec, style, slug, manifest]);
 
   return (

@@ -4,9 +4,13 @@ import { z } from "zod";
 import { CATEGORIES, FORBIDDEN_PRIMITIVES, PROPS, VIDEO } from "../../src/scene/catalog.ts";
 import { projectSchema, type CaptionWord, type ProjectSpec } from "../../src/scene/schema.ts";
 import { resolveProject, resolveStyle } from "../../src/scene/timing.ts";
+import { transisiDitolak } from "../../src/scene/sutradara-transisi.ts";
+import { KEJADIAN_BUNYI } from "../../src/audio/kejadian-bunyi.ts";
 import { countWords } from "./captions.ts";
 import { kategoriDiterima, STUDIOS, studioDariKategori, studioDariNaskah, studioDariTemplat } from "../../src/scene/studios.ts";
-import { fokusDariParams, isSimulasi, SIMULASI, simulasiDipakai } from "../../src/scene/simulasi-anatomi.ts";
+import { fokusDariParams, isSimulasi, JENIS_RUSAK, ORGAN_SEHAT_RUSAK, SIMULASI, simulasiDipakai } from "../../src/scene/simulasi-anatomi.ts";
+import { hentiJalur, NAMA_JALUR } from "../../src/cinematic/anatomi-jalur.ts";
+import { BUTUH_BENDA, GERAK_KEPALA, GERAK_TANGAN, lengkapiPulang } from "../../src/cinematic/gerak/daftar-gerak.ts";
 /** kunci organ templat xray-organ (sama dengan ORGAN_TUBUH di src/cinematic/anatomi-nyata.tsx) */
 const ORGAN_ANATOMI = ["jantung", "paru", "otak", "hati", "lambung", "usus", "ginjal", "kandung-kemih", "limpa", "pankreas", "kerongkongan", "mata", "tulang", "otot", "arteri", "vena", "saraf"];
 import { periksaGeo, type KotaRingkas } from "../../src/scene/periksa-geo.ts";
@@ -77,15 +81,37 @@ export const validateProject = (opts: {
   for (const s of opts.scriptMd ? p.scenes : []) {
     if (!s.cinematic) continue;
     const pemilik = studioDariTemplat(s.cinematic);
-    if (pemilik && pemilik !== studio && !(S.templatLama ?? []).includes(s.cinematic)) errors.push(`adegan "${s.id}": templat "${s.cinematic}" milik studio ${STUDIOS[pemilik].nama}, tidak boleh dipakai di studio ${S.nama}`);
+    if (pemilik && pemilik !== studio && !(S.templatLama ?? []).includes(s.cinematic) && !(S.templatPinjam ?? []).includes(s.cinematic)) errors.push(`adegan "${s.id}": templat "${s.cinematic}" milik studio ${STUDIOS[pemilik].nama}, tidak boleh dipakai di studio ${S.nama}`);
   }
   info.push(`studio ${S.nama} (${studio})`);
+  // PETA BUNYI (pemilik 2026-12-19): setiap templat wajib terdaftar di src/audio/kejadian-bunyi.ts
+  for (const sc of p.scenes) if (sc.cinematic && !KEJADIAN_BUNYI[sc.cinematic]) errors.push(`adegan "${sc.id}": templat "${sc.cinematic}" belum punya peta bunyi — daftarkan di engine/src/audio/kejadian-bunyi.ts (atau TANPA("alasan"))`);
+  for (const s of p.scenes) if (transisiDitolak().includes(String(s.transition ?? ""))) errors.push(`adegan "${s.id}": transisi "${String(s.transition)}" ditolak pemilik (dihapus / 👎 di Pratinjau transisi) — pakai "otomatis" atau jenis lain`);
   // studio Anatomi 3D (pemilik 2026-12-18): pembuka tokoh kapsul → pindai wajib di adegan bedah pertama; nama organ &
   // simulasi harus dikenal (simulasi organ yang disorot dipasang otomatis oleh templat)
   if (opts.scriptMd && studio === "anatomi-3d") {
+    // adegan bedah = semua templat tubuh studio ini (tahap 3, 2026-12-19: + jalur-tubuh, sehat-vs-rusak); yang pertama WAJIB
+    // xray-organ dengan pembuka kapsul (transisi pindai yang sudah di-ACC)
+    const semuaBedah = p.scenes.filter((s) => STUDIOS["anatomi-3d"].templat.includes(s.cinematic ?? ""));
+    if (semuaBedah.length && (semuaBedah[0].cinematic !== "xray-organ" || (semuaBedah[0].params as Record<string, unknown> | undefined)?.pembuka !== "kapsul"))
+      errors.push(`adegan "${semuaBedah[0].id}": adegan bedah pertama WAJIB templat xray-organ dengan params.pembuka "kapsul" (tokoh kapsul berdiri tegap lalu dipindai jadi tubuh bedah)`);
+    for (const s of p.scenes.filter((x) => x.cinematic === "jalur-tubuh")) {
+      const pr = (s.params ?? {}) as Record<string, unknown>;
+      const j = typeof pr.jalur === "string" ? pr.jalur : "";
+      if (!NAMA_JALUR.includes(j)) errors.push(`adegan "${s.id}": params.jalur wajib salah satu: ${NAMA_JALUR.join(", ")}`);
+      else
+        for (const k of ["dari", "sampai"] as const)
+          if (pr[k] !== undefined && !hentiJalur(j).includes(String(pr[k]))) errors.push(`adegan "${s.id}": params.${k} "${String(pr[k])}" bukan perhentian jalur ${j} (pilihan: ${hentiJalur(j).join(", ")})`);
+      if (pr.warna !== undefined && !/^#[0-9a-f]{6}$/i.test(String(pr.warna))) errors.push(`adegan "${s.id}": params.warna harus kode hex 6 digit, mis. "#ffd36b"`);
+      if (Array.isArray(pr.fokus)) for (const k of pr.fokus as string[]) if (!ORGAN_ANATOMI.includes(k)) errors.push(`adegan "${s.id}": organ "${k}" tidak dikenal (pilihan: ${ORGAN_ANATOMI.join(", ")})`);
+    }
+    for (const s of p.scenes.filter((x) => x.cinematic === "sehat-vs-rusak")) {
+      const pr = (s.params ?? {}) as Record<string, unknown>;
+      if (!ORGAN_SEHAT_RUSAK.includes(String(pr.organ))) errors.push(`adegan "${s.id}": params.organ wajib salah satu: ${ORGAN_SEHAT_RUSAK.join(", ")}`);
+      if (pr.rusak !== undefined && !(JENIS_RUSAK as readonly string[]).includes(String(pr.rusak))) errors.push(`adegan "${s.id}": params.rusak "${String(pr.rusak)}" tidak dikenal (pilihan: ${JENIS_RUSAK.join(", ")})`);
+      if (pr.tata !== undefined && !["auto", "samping", "atas-bawah"].includes(String(pr.tata))) errors.push(`adegan "${s.id}": params.tata pilihan auto, samping, atas-bawah`);
+    }
     const bedah = p.scenes.filter((s) => s.cinematic === "xray-organ");
-    if (bedah.length && (bedah[0].params as Record<string, unknown> | undefined)?.pembuka !== "kapsul")
-      errors.push(`adegan "${bedah[0].id}": adegan bedah pertama WAJIB params.pembuka "kapsul" (tokoh kapsul berdiri tegap lalu dipindai jadi tubuh bedah)`);
     for (const s of bedah) {
       const pr = s.params as Record<string, unknown> | undefined;
       for (const k of fokusDariParams(pr)) if (!ORGAN_ANATOMI.includes(k)) errors.push(`adegan "${s.id}": organ "${k}" tidak dikenal (pilihan: ${ORGAN_ANATOMI.join(", ")})`);
@@ -192,6 +218,50 @@ export const validateProject = (opts: {
     `kategori ${p.category} → gaya default ${CATEGORIES[p.category].style}, mood ${p.mood ?? CATEGORIES[p.category].mood}; gaya terpakai: ${styles.join(", ")}`,
   );
   info.push(`${p.scenes.length} adegan, total ${totalSec.toFixed(1)} dtk`);
+  // mode rakit manekin-aksi (Pabrik Adegan tahap 1, 2026-12-19): gerak dasar, benda, urutan pegang
+  for (const s of p.scenes.filter((x) => x.cinematic === "manekin-aksi" && Array.isArray((x.params as Record<string, unknown> | undefined)?.langkah))) {
+    const pr = s.params as Record<string, unknown>;
+    const benda = Array.isArray(pr.benda) ? (pr.benda as { id?: string; jenis?: string; pos?: unknown }[]) : [];
+    const JENIS = ["piring", "sendok", "gelas", "botol", "bola", "panel", "wadah", "microwave", "foto"];
+    for (const b of benda) {
+      if (!b.id || !JENIS.includes(String(b.jenis))) errors.push(`adegan "${s.id}": benda butuh id & jenis salah satu: ${JENIS.join(", ")}`);
+      if (!Array.isArray(b.pos) || b.pos.length !== 3) errors.push(`adegan "${s.id}": benda "${b.id}" butuh pos [x, y, z]`);
+      if (b.jenis === "foto") {
+        const src = String((b as { src?: unknown }).src ?? "");
+        if (!src.startsWith("aset/")) errors.push(`adegan "${s.id}": benda foto "${b.id}" butuh src "aset/<file>" (buat dengan: npm run ainemo -- cari-foto <slug> "<benda>")`);
+        else if (opts.dirAset && !existsSync(join(opts.dirAset, src.slice(5)))) errors.push(`adegan "${s.id}": foto ${src} belum ada di aset/.pakai — jalankan: npm run ainemo -- cari-foto <slug> "<benda>"`);
+      }
+    }
+    const ids = new Set(benda.map((b) => b.id));
+    const dipegang = { l: null as string | null, r: null as string | null };
+    for (const l of [...(pr.langkah as Record<string, unknown>[])].sort((a, b) => Number(a.mulai) - Number(b.mulai))) {
+      const g = String(l.gerak);
+      if (![...GERAK_TANGAN, ...GERAK_KEPALA].includes(g as never)) {
+        errors.push(`adegan "${s.id}": gerak "${g}" tidak dikenal (gerak dasar: ${[...GERAK_TANGAN, ...GERAK_KEPALA].join(", ")})`);
+        continue;
+      }
+      if (typeof l.mulai !== "number") errors.push(`adegan "${s.id}": langkah "${g}" butuh "mulai" (detik)`);
+      for (const k of ["benda", "ke"] as const) if (l[k] !== undefined && !ids.has(String(l[k]))) errors.push(`adegan "${s.id}": langkah "${g}" menyebut benda "${String(l[k])}" yang tidak ada di params.benda`);
+      const tg = l.tangan === "l" ? "l" : "r";
+      if (g === "ambil") dipegang[tg] = String(l.benda ?? "");
+      if (g === "letakkan" || g === "lepas" || g === "lempar") {
+        if ((BUTUH_BENDA as string[]).includes(g) && !dipegang[tg]) errors.push(`adegan "${s.id}": "${g}" butuh benda di tangan ${tg === "l" ? "kiri" : "kanan"} (ambil dulu)`);
+        dipegang[tg] = null;
+      } else if ((BUTUH_BENDA as string[]).includes(g) && !dipegang[tg]) errors.push(`adegan "${s.id}": "${g}" butuh benda di tangan ${tg === "l" ? "kiri" : "kanan"} (ambil dulu)`);
+    }
+    // KUNCI PULANG (pemilik 2026-12-19): setelah aksi selesai tangan wajib sudah kembali ke istirahat sebelum adegan berakhir
+    const rs = res.scenes.find((x) => x.spec.id === s.id);
+    if (rs && benda.every((b) => Array.isArray(b.pos))) {
+      const h = lengkapiPulang({
+        langkah: (pr.langkah as { gerak: never; mulai: number }[]).filter((l) => typeof l.mulai === "number"),
+        benda: benda.map((b) => ({ id: String(b.id), pos: b.pos as [number, number, number] })),
+      });
+      const d = rs.durationInFrames / VIDEO.fps;
+      if (h.selesaiDtk > d + 0.05)
+        errors.push(`adegan "${s.id}": tangan baru kembali ke istirahat di ${h.selesaiDtk.toFixed(1)} dtk, adegan hanya ${d.toFixed(1)} dtk — majukan/persingkat langkah (aturan kunci pulang)`);
+      if (h.ditambah.length) info.push(`adegan "${s.id}": kunci pulang menambah ${h.ditambah.map((l) => `${l.gerak}@${l.mulai.toFixed(1)}`).join(", ")}`);
+    }
+  }
   return { errors, warnings, info, project: p };
 };
 

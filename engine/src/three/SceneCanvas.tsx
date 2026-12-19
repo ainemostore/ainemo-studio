@@ -16,6 +16,7 @@ import { Atmosphere } from "./Atmosphere.tsx";
 import { CameraRig, buildSegments, whipAt } from "./CameraRig.tsx";
 import { StyleProvider } from "./kit.tsx";
 import { Layer } from "./props/registry.tsx";
+import { fotoDiParams, PramuatFoto } from "../cinematic/kartu-foto.tsx";
 import { ORTHO_DISTANCE, STYLE_DEFS } from "./styles.ts";
 import { CINEMATIC } from "../cinematic/registry.tsx";
 
@@ -133,11 +134,13 @@ export const SceneCanvas: React.FC<{ scene: ResolvedScene; slug?: string; katego
     return (
       <CineEntry first={scene.from === 0} match={scene.matchIn || !!scene.modernIn} larut={scene.larutIn || (scene.from === 0 && scene.ekor > 0) ? scene.larutIn : undefined} kilat={scene.visual?.masuk === "kilat"}>
         <SutradaraProvider value={{ rencana: scene.visual, dur: scene.durationInFrames / fps, ekor: scene.ekor / fps, index: scene.index, id: scene.spec.id, mulaiDtk: scene.startSec, slug, kategori }}>
-          <Cine
-            beats={scene.spec.beats}
-            dur={scene.durationInFrames / fps}
-            params={scene.spec.params}
-          />
+          <PramuatFoto paths={fotoDiParams(scene.spec.params, slug)}>
+            <Cine
+              beats={scene.spec.beats}
+              dur={scene.durationInFrames / fps}
+              params={scene.spec.params}
+            />
+          </PramuatFoto>
         </SutradaraProvider>
       </CineEntry>
     );

@@ -40,7 +40,7 @@ Adegan:
 | `sky` | `{ "top": "#..", "bottom": "#.." }` gradien langit; default per gaya |
 | `camera` | pose dasar: `target` [x,y,z], `az`/`el` (derajat), `dist` (faktor jarak dasar) |
 | `shots` | rangkaian shot (≥2 disarankan); `dur` = bobot, dinormalisasi ke panjang adegan |
-| `transition` | ke adegan berikutnya. **Kosong / `"otomatis"` (default, ACC pemilik 2026-12-18)** = sutradara transisi memilih transisi modern sesuai palet studio (tidak pernah sama 2× berturut-turut, SFX dari pustaka). Boleh ditulis langsung bila memang perlu: `dorong`, `kibas`, `geser-meja`, `tembus`, `fokus`, `tempel`, `sobek`, `balik`, `glitch`, `cahaya`, `iris`, `zoom-mundur`, `putar`, `tirai`, atau jenis lama `whip-pan` / `cut` / `fade` / `match`. Geografi: abaikan (larut-silang otomatis) |
+| `transition` | ke adegan berikutnya. **Kosong / `"otomatis"` (default, ACC pemilik 2026-12-18)** = sutradara transisi memilih transisi modern sesuai palet studio (tidak pernah sama 2× berturut-turut, SFX dari pustaka). Boleh ditulis langsung bila memang perlu: `dorong`, `kibas`, `geser-meja`, `tembus`, `fokus`, `tempel`, `sobek`, `balik`, `glitch`, `cahaya`, `iris`, `putar`, `tirai`, atau jenis lama `whip-pan` / `cut` / `fade` / `match`. Geografi: abaikan (larut-silang otomatis) Transisi yang dihapus pemilik (zoom-mundur) atau ditandai 👎 di Pratinjau transisi (aset-saya/transisi-pilihan.json) tidak pernah dipilih dan ditolak validator bila ditulis manual; 👍 lebih sering dipilih. |
 | `background` / `midground` / `foreground` | array objek, **masing-masing wajib ≥1** |
 | `atmosphere` | ≥1 dari `fog` (true/obj), `particles` {type,count,color}, `clouds` (n), `rays`; opsional `vignette` 0..1 |
 | `sfx` | `[{ "at": 1.2, "name": "ding" }]` detik relatif awal adegan |

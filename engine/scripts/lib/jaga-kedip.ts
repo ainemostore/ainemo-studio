@@ -114,3 +114,22 @@ export const periksaKedip = (mp4: string, fps: number, kecuali: [number, number]
   log(`✖ pemeriksa kedip: ${t.length} bagian berkedip — perbaiki sebelum video final (laporan: ${laporan})`);
   return t.length;
 };
+
+/**
+ * KEDIP DARI 3 GAMBAR DIAM BERURUTAN (ide di-ACC pemilik 2026-12-19): dipakai `still` — tiap adegan dirender 3 frame
+ * berurutan (f, f+1, f+2), lalu dihitung sel yang bolak-balik dengan aturan yang sama seperti pemindai video. Kedip
+ * ketahuan dalam ±1 menit sebelum render penuh. Dilaporkan bila ≥ 2 sel berkedip (satu sel bisa kebetulan).
+ */
+const abuDariPng = (f: string) => execFileSync("ffmpeg", ["-v", "error", "-i", f, "-vf", `scale=${W}:${H},format=gray`, "-f", "rawvideo", "-"], { maxBuffer: W * H * 4 });
+export const kedipDariGambar = (a: string, b: string, c: string): string[] => {
+  const [A, B, C] = [abuDariPng(a), abuDariPng(b), abuDariPng(c)];
+  const hit = new Array<number>(KOLOM * BARIS).fill(0);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      if (Math.abs(B[i] - A[i]) > BEDA && Math.abs(C[i] - A[i]) < SAMA) hit[Math.min(BARIS - 1, Math.floor(y / CH)) * KOLOM + Math.min(KOLOM - 1, Math.floor(x / CW))]++;
+    }
+  const sel = hit.map((n, k) => ({ k, kedip: n / (CW * CH) > SEL })).filter((x) => x.kedip);
+  if (sel.length < 2) return [];
+  return [...new Set(sel.map(({ k }) => namaPosisi(Math.floor(k / KOLOM), k % KOLOM)))];
+};

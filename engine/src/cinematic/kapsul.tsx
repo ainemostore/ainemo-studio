@@ -137,6 +137,7 @@ const useMats = (baju: string, celana: string, kulit: string, kerudung: string, 
       hitam: new THREE.MeshStandardMaterial({ color: "#16120f", roughness: 0.3 }),
       alis: new THREE.MeshStandardMaterial({ color: "#2a1d15", roughness: 0.7 }),
       bibir: new THREE.MeshStandardMaterial({ color: PEREMPUAN(jenis) ? "#b4474f" : "#7a3b33", roughness: 0.5 }),
+      rongga: new THREE.MeshStandardMaterial({ color: "#3a1414", roughness: 0.8 }),
       sepatu: new THREE.MeshStandardMaterial({ color: sepatu, roughness: 0.55 }),
       sol: new THREE.MeshStandardMaterial({ color: sepatu === "#f1efea" ? "#f4f2ee" : "#141416", roughness: 0.6 }),
       // fade samping: rambut cukur sangat tipis = campuran warna rambut & kulit
@@ -154,7 +155,7 @@ const Cap: React.FC<{ a: THREE.Vector3; b: THREE.Vector3; r: number; m: THREE.Ma
 };
 
 /** wajah kartun di ruang kepala (x = kiri, y = atas, z = depan; jari-jari kepala R). Fitur ditempel di permukaan bola. */
-const Wajah: React.FC<{ R: number; jenis: JenisKapsul; mats: ReturnType<typeof useMats> }> = ({ R, jenis, mats }) => {
+const Wajah: React.FC<{ R: number; jenis: JenisKapsul; mats: ReturnType<typeof useMats>; mulut?: number }> = ({ R, jenis, mats, mulut = 0 }) => {
   // titik permukaan bola pada (x, y) (satuan R) + dorongan keluar d (satuan R)
   const on = (x: number, y: number, d = 0): [number, number, number] => {
     const z = Math.sqrt(Math.max(0, 1 - x * x - y * y));
@@ -201,7 +202,9 @@ const Wajah: React.FC<{ R: number; jenis: JenisKapsul; mats: ReturnType<typeof u
       ) : null}
       {/* mulut */}
       <group position={on(0, bapak ? -0.5 : -0.42, 0)} quaternion={tilt(0, bapak ? -0.5 : -0.42)}>
-        <mesh geometry={rbox(R * (bapak ? 0.22 : muda ? 0.22 : 0.26), R * 0.055, R * 0.06, R * 0.025)} material={mats.bibir} rotation={[0, 0, 0]} />
+        <mesh geometry={rbox(R * (bapak ? 0.22 : muda ? 0.22 : 0.26), R * 0.055, R * 0.06, R * 0.025)} material={mats.bibir} rotation={[0, 0, 0]} scale={[1 - 0.25 * mulut, 1 + 1.6 * mulut, 1]} />
+        {/* rongga mulut terbuka (suap/kunyah/minum): oval gelap di balik bibir */}
+        {mulut > 0.02 ? <mesh geometry={sph(R * 0.1)} material={mats.rongga} position={[0, 0, -R * 0.012]} scale={[1.05 - 0.2 * mulut, 0.22 + 0.75 * mulut, 0.35]} /> : null}
       </group>
     </group>
   );
@@ -338,7 +341,7 @@ export const Kapsul: React.FC<KapsulProps> = ({ at, frame, jenis = "bapak", baju
             {/* kerudung: cangkang kepala dengan bukaan wajah di depan + jubah kecil menutup leher & bahu */}
             <mesh geometry={kerudungGeo(R * 1.1)} material={mats.kerudung} castShadow />
             <mesh geometry={skirtGeo(R * 0.78, R * 1.75, R * 1.25)} material={mats.kerudung} position={[0, -R * 0.62, -R * 0.08]} castShadow />
-            <Wajah R={R} jenis={jenis} mats={mats} />
+            <Wajah R={R} jenis={jenis} mats={mats} mulut={frame.mulut ?? 0} />
           </>
         ) : (
           <>
@@ -368,7 +371,7 @@ export const Kapsul: React.FC<KapsulProps> = ({ at, frame, jenis = "bapak", baju
             ) : (
               <mesh geometry={capHair(R * 1.03, 0.4)} material={mats.rambut} position={[0, R * 0.08, -R * 0.08]} rotation={[-0.3, 0, 0]} castShadow />
             )}
-            <Wajah R={R} jenis={jenis} mats={mats} />
+            <Wajah R={R} jenis={jenis} mats={mats} mulut={frame.mulut ?? 0} />
           </>
         )}
       </group>

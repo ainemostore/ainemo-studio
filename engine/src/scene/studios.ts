@@ -20,6 +20,8 @@ export type StudioDef = {
   templat: string[];
   /** templat milik studio lain yang masih boleh dipakai PROYEK LAMA studio ini (kategori lama) */
   templatLama?: string[];
+  /** templat milik studio lain yang BOLEH dipinjam untuk adegan dunia nyata (CLAUDE.md no. 12b, 2026-12-19) */
+  templatPinjam?: string[];
   /** warna tema tampilan studio (UI) */
   tema: { aksen: string; gelap: string; lembut: string };
   /** nama pendek paket gaya (nama ZIP `ainemo-gaya-<pendek>-<versi>.zip`, sama dengan nama di lisensi) */
@@ -92,7 +94,9 @@ export const STUDIOS: Record<StudioId, StudioDef> = {
     ikon: "🫀",
     ringkas: "Tubuh manusia dalam 3D: organ, penyakit, efek kebiasaan, dan batas ekstrem tubuh — gaya X-ray hologram medis.",
     kategori: ["Organ & Cara Kerja Tubuh", "Penyakit & Pertahanan Tubuh", "Kebiasaan & Efek ke Tubuh", "Tubuh di Batas Ekstrem"],
-    templat: ["xray-organ"],
+    templat: ["xray-organ", "jalur-tubuh", "sehat-vs-rusak"],
+    // pembuka & penutup dunia nyata (tokoh makan, merokok, minum obat…) — aturan no. 12b
+    templatPinjam: ["manekin-aksi"],
     tema: { aksen: "#2fe0c0", gelap: "#071a24", lembut: "#dff7f2" },
     pendek: "anatomi",
     paket: ["styles/anatomi-3d/", ".claude/skills/ainemo/references/anatomi-3d.md", "engine/public/anatomi/"],

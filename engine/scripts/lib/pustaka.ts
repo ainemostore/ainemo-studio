@@ -113,3 +113,19 @@ export const pasangMusik = (zip: string, sidikFn: (buf: Buffer, rel: string) => 
     rmSync(tmp, { recursive: true, force: true });
   }
 };
+
+// ------------------------------------------------ PILIHAN TRANSISI (Pratinjau transisi, pemilik 2026-12-19)
+/** 👍/👎 pemilik per jenis transisi; milik pengguna (aset-saya), tidak ikut edisi jual */
+export const FILE_PILIHAN_TRANSISI = join(DIR_SAYA, "transisi-pilihan.json");
+export const bacaPilihanTransisi = (): { tolak: string[]; suka: string[] } => {
+  try {
+    const j = JSON.parse(readFileSync(FILE_PILIHAN_TRANSISI, "utf8")) as { tolak?: string[]; suka?: string[] };
+    return { tolak: Array.isArray(j.tolak) ? j.tolak : [], suka: Array.isArray(j.suka) ? j.suka : [] };
+  } catch {
+    return { tolak: [], suka: [] };
+  }
+};
+export const simpanPilihanTransisi = (p: { tolak: string[]; suka: string[] }) => {
+  mkdirSync(DIR_SAYA, { recursive: true });
+  writeFileSync(FILE_PILIHAN_TRANSISI, JSON.stringify({ ...p, diubah: new Date().toISOString() }, null, 2));
+};

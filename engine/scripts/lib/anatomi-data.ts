@@ -15,7 +15,8 @@ const SRC = "https://raw.githubusercontent.com/ashemag/human-atlas/1c38bf35c254a
 export const ANATOMI_CREDIT =
   "Anatomi: BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International (diadaptasi oleh proyek human-atlas)";
 /** templat yang memakai data anatomi asli */
-export const ANATOMI_TEMPLATES = ["xray-organ"];
+// semua templat yang memakai data BodyParts3D (kredit CC BY wajib) — 2026-12-19: + jalur-tubuh, sehat-vs-rusak
+export const ANATOMI_TEMPLATES = ["xray-organ", "jalur-tubuh", "sehat-vs-rusak"];
 
 const siap = () => {
   const f = join(ANATOMI_DIR, "atlas.json");

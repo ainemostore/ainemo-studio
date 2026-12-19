@@ -147,6 +147,8 @@ export type Frame = {
   rLeg: LegT;
   /** ditandai untuk QA: kontak lantai yang wajib */
   floorHands: { l: boolean; r: boolean };
+  /** bukaan mulut 0..1 (suap, kunyah, minum — perakit gerak 2026-12-19); kosong = tertutup */
+  mulut?: number;
 };
 
 const sampleRaw = (c: Clip, t: number) => {
@@ -403,6 +405,7 @@ export const mixFrame = (a: Frame, b: Frame, k: number): Frame => {
     head: nlerp(a.head, b.head, k),
     chestYaw: (a.chestYaw ?? 0) + ((b.chestYaw ?? 0) - (a.chestYaw ?? 0)) * k,
     headYaw: a.headYaw + (b.headYaw - a.headYaw) * k,
+    mulut: (a.mulut ?? 0) + ((b.mulut ?? 0) - (a.mulut ?? 0)) * k,
     l: A(a.l, b.l),
     r: A(a.r, b.r),
     lLeg: G(a.lLeg, b.lLeg),

@@ -204,36 +204,41 @@ export const PostFX: React.FC<FxOpts> = ({ bloom = 0.3, dof = 1, ao = 1, grain =
     return { composer, bokeh, finish, rt, gtao, gerak };
   }, [gl, scene, camera, bloom, dof, ao, grain, shadows, grade, blur]);
 
-  // per frame (render body, sebelum advance()): fokus lensa & butir film
-  const focus = typeof camera.userData.focus === "number" ? (camera.userData.focus as number) : 5;
-  if (fx.bokeh) {
-    const u = (fx.bokeh as unknown as { uniforms: Record<string, THREE.IUniform> }).uniforms;
-    u.focus.value = focus;
-    u.aperture.value = (0.009 * dof) / Math.max(0.6, focus);
-    u.maxblur.value = 0.007 * Math.min(1.6, dof);
-  }
-  fx.finish.uniforms.uSeed.value = (frame % 997) * 1.618;
-  {
-    const g = tema ?? GRADE_ASLI;
-    (fx.finish.uniforms.uLo.value as THREE.Vector3).set(...g.lo);
-    (fx.finish.uniforms.uHi.value as THREE.Vector3).set(...g.hi);
-    fx.finish.uniforms.uSat.value = g.sat;
-    fx.finish.uniforms.uKontras.value = g.kontras;
-  }
-  if (fx.gerak) {
-    const u = fx.gerak.uniforms;
-    const prev = camera.userData.prevVP as THREE.Matrix4 | undefined;
-    const bid = (camera.userData.bidang ?? { mode: 0, r: 2 }) as { mode: number; r: number };
-    if (prev) {
-      camera.updateMatrixWorld(true);
-      (u.uInvVP.value as THREE.Matrix4).multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert();
-      (u.uPrevVP.value as THREE.Matrix4).copy(prev);
-      (u.uCam.value as THREE.Vector3).copy(camera.position);
-      u.uMode.value = bid.mode;
-      u.uR.value = bid.r;
-      u.uK.value = blur;
-    } else u.uK.value = 0;
-  }
+  // per frame — DIHITUNG SAAT GAMBAR (perbaikan kedip 2026-12-19): PostFX dirender SEBELUM <Camera> di pohon React, jadi
+  // membaca camera.userData (fokus, prevVP) di badan render = data frame SEBELUMNYA di tab itu → tajam/buram bolak-balik
+  // antar-frame saat render paralel. Kini dipasang di gl.render, setelah semua komponen memperbarui kamera frame ini.
+  const perFrameRef = React.useRef<() => void>(() => {});
+  perFrameRef.current = () => {
+    const focus = typeof camera.userData.focus === "number" ? (camera.userData.focus as number) : 5;
+    if (fx.bokeh) {
+      const u = (fx.bokeh as unknown as { uniforms: Record<string, THREE.IUniform> }).uniforms;
+      u.focus.value = focus;
+      u.aperture.value = (0.009 * dof) / Math.max(0.6, focus);
+      u.maxblur.value = 0.007 * Math.min(1.6, dof);
+    }
+    fx.finish.uniforms.uSeed.value = (frame % 997) * 1.618;
+    {
+      const g = tema ?? GRADE_ASLI;
+      (fx.finish.uniforms.uLo.value as THREE.Vector3).set(...g.lo);
+      (fx.finish.uniforms.uHi.value as THREE.Vector3).set(...g.hi);
+      fx.finish.uniforms.uSat.value = g.sat;
+      fx.finish.uniforms.uKontras.value = g.kontras;
+    }
+    if (fx.gerak) {
+      const u = fx.gerak.uniforms;
+      const prev = camera.userData.prevVP as THREE.Matrix4 | undefined;
+      const bid = (camera.userData.bidang ?? { mode: 0, r: 2 }) as { mode: number; r: number };
+      if (prev) {
+        camera.updateMatrixWorld(true);
+        (u.uInvVP.value as THREE.Matrix4).multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert();
+        (u.uPrevVP.value as THREE.Matrix4).copy(prev);
+        (u.uCam.value as THREE.Vector3).copy(camera.position);
+        u.uMode.value = bid.mode;
+        u.uR.value = bid.r;
+        u.uK.value = blur;
+      } else u.uK.value = 0;
+    }
+  };
 
   useLayoutEffect(() => {
     const orig = gl.render.bind(gl);
@@ -274,6 +279,7 @@ export const PostFX: React.FC<FxOpts> = ({ bloom = 0.3, dof = 1, ao = 1, grain =
       busy = true;
       try {
         prepare();
+        perFrameRef.current();
         fx.composer.render();
       } finally {
         busy = false;

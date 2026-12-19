@@ -28,7 +28,7 @@ export type BagianAtlas = {
   bounds: [[number, number, number], [number, number, number]];
 };
 type Atlas = { parts: BagianAtlas[]; chunks: { url: string }[] };
-type Data = { atlas: Atlas; buf: ArrayBuffer[] };
+export type Data = { atlas: Atlas; buf: ArrayBuffer[] };
 
 // ------------------------------------------------------------------ organ yang bisa disorot (nama Indonesia)
 type Warna = { color: string; deep: string; rim: string };
@@ -144,6 +144,20 @@ const selubungParu = (d: Data) => {
   return out.length ? mergeGeometries(out.map((g) => (g.index ? g.toNonIndexed() : g))) : null;
 };
 
+/**
+ * Geometri SATU organ saja dari data asli (templat `sehat-vs-rusak`, Anatomi 3D tahap 3, 2026-12-19).
+ * `utama` = jaringan organ; paru: `utama` = pohon bronkus asli, `selubung` = jaringan paru (cangkang bronkus).
+ */
+const cacheOrgan = new Map<string, { utama: THREE.BufferGeometry | null; selubung: THREE.BufferGeometry | null }>();
+export const geoOrgan = (d: Data, kunci: string) => {
+  const hit = cacheOrgan.get(kunci);
+  if (hit) return hit;
+  const ps = d.atlas.parts.filter((p) => ORGAN_TUBUH[kunci]?.cocok(p));
+  const out = { utama: gabung(d, ps), selubung: kunci === "paru" ? selubungParu(d) : null };
+  cacheOrgan.set(kunci, out);
+  return out;
+};
+
 // ------------------------------------------------------------------ saraf tepi (prosedural, mengikuti kerangka ASLI)
 // BodyParts3D 4.0 hanya memuat otak & saraf kepala. Sumsum tulang belakang & saraf tepi (lengan, kaki, sela iga) dibuat
 // sebagai tabung yang jalurnya diambil dari posisi tulang asli (ruas tulang belakang, humerus, radius/ulna, femur, tibia).
@@ -253,7 +267,7 @@ export const bingkaiOrgan = (d: Data, kunci: string) => {
 
 // ------------------------------------------------------------------ simulasi
 /** irama jantung (detik → 0..1 kontraksi): serambi lebih dulu, bilik menyusul ±0,14 dtk (sistol) */
-const kontraksi = (t: number, periode: number, tunda: number) => {
+export const kontraksi = (t: number, periode: number, tunda: number) => {
   const x = (((t - tunda) % periode) + periode) % periode;
   const naik = 0.09;
   const turun = 0.22;
@@ -392,7 +406,11 @@ export const TubuhNyata: React.FC<{
   kulit?: string;
   simulasi?: Simulasi[];
   potong?: number;
-}> = ({ fokus = [], nyala = 1, redup = 0, waktu, otot = false, kulit = ABU.kulit, simulasi = [], potong = -1e6 }) => {
+  /** pengali kecerahan kulit hologram (jalur-tubuh: kamera di DALAM tubuh → kulit ditipiskan agar tidak jadi kabut putih) */
+  kulitOp?: number;
+  /** pengali lapisan konteks lain (kerangka, pembuluh & organ abu-abu) — jalur-tubuh menipiskannya saat kamera dekat */
+  konteksOp?: number;
+}> = ({ fokus = [], nyala = 1, redup = 0, waktu, otot = false, kulit = ABU.kulit, simulasi = [], potong = -1e6, kulitOp = 1, konteksOp = 1 }) => {
   const d = useAnatomi();
   const fk = useMemo(() => fokus.map(kunciOrgan).filter(Boolean) as string[], [fokus.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
   const aliran = simulasi.includes("aliran");
@@ -454,9 +472,9 @@ export const TubuhNyata: React.FC<{
     if (u?.uTime) u.uTime.value = waktu;
     if (u?.uPotong) u.uPotong.value = potong;
   };
-  for (const l of Object.keys(KUAT) as Lapisan[]) set(`konteks:${l}`, KUAT[l].op * (1 - 0.45 * redup));
-  set("konteks:paru-selubung", 0.3 * (1 - 0.45 * redup));
-  set("konteks:saraf-tubuh", KUAT.saraf.op * (1 - 0.45 * redup));
+  for (const l of Object.keys(KUAT) as Lapisan[]) set(`konteks:${l}`, KUAT[l].op * (1 - 0.45 * redup) * (l === "kulit" ? kulitOp : konteksOp));
+  set("konteks:paru-selubung", 0.3 * (1 - 0.45 * redup) * konteksOp);
+  set("konteks:saraf-tubuh", KUAT.saraf.op * (1 - 0.45 * redup) * konteksOp);
   const detak = simulasi.includes("detak");
   const kS = detak ? kontraksi(waktu, PERIODE_DETAK, 0) : 0;
   const kB = detak ? kontraksi(waktu, PERIODE_DETAK, 0.14) : 0;

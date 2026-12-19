@@ -543,8 +543,23 @@ const lantaiLabTex = () => {
  * Panggung studio Anatomi 3D. `kaki` = tinggi alas tubuh (lantai meja hologram); `lebar` = skala set; `pindai` = garis pindai
  * naik-turun (0 = mati). Pembeda dari studio lain hanya warna & elemen set — DNA sinematik tetap.
  */
-export const PanggungLab: React.FC<{ shots: CamKey[][]; children: React.ReactNode; kaki?: number; lebar?: number; tinggi?: number; pindai?: number; pindaiY?: number | null; overlay?: React.ReactNode }> = ({
+export const PanggungLab: React.FC<{
+  shots: CamKey[][];
+  children: React.ReactNode;
+  kaki?: number;
+  lebar?: number;
+  tinggi?: number;
+  pindai?: number;
+  pindaiY?: number | null;
+  overlay?: React.ReactNode;
+  /** kamera per frame (templat jalur-tubuh: kamera mengikuti "penumpang" di dalam tubuh) */
+  arahan?: ((t: number) => { pos: THREE.Vector3; look: THREE.Vector3; fov: number; roll: number }) | null;
+  /** kamera sangat dekat / di dalam tubuh (jalur-tubuh): butiran bokeh di sekitar tubuh tidak digambar (tampak sebesar lampu) */
+  dekat?: boolean;
+}> = ({
   shots,
+  arahan = null,
+  dekat = false,
   children,
   kaki = -1,
   lebar = 1,
@@ -560,6 +575,11 @@ export const PanggungLab: React.FC<{ shots: CamKey[][]; children: React.ReactNod
   const lantai = useMemo(() => new THREE.MeshStandardMaterial({ map: lantaiLabTex(), roughness: 0.3, metalness: 0.55 }), []);
   const cincin = useMemo(() => new THREE.MeshBasicMaterial({ color: P.accent, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }), [P.accent]);
   const garis = useMemo(() => new THREE.MeshBasicMaterial({ color: P.accent, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), [P.accent]);
+  // mode dekat (kamera di dalam tubuh melihat ke bawah → lantai mengisi layar): lantai doff, tanpa kilap — kilap lampu
+  // di lantai logam tampak sebagai bercak tosca-putih besar (diuji 2026-12-19)
+  lantai.envMapIntensity = dekat ? 0.06 : 1;
+  lantai.roughness = dekat ? 0.9 : 0.3;
+  lantai.metalness = dekat ? 0.15 : 0.55;
   const L = lebar;
   // garis pindai: naik-turun pelan sepanjang tinggi tubuh (diturunkan dari waktu frame)
   const fase = (Math.sin(t * 0.9) + 1) / 2;
@@ -577,11 +597,11 @@ export const PanggungLab: React.FC<{ shots: CamKey[][]; children: React.ReactNod
         </>
       }
     >
-      <Camera shots={shots} shake={0.55} />
+      <Camera shots={shots} shake={0.55} arahan={arahan} />
       <ambientLight intensity={0.3} color="#bfeee6" />
       <hemisphereLight args={["#cdf6ee", "#02080b", 0.28]} />
       {/* lampu atas lembut (tidak menyilaukan wajah tokoh kapsul saat transisi pindai) */}
-      <spotLight position={[0, kaki + 5 * L, 2.2 * L]} angle={0.6} penumbra={0.9} intensity={10 * L * L} distance={30 * L} color="#e8fffb" />
+      <spotLight position={[0, kaki + 5 * L, 2.2 * L]} angle={0.6} penumbra={0.9} intensity={dekat ? 0 : 10 * L * L} distance={30 * L} color="#e8fffb" />
       <directionalLight position={[-4 * L, 2 * L, -4 * L]} intensity={1.2} color={P.accent} />
       <directionalLight position={[4 * L, 1 * L, 2 * L]} intensity={0.35} color={P.merah} />
       <Backdrop top={P.top} bottom={P.bottom} glow={P.glow} />
@@ -613,12 +633,13 @@ export const PanggungLab: React.FC<{ shots: CamKey[][]; children: React.ReactNod
           ) : null}
         </>
       ) : null}
-      <Glow at={[0, kaki + 0.05, 0]} size={3.2 * L} color={P.accent} opacity={0.22} />
+      {/* mode dekat: cahaya lantai tidak digambar — dari dalam tubuh tampak sebagai bercak putih besar */}
+      {dekat ? null : <Glow at={[0, kaki + 0.05, 0]} size={3.2 * L} color={P.accent} opacity={0.22} />}
       {/* bokeh: partikel tosca (sel) + sedikit merah darah */}
-      <Bokeh color={P.accent} center={[0, kaki + 2 * L, -2.5 * L]} radius={7 * L} alpha={0.36} count={360} size={0.1 * L} seed={41} />
+      {dekat ? null : <Bokeh color={P.accent} center={[0, kaki + 2 * L, -2.5 * L]} radius={7 * L} alpha={0.36} count={360} size={0.1 * L} seed={41} />}
       <Bokeh color={P.merah} center={[0, kaki + 1.6 * L, -4 * L]} radius={5 * L} alpha={0.16} count={70} size={0.12 * L} seed={43} />
       {/* bagian bawah layar tidak pernah polos: bokeh + cahaya rendah di depan dinding sel */}
-      <Bokeh color={P.accent} center={[0, kaki + 1.2 * L, -1.5 * L]} radius={3.5 * L} alpha={0.3} count={200} size={0.07 * L} seed={47} />
+      {dekat ? null : <Bokeh color={P.accent} center={[0, kaki + 1.2 * L, -1.5 * L]} radius={3.5 * L} alpha={0.3} count={200} size={0.07 * L} seed={47} />}
       <Glow at={[0, kaki + 1.4 * L, -3 * L]} size={6 * L} color={P.accent} opacity={0.12} />
       {children}
     </CineCanvas>

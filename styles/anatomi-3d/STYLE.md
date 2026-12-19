@@ -67,11 +67,28 @@ kehausan), lalu cerita pindah ke **tubuh kaca hologram** (`GlassBody`) dan kamer
 `Kapsul` seperti studio Sinematik. Adegan pembuka bertokoh boleh memakai templat `manekin-aksi` milik Sinematik HANYA
 setelah pemilik menyetujuinya di tahap 3 (sampai saat itu validator menolaknya).
 
+## Dunia nyata & bentuk asli (pemilik 2026-12-19, CLAUDE.md no. 12 b–c, f)
+- Adegan dunia nyata (pembuka, penutup, dan kalimat yang terjadi di luar tubuh: makan, merokok, minum obat, menyimpan nasi di
+  kulkas) memakai templat pinjaman `manekin-aksi` mode rakit (`params.langkah`, panduan di `styles/sinematik-manekin/STYLE.md`).
+  Hanya templat ini yang boleh dipinjam (`STUDIOS["anatomi-3d"].templatPinjam`). Kunci pulang berlaku: tangan kembali istirahat.
+- Adegan bedah pertama tetap `xray-organ` + `pembuka: "kapsul"` (transisi pindai), dipakai saat narasi MASUK ke tubuh.
+- `jalur-tubuh` + `"bentuk": "nasi"` = gumpalan butir nasi putih asli (bukan bola cahaya). Makanan/benda lain yang diikuti di dalam
+  tubuh wajib bentuk aslinya; bila belum ada bentuknya, buat dulu (Pabrik Adegan) — partikel cahaya hanya untuk zat tak kasatmata
+  (oksigen, glukosa, sel darah).
+
 ## Templat milik studio ini
 | Templat | Isi | Status |
 |---|---|---|
 | `xray-organ` | tubuh utuh (BodyParts3D) → kamera masuk ke organ yang disorot. params: `organ` (kunci organ di atas; kunci lama heart/lungs/brain diterima) atau `fokus` (daftar kunci), `otot` (true = lapisan otot tampil), `palette` (bawaan teal). beats: `zoom` | ada |
-| `tubuh-kaca`, `jalur-tubuh`, `potong-organ`, `sehat-vs-rusak`, `mikro`, `aliran-darah` | lihat rencana | tahap 3 (belum ada) |
+| `jalur-tubuh` | sebutir "penumpang" bercahaya melaju di rute anatomi ASLI dan kamera mengikutinya dari dekat (pembuka: menukik dari tubuh utuh). params: `jalur` (WAJIB: `makanan` mulut→kerongkongan→lambung→usus halus→usus besar→anus · `oksigen` hidung→tenggorokan→paru→jantung→aorta→kaki, berubah merah setelah paru · `darah` jantung→aorta→kaki · `obat` mulut→lambung→usus halus→hati→jantung→otak), `dari` / `sampai` (nama perhentian jalur itu, mis. `"sampai": "lambung"`), `fokus` (opsional), `warna` (hex penumpang, mis. `"#ffd36b"` untuk glukosa), `jarak` (kamera, bawaan 0,42 m). beats: `mulai` (bawaan 1,0). Organ yang dilewati disorot & disimulasikan otomatis sesuai tahap rute | ada (2026-12-19) |
+| `sehat-vs-rusak` | dua organ ASLI berdampingan di laboratorium: sehat (cincin tosca) vs rusak (cincin merah); kerusakan MENJALAR pelan, keduanya tetap disimulasikan (yang rusak lebih lemah). Organ lebar (paru, hati) otomatis atas-bawah agar besar di layar 9:16. params: `organ` (WAJIB: paru, hati, jantung, lambung, usus, ginjal, otak, pankreas, limpa, kandung-kemih), `rusak` (`tar` · `lemak` · `keras` · `radang` · `susut` · `bengkak`; kosong = bawaan organ: paru→tar, hati→lemak, jantung→bengkak, lambung/usus/pankreas/kandung-kemih→radang, ginjal→keras, otak→susut, limpa→bengkak), `tata` (auto · samping · atas-bawah). beats: `rusak` (mulai menjalar, bawaan 1,2) | ada (2026-12-19) |
+| `tubuh-kaca`, `potong-organ`, `mikro`, `aliran-darah` | lihat rencana | tahap 3 berikutnya (belum ada) |
+
+Aturan pakai templat baru: adegan bedah PERTAMA tetap `xray-organ` dengan `pembuka: "kapsul"` (validator menolak bila
+`jalur-tubuh` / `sehat-vs-rusak` dipakai lebih dulu). Pakai `jalur-tubuh` untuk narasi "perjalanan" (makanan dicerna, napas,
+darah dipompa, obat bekerja) — pecah rute panjang jadi beberapa adegan dengan `dari`/`sampai` agar tiap adegan mengikuti
+kalimat narasinya. Pakai `sehat-vs-rusak` untuk kalimat perbandingan/akibat (rokok → paru, gula/alkohol → hati, dll.).
+Tetap tanpa teks di layar: sehat/rusak dibaca dari warna cincin & tampilan organ, perjalanan dari gerak penumpang.
 
 Organ yang sudah ada di engine (`anatomy.tsx`): tubuh kaca (dada & kepala), otak, paru + bronkus, jantung + aorta,
 sel darah merah, molekul O2/CO, rokok.
