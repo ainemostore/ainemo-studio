@@ -38,9 +38,136 @@ const selFootage = (k: number) => {
   return r >= 1 && r <= 11 && c >= 1 && c <= 8;
 };
 
-/** `kecuali` = rentang frame [a, b] yang tidak diperiksa (transisi adegan); `footage` = rentang adegan berklip video */
-export const cariKedip = (mp4: string, fps: number, kecuali: [number, number][] = [], footage: [number, number][] = []): Kedip[] => {
-  const buf = execFileSync("ffmpeg", ["-v", "error", "-i", mp4, "-vf", `scale=${W}:${H}:flags=area,format=gray`, "-f", "rawvideo", "-"], { maxBuffer: 1 << 30 });
+/** Vektor gerak kasar integer ±3 px (tanpa diam) untuk mendeteksi gerak searah halus (riak air, panah, teks geser). */
+const VEK_KASAR: [number, number][] = [];
+for (let dy = -3; dy <= 3; dy++)
+  for (let dx = -3; dx <= 3; dx++)
+    if (dx !== 0 || dy !== 0) VEK_KASAR.push([dx, dy]);
+
+/** Baca kecerahan piksel dengan interpolasi bilinear (mendukung kecepatan pecahan mis. 0,5 atau 1,5 px/frame). */
+const sampleBilinear = (buf: Uint8Array, base: number, fx: number, fy: number): number => {
+  const x0 = Math.floor(fx);
+  const y0 = Math.floor(fy);
+  const dx = fx - x0;
+  const dy = fy - y0;
+  const x1 = x0 + 1 < W ? x0 + 1 : x0;
+  const y1 = y0 + 1 < H ? y0 + 1 : y0;
+  const top = buf[base + y0 * W + x0] * (1 - dx) + buf[base + y0 * W + x1] * dx;
+  const bot = buf[base + y1 * W + x0] * (1 - dx) + buf[base + y1 * W + x1] * dx;
+  return top * (1 - dy) + bot * dy;
+};
+
+/** Jarak Birchfield-Tomasi: jarak `vc` ke rentang [min, max] 4 piksel sudut sekitar (fx, fy) — tahan fase sub-piksel garis tipis. */
+const jarakSubPiksel = (buf: Uint8Array, base: number, fx: number, fy: number, vc: number): number => {
+  const x0 = Math.floor(fx);
+  const y0 = Math.floor(fy);
+  const x1 = x0 + 1 < W ? x0 + 1 : x0;
+  const y1 = y0 + 1 < H ? y0 + 1 : y0;
+  const a = buf[base + y0 * W + x0];
+  const b = buf[base + y0 * W + x1];
+  const c = buf[base + y1 * W + x0];
+  const d = buf[base + y1 * W + x1];
+  const lo = Math.min(a, b, c, d);
+  const hi = Math.max(a, b, c, d);
+  return vc < lo ? lo - vc : vc > hi ? vc - hi : 0;
+};
+
+/** Rata-rata selisih patch (2R+1)×(2R+1) antara frame i dan frame i-1 / i+1 yang digeser (vx, vy). */
+const patchErrSub = (buf: Uint8Array, p: number, c: number, q: number, cx: number, cy: number, R: number, vx: number, vy: number): number => {
+  let e = 0;
+  let cnt = 0;
+  for (let oy = -R; oy <= R; oy++) {
+    const yy = cy + oy;
+    const py = yy - vy;
+    const ny = yy + vy;
+    if (yy < 0 || yy >= H || py < 0 || py > H - 1 || ny < 0 || ny > H - 1) continue;
+    for (let ox = -R; ox <= R; ox++) {
+      const xx = cx + ox;
+      const px = xx - vx;
+      const nx = xx + vx;
+      if (xx < 0 || xx >= W || px < 0 || px > W - 1 || nx < 0 || nx > W - 1) continue;
+      const vc = buf[c + yy * W + xx];
+      e += Math.abs(vc - sampleBilinear(buf, p, px, py)) + Math.abs(vc - sampleBilinear(buf, q, nx, ny));
+      cnt++;
+    }
+  }
+  return cnt >= 9 ? e / (2 * cnt) : 999;
+};
+
+/**
+ * PEREDAM FALSE POSITIVE GERAK SEARAH HALUS (keputusan pemilik 2026-12-19):
+ * hanya dijalankan pada sel yang lolos ambang awal (overhead sangat kecil). Mencari vektor geser searah (vx, vy)
+ * sub-piksel di sekitar pusat massa piksel pemicu. Syarat asimetri keras: arah maju (+v) wajib jauh lebih cocok
+ * daripada diam (0,0) MAUPUN arah balik (-v) — sehingga kedip asli (z-fighting diam/bergerak, shadow acne bergaris)
+ * yang simetris/berlawanan TIDAK PERNAH diredam.
+ */
+const hitungKedipAsliDiSel = (buf: Uint8Array, p: number, c: number, q: number, x0: number, y0: number): number => {
+  const pts: [number, number][] = [];
+  for (let y = y0; y < y0 + CH; y++) {
+    for (let x = x0; x < x0 + CW; x++) {
+      const k = y * W + x;
+      const vp = buf[p + k];
+      const vc = buf[c + k];
+      const vq = buf[q + k];
+      if (Math.abs(vp - vq) <= SAMA && Math.min(Math.abs(vc - vp), Math.abs(vc - vq)) > BEDA) pts.push([x, y]);
+    }
+  }
+  if (!pts.length) return 0;
+  let sx = 0;
+  let sy = 0;
+  for (const [x, y] of pts) {
+    sx += x;
+    sy += y;
+  }
+  const mx = Math.round(sx / pts.length);
+  const my = Math.round(sy / pts.length);
+  const R = 3;
+  const m0 = patchErrSub(buf, p, c, q, mx, my, R, 0, 0);
+  let bestVx = 0;
+  let bestVy = 0;
+  let bestErr = m0;
+  for (const [dx, dy] of VEK_KASAR) {
+    const e = patchErrSub(buf, p, c, q, mx, my, R, dx, dy);
+    if (e < bestErr) {
+      bestErr = e;
+      bestVx = dx;
+      bestVy = dy;
+    }
+  }
+  const candBase: [number, number][] = bestVx === 0 && bestVy === 0 ? [[0, 0]] : [[bestVx, bestVy], [0, 0]];
+  for (const [bx, by] of candBase) {
+    for (const dy of [-0.5, 0, 0.5]) {
+      for (const dx of [-0.5, 0, 0.5]) {
+        const vx = bx + dx;
+        const vy = by + dy;
+        if (vx === 0 && vy === 0) continue;
+        const e = patchErrSub(buf, p, c, q, mx, my, R, vx, vy);
+        if (e < bestErr) {
+          bestErr = e;
+          bestVx = vx;
+          bestVy = vy;
+        }
+      }
+    }
+  }
+  if (bestVx === 0 && bestVy === 0) return pts.length;
+  const oppErr = patchErrSub(buf, p, c, q, mx, my, R, -bestVx, -bestVy);
+  if (!(bestErr < m0 * 0.65 && bestErr < oppErr * 0.65)) return pts.length;
+  let asli = 0;
+  for (const [x, y] of pts) {
+    const px = x - bestVx;
+    const py = y - bestVy;
+    const nx = x + bestVx;
+    const ny = y + bestVy;
+    if (px < 0 || px > W - 1 || py < 0 || py > H - 1 || nx < 0 || nx > W - 1 || ny < 0 || ny > H - 1) continue;
+    const vc = buf[c + y * W + x];
+    if (Math.max(jarakSubPiksel(buf, p, px, py, vc), jarakSubPiksel(buf, q, nx, ny, vc)) > BEDA) asli++;
+  }
+  return asli;
+};
+
+/** Inti pemindai kedip pada buffer abu-abu mentah 135×240 (dipakai `cariKedip` & uji otomatis tanpa perlu ffmpeg). */
+export const cariKedipBuf = (buf: Uint8Array, fps: number, kecuali: [number, number][] = [], footage: [number, number][] = []): Kedip[] => {
   const N = W * H;
   const n = Math.floor(buf.length / N);
   const dilewati = new Uint8Array(n);
@@ -68,7 +195,12 @@ export const cariKedip = (mp4: string, fps: number, kecuali: [number, number][] 
           if (Math.abs(vp - vq) <= SAMA && Math.min(Math.abs(vc - vp), Math.abs(vc - vq)) > BEDA) hit[r + Math.floor(x / CW)]++;
         }
       }
-      for (let s = 0; s < f.length; s++) f[s] = hit[s] / per > SEL && !(adaFootage[i] && selFootage(s)) ? 1 : 0;
+      for (let s = 0; s < f.length; s++) {
+        if (hit[s] / per <= SEL || (adaFootage[i] && selFootage(s))) continue;
+        // verifikasi gerak searah halus (riak air, panah, teks geser) agar tidak salah dianggap kedip
+        const asli = hitungKedipAsliDiSel(buf, p, c, q, (s % KOLOM) * CW, Math.floor(s / KOLOM) * CH);
+        f[s] = asli / per > SEL ? 1 : 0;
+      }
     }
     flag.push(f);
   }
@@ -96,6 +228,12 @@ export const cariKedip = (mp4: string, fps: number, kecuali: [number, number][] 
     } else temuan.push({ mulaiDtk: mulai, selesaiDtk: selesai, posisi, puncak });
   }
   return temuan;
+};
+
+/** `kecuali` = rentang frame [a, b] yang tidak diperiksa (transisi adegan); `footage` = rentang adegan berklip video */
+export const cariKedip = (mp4: string, fps: number, kecuali: [number, number][] = [], footage: [number, number][] = []): Kedip[] => {
+  const buf = execFileSync("ffmpeg", ["-v", "error", "-i", mp4, "-vf", `scale=${W}:${H}:flags=area,format=gray`, "-f", "rawvideo", "-"], { maxBuffer: 1 << 30 });
+  return cariKedipBuf(buf, fps, kecuali, footage);
 };
 
 const dtk = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;

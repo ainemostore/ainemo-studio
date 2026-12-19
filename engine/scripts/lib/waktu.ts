@@ -80,15 +80,25 @@ export const saranRender = (pk: Perkiraan, paralel: number, ramGb = Math.round(t
 };
 
 /**
- * PROGRES NYATA 4 TAHAP "Animasi & render" (pemilik 2026-12-19, kartu loading seperti contoh pemilik).
+ * PROGRES NYATA 5 TAHAP "Animasi & render" (pemilik 2026-12-19, diperbarui untuk Dapur Tertutup → Atomic Publish).
  * Dihitung dari activity.log sejak tugas AI terakhir dimulai — bukan animasi pura-pura:
- *  1 transkripsi  : selesai bila caption ada / baris "✔ transcribe"
- *  2 adegan 3D    : penanda AI "▶ adegan n/m selesai" (perintah `tandai`); tanpa penanda: waktu ÷ perkiraan AI animasi (maks 95 %)
- *  3 cek preview  : jumlah "still frame" ÷ jumlah adegan (+ cek kedip), selesai di "⏱ still selesai"
- *  4 render       : persen asli "render N%" dari mesin, selesai di "VIDEO JADI"
+ *  1 transkripsi      : selesai bila caption ada / baris "✔ transcribe"
+ *  2 adegan 3D        : penanda AI "▶ adegan n/m selesai" (perintah `tandai`); tanpa penanda: waktu ÷ perkiraan AI animasi (maks 95 %)
+ *  3 cek preview      : jumlah "still frame" ÷ jumlah adegan (+ cek kedip), selesai di "⏱ still selesai"
+ *  4 render kandidat  : persen asli "render N%" dari mesin pada percobaan render terakhir
+ *  5 QA & publish     : penjaga frame + pemeriksa kedip (bila ditahan QA, tampil jelas AI sedang memperbaiki & render ulang), selesai di "VIDEO JADI" / "VIDEO DITERBITKAN"
  * Persen total = tiap tahap dibobot dengan perkiraan lamanya; sisa waktu = bobot yang belum selesai.
  */
-export type Progres = { tahap: { nama: string; persen: number; status: "selesai" | "jalan" | "antre" }[]; aktif: number; persen: number; label: string; berjalanDtk: number; sisaDtk: number };
+export type Progres = {
+  tahap: { nama: string; persen: number; status: "selesai" | "jalan" | "antre" }[];
+  aktif: number;
+  persen: number;
+  label: string;
+  berjalanDtk: number;
+  sisaDtk: number;
+  percobaanRender?: number;
+  ditahanQa?: boolean;
+};
 export const hitungProgres = (log: string, o: { mulaiMs: number; captions: boolean; nAdegan: number; pk: Perkiraan; sekarang?: number }): Progres => {
   const baris = log.split(/\r?\n/);
   // potongan sejak tugas AI terakhir dimulai ("▶ [jam] Claude …" / "▶ [jam] Antigravity …")
@@ -100,7 +110,12 @@ export const hitungProgres = (log: string, o: { mulaiMs: number; captions: boole
   const jalanDtk = Math.max(0, (sekarang - o.mulaiMs) / 1000);
   const iStill = idx(/^▶ \[[^\]]+\] (still|storyboard) /);
   const iRender = idx(/^▶ \[[^\]]+\] render /);
-  const jadi = idx(/VIDEO JADI/) > iRender && iRender >= 0;
+  const iTerbit = idx(/^▶ \[[^\]]+\] terbitkan /);
+  const percobaanRender = seg.filter((l) => /^▶ \[[^\]]+\] render /.test(l)).length;
+  const iJadi = idx(/VIDEO JADI|VIDEO DITERBITKAN/);
+  const jadi = iJadi >= 0 && (iJadi > iRender || iJadi > iTerbit);
+  const iTahan = idx(/KANDIDAT DITAHAN QA/);
+  const ditahanQa = !jadi && iTahan > iRender && iRender >= 0;
   // 1 transkripsi
   const t1 = o.captions || idx(/✔ transcribe|✔ transkripsi/) >= 0 ? 100 : 30;
   // 2 adegan 3D
@@ -124,31 +139,49 @@ export const hitungProgres = (log: string, o: { mulaiMs: number; captions: boole
       t3 = Math.min(95, Math.round((n / Math.max(1, o.nAdegan)) * 85) + kedip);
     }
   } else if (iRender >= 0) t3 = 100;
-  // 4 render
+  // 4 render kandidat (percobaan terakhir)
   let t4 = 0;
-  if (iRender >= 0) {
+  let t5 = 0;
+  if (jadi) {
+    t4 = 100;
+    t5 = 100;
+  } else if (iRender >= 0) {
     const sesudah = seg.slice(iRender);
-    if (jadi) t4 = 100;
-    else {
-      const m = [...sesudah].reverse().map((l) => /render (\d+)% \(frame/.exec(l)).find(Boolean);
-      const pemeriksa = sesudah.some((l) => /penjaga frame|pemeriksa kedip/.test(l));
-      t4 = pemeriksa ? 97 : m ? Math.min(95, Math.round(Number(m[1]) * 0.92) + 3) : 2;
+    const m = [...sesudah].reverse().map((l) => /render (\d+)% \(frame/.exec(l)).find(Boolean);
+    const pemeriksa = sesudah.some((l) => /penjaga frame|pemeriksa kedip/.test(l));
+    if (ditahanQa) {
+      t4 = 100;
+      t5 = 45;
+    } else if (pemeriksa) {
+      t4 = 100;
+      t5 = 55;
+    } else {
+      t4 = m ? Math.min(99, Math.max(3, Number(m[1]))) : 3;
+      t5 = 0;
     }
   }
-  const persenTahap = [t1, t2, t3, t4];
-  const nama = ["Transkripsi per kata", "Storyboard & adegan 3D", "Cek preview", "Render MP4 + SRT"];
-  const label = ["Mencocokkan kata dengan suara…", "Claude membangun adegan 3D…", "Memeriksa gambar diam tiap adegan…", "Merender video…"];
-  const bobot = [20, o.pk.ai.animasi, o.pk.still, o.pk.render];
+  const persenTahap = [t1, t2, t3, t4, t5];
+  const nama = ["Transkripsi", "Adegan 3D", "Cek preview", percobaanRender > 1 ? `Render #${percobaanRender}` : "Render kandidat", "QA & publish"];
+  const label = [
+    "Mencocokkan kata dengan suara…",
+    "Claude membangun adegan 3D…",
+    "Memeriksa gambar diam tiap adegan…",
+    percobaanRender > 1 ? `Merender ulang kandidat #${percobaanRender}…` : "Merender kandidat MP4…",
+    ditahanQa ? "QA menemukan kedip · memperbaiki & menyiapkan render ulang…" : "Menjalankan QA akhir & publish…",
+  ];
+  const bobot = [20, o.pk.ai.animasi, o.pk.still, Math.max(30, o.pk.render * 0.85), Math.max(20, o.pk.render * 0.15)];
   const aktif = persenTahap.findIndex((x) => x < 100);
   const total = bobot.reduce((a, b) => a + b, 0);
-  const persen = Math.round(persenTahap.reduce((a, p, i) => a + (p / 100) * bobot[i], 0) / total * 100);
+  const persen = Math.round((persenTahap.reduce((a, p, i) => a + (p / 100) * bobot[i], 0) / total) * 100);
   const sisa = persenTahap.reduce((a, p, i) => a + (1 - p / 100) * bobot[i], 0);
   return {
     tahap: persenTahap.map((p, i) => ({ nama: nama[i], persen: p, status: p >= 100 ? "selesai" : i === aktif ? "jalan" : "antre" })),
-    aktif: aktif < 0 ? 3 : aktif,
+    aktif: aktif < 0 ? 4 : aktif,
     persen: Math.min(aktif < 0 ? 100 : 99, persen),
-    label: aktif < 0 ? "Selesai" : label[aktif],
+    label: aktif < 0 ? "Menyelesaikan catatan akhir…" : label[aktif],
     berjalanDtk: jalanDtk,
     sisaDtk: Math.max(0, sisa),
+    percobaanRender,
+    ditahanQa,
   };
 };

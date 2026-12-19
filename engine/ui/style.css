@@ -440,7 +440,7 @@ p.apip-saldo { background: none; border: 0; padding: 0; }
 .pus-row select{max-width:190px}
 #pus-cari{min-width:260px}
 
-/* kartu progres nyata 4 tahap (pemilik 2026-12-19) */
+/* kartu progres nyata 5 tahap (pemilik 2026-12-19, Dapur Tertutup → Atomic Publish) */
 .prog-card { border: 1px solid #f0b23c; background: linear-gradient(180deg, #fff8e8, #fffdf7); }
 .prog-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; margin-bottom: 8px; }
 .prog-head b { color: #a86a00; }
@@ -448,9 +448,28 @@ p.apip-saldo { background: none; border: 0; padding: 0; }
 .prog-bar { height: 8px; border-radius: 99px; background: rgba(0, 0, 0, 0.08); overflow: hidden; }
 .prog-bar > div { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #f5a623, #2ecc8f); transition: width 0.8s ease; }
 .prog-bar.mini { height: 4px; grid-column: 1 / -1; margin-top: 4px; }
-.prog-tahap { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
-.prog-tahap .pt { display: grid; grid-template-columns: 1fr auto; font-size: 12px; padding: 8px; border-radius: 10px; background: rgba(0, 0, 0, 0.03); }
+.prog-tahap { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.prog-tahap .pt { display: grid; grid-template-columns: 1fr auto; font-size: 11.5px; padding: 8px; border-radius: 10px; background: rgba(0, 0, 0, 0.03); }
 .prog-tahap .pt.selesai { color: #1d8a5b; }
 .prog-tahap .pt.jalan { background: #fff1d2; font-weight: 700; color: #8a5800; }
 .prog-tahap .pt.antre { color: #999; }
-@media (max-width: 800px) { .prog-tahap { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.player-old { opacity: 0.62; filter: grayscale(0.22); transition: opacity 0.2s, filter 0.2s; }
+.qa-note { margin: 0 0 14px; padding: 10px 13px; border-radius: 12px; background: var(--amber-bg); border: 1px solid #f2d699; font-size: 13px; color: #7a4f00; }
+.kand-box { border-color: #f0b23c; background: #fff9ec; }
+.kand-grid { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+/* sistem antrean otomatis (pemilik 2026-12-19) */
+.queue-pill { background: var(--blue-bg); color: var(--blue); border-color: #c4d3ff; text-decoration: none; }
+.queue-card { margin-bottom: 20px; border-color: #c4d3ff; background: linear-gradient(180deg, #f6f8ff, var(--surface)); }
+.queue-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.q-item { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.q-pos { font: 700 13px var(--head); color: var(--blue); background: var(--blue-bg); border: 1px solid #c4d3ff; border-radius: 9px; padding: 4px 9px; flex: none; }
+.q-main { flex: 1; min-width: 0; text-decoration: none; color: inherit; display: block; }
+.q-main b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.q-main small { display: block; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.q-acts { display: flex; gap: 4px; flex: none; }
+.antre-banner { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; border-color: #c4d3ff; background: linear-gradient(90deg, var(--blue-bg), var(--surface)); margin-bottom: 16px; }
+.queue-paused { border-color: #f0b23c; background: linear-gradient(180deg, #fff9ec, var(--surface)); }
+.picked-list { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
+.picked-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface2); }
+.picked-row .btn { margin-left: auto; }
+@media (max-width: 960px) { .prog-tahap { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

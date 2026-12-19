@@ -28,6 +28,8 @@ import { BRAND, ENGINE, OUTPUT, PROJECTS, ROOT, findStrayVoice, findUserMusic, l
 import { bacaPilihanTransisi, bacaPustaka, bacaSaya, DIR_SAYA, fileAman, pasangMusik, simpanPilihanTransisi, simpanSaya } from "./lib/pustaka.ts";
 import { aturPilihanTransisi, TRANSISI_DILARANG, TRANSISI_MODERN } from "../src/scene/sutradara-transisi.ts";
 import { BATAS_LAMA_DTK, catatWaktu, hitungProgres, paralelAman, perkiraanWaktu } from "./lib/waktu.ts";
+import { bacaKandidat, bacaRilis, kandidatJsonPath, kandidatMp4, rilisJsonPath, sudahTerbit } from "./lib/rilis-video.ts";
+import { ambilBerikutnya, antreanJeda, bacaAntrean, geserAntrean, hapusAntrean, hapusAntreanProyek, kosongkanAntrean, setAntreanJeda, tambahAntrean, type ItemAntrean } from "./lib/antrean.ts";
 import { pindahProyekSuara, slugTerkini } from "./lib/pindah-suara.ts";
 import { edition, isKit, readConfig, writeConfig } from "./lib/edition.ts";
 import { hapusSampah, pindaiSampah, UMUR_JAM } from "./lib/bersih.ts";
@@ -179,12 +181,32 @@ const proyekSuaraBelumBernama = (slug: string) => {
   return dariSuara(md) && (/^suara-\d{8}-\d{4}/.test(slug) || /sedang ditranskripsi/i.test(scriptMeta(md).title ?? ""));
 };
 
+/** status produksi/revisi proyek (Dapur Tertutup → Atomic Publish, pemilik 2026-12-19) */
+const statusProduksi = (slug: string) => {
+  const rilis = bacaRilis(slug);
+  const kandidat = bacaKandidat(slug);
+  const published = sudahTerbit(slug);
+  const busy = job && job.endedAt === null && job.slug === slug ? job.cmd : null;
+  const activeTask = busy === "claude:lanjut" ? (job?.baseTask ?? pendingOf(slug)?.task ?? "video") : busy?.replace(/^claude:/, "") ?? null;
+  const produksiJalan = Boolean(
+    busy &&
+    (activeTask === "video" ||
+      activeTask === "audio" ||
+      (!published && ["render", "still", "storyboard", "validate", "music", "terbitkan", "ask"].includes(activeTask ?? ""))),
+  );
+  const revisiJalan = Boolean(
+    published && !produksiJalan && busy && ["ask", "render", "still", "storyboard", "terbitkan"].includes(activeTask ?? ""),
+  );
+  return { rilis, kandidat, published, busy, activeTask, produksiJalan, revisiJalan };
+};
+
 const projectSummary = (slug: string) => {
   const p = proj(slug);
   const md = existsSync(p.script) ? readFileSync(p.script, "utf8") : "";
   const meta = scriptMeta(md);
   const scene = existsSync(p.scene) ? safeJson<{ title?: string; category?: string; durationSec?: number }>(p.scene) : null;
   const words = md ? readNarration(md).length : 0;
+  const sp = statusProduksi(slug);
   const has = {
     script: words > 0,
     narasi: existsSync(p.narasiTxt),
@@ -192,15 +214,22 @@ const projectSummary = (slug: string) => {
     captions: existsSync(p.captions),
     scene: existsSync(p.scene),
     stills: existsSync(join(p.stills, "report.json")),
-    output: existsSync(p.outMp4),
+    output: sp.published,
   };
   // alur 5 langkah yang dilihat pemilik channel (detail teknis tetap ada di dalam langkah 3)
-  const busy = job && job.endedAt === null && job.slug === slug ? job.cmd : null;
   // langkah 4 selesai saat pemilik menekan "Sudah final" (penanda lebih baru dari MP4; render ulang = tinjau lagi)
   const okFile = join(p.build, "tinjau-ok.json");
-  const reviewed = has.output && existsSync(okFile) && statSync(okFile).mtimeMs >= statSync(p.outMp4).mtimeMs;
+  const reviewed = sp.published && !sp.produksiJalan && !sp.revisiJalan && existsSync(okFile) && statSync(okFile).mtimeMs >= statSync(p.outMp4).mtimeMs;
   const suara = dariSuara(md);
-  const done = { script: has.script && has.narasi, voice: has.voice, transkrip: has.captions && has.script, video: has.output, review: reviewed, final: false };
+  // langkah 3 baru SELESAI setelah video resmi terbit (Atomic Publish) DAN proses produksi/QA AI tidak sedang berjalan
+  const done = {
+    script: has.script && has.narasi,
+    voice: has.voice,
+    transkrip: has.captions && has.script,
+    video: sp.published && !sp.produksiJalan,
+    review: reviewed,
+    final: false,
+  };
   // alur "Sudah punya MP3" (pemilik 2026-12-16): Suara (kamu) → Transkripsi (otomatis, tanpa AI) → Animasi & render → …
   const order: [keyof typeof done, string, string][] = suara
     ? [
@@ -219,10 +248,39 @@ const projectSummary = (slug: string) => {
       ];
   let firstOpen = order.findIndex(([k]) => !done[k]);
   if (firstOpen < 0) firstOpen = order.length;
-  const steps = order.map(([k, label, who], i) => ({ key: k, n: i + 1, who, label, state: (done[k] ? "done" : i === firstOpen ? "active" : k === "final" && has.output ? "active" : "locked") as StepState }));
-  // langkah yang sedang dikerjakan ditandai "menunggu"
-  for (const st of steps)
-    if (st.state === "active" && busy && ((st.key === "script" && busy.startsWith("claude")) || (st.key === "transkrip" && busy === "transcribe") || (st.key === "video" && busy !== "clean"))) st.state = "wait";
+  const steps = order.map(([k, label, who], i) => ({
+    key: k,
+    n: i + 1,
+    who,
+    label,
+    state: (done[k] ? "done" : i === firstOpen ? "active" : k === "final" && sp.published && !sp.produksiJalan && !sp.revisiJalan ? "active" : "locked") as StepState,
+  }));
+  // langkah yang sedang dikerjakan / mengantre ditandai "menunggu" (bukan "giliran kamu")
+  const daftarAntre = bacaAntrean();
+  const idxAntre = daftarAntre.findIndex((x) => x.slug === slug);
+  const qItem = idxAntre >= 0 ? daftarAntre[idxAntre] : null;
+  for (const st of steps) {
+    if (
+      st.state === "active" &&
+      sp.busy &&
+      ((st.key === "script" && sp.busy.startsWith("claude")) ||
+        (st.key === "transkrip" && sp.busy === "transcribe") ||
+        (st.key === "video" && sp.busy !== "clean") ||
+        (st.key === "review" && sp.revisiJalan) ||
+        (st.key === "final" && (sp.activeTask === "paket" || sp.activeTask === "clean")))
+    )
+      st.state = "wait";
+    if (
+      st.state === "active" &&
+      qItem &&
+      ((st.key === "script" && qItem.jenis === "claude" && qItem.task === "naskah") ||
+        (st.key === "transkrip" && qItem.jenis === "dari-suara") ||
+        (st.key === "video" && (qItem.jenis === "dari-suara" || qItem.jenis === "storyboard-setujui" || qItem.task === "video" || qItem.task === "lanjut" || ["render", "still", "storyboard", "transcribe", "terbitkan"].includes(qItem.cmd ?? ""))) ||
+        (st.key === "review" && (qItem.task === "ask" || qItem.cmd === "render" || qItem.cmd === "terbitkan")) ||
+        (st.key === "final" && (qItem.task === "paket" || qItem.cmd === "paket")))
+    )
+      st.state = "wait";
+  }
   return {
     slug,
     title: scene?.title ?? meta.title ?? slug,
@@ -235,7 +293,9 @@ const projectSummary = (slug: string) => {
     sumberSuara: suara,
     words,
     steps,
-    updated: Math.max(...[p.script, p.voice, p.captions, p.scene, p.outMp4, join(p.build, "activity.log")].filter(existsSync).map((f) => statSync(f).mtimeMs), 0),
+    antrePos: idxAntre >= 0 ? idxAntre + 1 : null,
+    antreItem: qItem ? { ...qItem, posisi: idxAntre + 1 } : null,
+    updated: Math.max(...[p.script, p.voice, p.captions, p.scene, p.outMp4, rilisJsonPath(slug), kandidatJsonPath(slug), join(p.build, "activity.log")].filter(existsSync).map((f) => statSync(f).mtimeMs), 0),
     kredit: existsSync(join(p.build, "kredit.json")) ? kreditProyek(slug).total : null,
   };
 };
@@ -243,7 +303,7 @@ const projectSummary = (slug: string) => {
 /** cap waktu berkas hasil kerja (bukan log) — perubahannya memicu muat ulang halaman proyek */
 const stateStamp = (slug: string) => {
   const p = proj(slug);
-  return [p.script, p.narasiTxt, p.voice, p.captions, p.scene, join(p.stills, "report.json"), join(p.build, "coverage", "report.json"), p.outMp4, p.outSrt]
+  return [p.script, p.narasiTxt, p.voice, p.captions, p.scene, join(p.stills, "report.json"), join(p.build, "coverage", "report.json"), join(p.build, "cek.mp4"), kandidatJsonPath(slug), rilisJsonPath(slug), p.outMp4, p.outSrt]
     .map((f) => (existsSync(f) ? statSync(f).mtimeMs : 0))
     .join(",");
 };
@@ -266,7 +326,7 @@ const listProjects = () => {
   const archived = listOutput()
     .filter((o) => !live.includes(o.slug) && existsSync(join(o.dir, `${o.slug}.mp4`)))
     .map((o) => ({ slug: o.slug, date: o.date, ...fileInfo(join(o.dir, `${o.slug}.mp4`)), srt: existsSync(join(o.dir, `${o.slug}.srt`)), paket: paketInfo(o.slug) }));
-  return { projects, archived };
+  return { projects, archived, antrean: publicAntrean(), antreanJeda: antreanJeda() };
 };
 
 const projectDetail = (slug: string) => {
@@ -329,6 +389,7 @@ const projectDetail = (slug: string) => {
   const gate = safeJson<{ at: string; entries: { ok: boolean; id: string | null; frame: number | null; problem: string | null }[] }>(join(p.build, "coverage", "report.json"));
 
   const userMusic = findUserMusic(p.audioDir);
+  const sp = statusProduksi(slug);
   return {
     ...summary,
     meta: { ...meta, target, defaultStyle: summary.category ? CATEGORIES[summary.category as keyof typeof CATEGORIES]?.style ?? null : null },
@@ -339,9 +400,9 @@ const projectDetail = (slug: string) => {
       const ramGb = Math.round(totalmem() / 1024 ** 3);
       return { ...pk, lama: pk.render > BATAS_LAMA_DTK, ramGb, paralelAman: paralelAman(ramGb) };
     })(),
-    // progres nyata 4 tahap selama tugas berjalan (pemilik 2026-12-19)
+    // progres nyata 5 tahap selama tugas produksi/revisi berjalan (pemilik 2026-12-19)
     progres:
-      job && job.slug === slug && job.endedAt === null
+      job && job.slug === slug && job.endedAt === null && (sp.produksiJalan || sp.revisiJalan)
         ? (() => {
             let log = "";
             try {
@@ -358,7 +419,13 @@ const projectDetail = (slug: string) => {
             return hitungProgres(log, { mulaiMs: job.startedAt, captions: existsSync(p.captions), nAdegan, pk: perkiraanWaktu(studioDariNaskah(md), voiceSec ?? Number(summary.duration ?? 80)) });
           })()
         : null,
-    cek: existsSync(join(p.build, "cek.mp4")) ? { url: `/media/${slug}/cek.mp4?v=${statSync(join(p.build, "cek.mp4")).mtimeMs | 0}`, lebihBaru: !existsSync(p.outMp4) || statSync(join(p.build, "cek.mp4")).mtimeMs > statSync(p.outMp4).mtimeMs } : null,
+    produksiJalan: sp.produksiJalan,
+    revisiJalan: sp.revisiJalan,
+    rilis: sp.rilis,
+    kandidat: sp.kandidat
+      ? { ...sp.kandidat, url: `/media/${slug}/kandidat.mp4?v=${statSync(kandidatMp4(slug)).mtimeMs | 0}` }
+      : null,
+    cek: existsSync(join(p.build, "cek.mp4")) ? { url: `/media/${slug}/cek.mp4?v=${statSync(join(p.build, "cek.mp4")).mtimeMs | 0}`, lebihBaru: !sp.published || statSync(join(p.build, "cek.mp4")).mtimeMs > statSync(p.outMp4).mtimeMs } : null,
     voice: {
       exists: existsSync(p.voice),
       seconds: voiceSec,
@@ -402,8 +469,8 @@ const projectDetail = (slug: string) => {
     stills: { at: stillReport?.at ?? null, items: stills },
     gate: gate ? { at: gate.at, bad: gate.entries.filter((e) => !e.ok) } : null,
     output: {
-      mp4: fileInfo(p.outMp4) ? { ...fileInfo(p.outMp4), url: `/media/${slug}/output.mp4?v=${statSync(p.outMp4).mtimeMs | 0}`, seconds: mediaDuration(p.outMp4) } : null,
-      srt: fileInfo(p.outSrt) ? { ...fileInfo(p.outSrt), url: `/media/${slug}/output.srt` } : null,
+      mp4: sp.published && fileInfo(p.outMp4) ? { ...fileInfo(p.outMp4), url: `/media/${slug}/output.mp4?v=${statSync(p.outMp4).mtimeMs | 0}`, seconds: mediaDuration(p.outMp4), versi: sp.rilis?.versi ?? 1 } : null,
+      srt: sp.published && fileInfo(p.outSrt) ? { ...fileInfo(p.outSrt), url: `/media/${slug}/output.srt` } : null,
     },
     paths: { dir: p.dir, voice: p.voice, narasi: p.narasiTxt, mp4: p.outMp4, out: p.outDir },
     job: job && job.slug === slug ? publicJob() : null,
@@ -413,10 +480,149 @@ const projectDetail = (slug: string) => {
 };
 
 // ---------------------------------------------------------------- job (satu per waktu)
-type Job = { id: number; cmd: string; slug: string; args: string[]; startedAt: number; endedAt: number | null; code: number | null; proc: ChildProcess | null; tail: string[]; engine?: Engine; stopped?: boolean };
+type Job = { id: number; cmd: string; slug: string; args: string[]; startedAt: number; endedAt: number | null; code: number | null; proc: ChildProcess | null; tail: string[]; engine?: Engine; stopped?: boolean; baseTask?: string };
 let job: Job | null = null;
 let jobSeq = 0;
-const publicJob = () => (job ? { id: job.id, cmd: job.cmd, slug: job.slug, args: job.args, startedAt: job.startedAt, endedAt: job.endedAt, code: job.code, running: job.endedAt === null, engine: job.engine ? AI_NAME[job.engine] : null } : null);
+const publicJob = () => (job ? { id: job.id, cmd: job.cmd, slug: job.slug, args: job.args, startedAt: job.startedAt, endedAt: job.endedAt, code: job.code, running: job.endedAt === null, engine: job.engine ? AI_NAME[job.engine] : null, baseTask: job.baseTask ?? null } : null);
+const sedangSibuk = () => !!(job && job.endedAt === null);
+/** Masuk antrean bila ada tugas berjalan ATAU antrean sedang dijeda dengan item yang menunggu (agar tidak menyalip antrean). */
+const harusAntre = () => sedangSibuk() || (antreanJeda() && bacaAntrean().length > 0);
+
+// ---------------------------------------------------------------- sistem antrean otomatis (pemilik 2026-12-19)
+const judulProyek = (slug: string, cadangan?: string) => {
+  try {
+    const p = proj(slug);
+    if (existsSync(p.script)) return scriptMeta(readFileSync(p.script, "utf8")).title ?? cadangan ?? slug;
+  } catch {
+    /* abaikan */
+  }
+  return cadangan ?? slug;
+};
+const publicAntrean = () =>
+  bacaAntrean().map((it, i) => ({
+    ...it,
+    judul: judulProyek(it.slug, it.judul),
+    posisi: i + 1,
+  }));
+const labelTugasAntre = (jenis: ItemAntrean["jenis"], task?: string, cmd?: string, body?: Record<string, unknown>) => {
+  if (jenis === "dari-suara") return "Transkripsi & animasi (MP3)";
+  if (jenis === "storyboard-setujui") return "Setujui storyboard & render";
+  if (jenis === "claude") {
+    if (task === "naskah") return "Menulis naskah";
+    if (task === "video") return "Animasi & render";
+    if (task === "ask") return `Revisi: ${String(body?.message ?? "").trim().slice(0, 48) || "pesan pemilik"}`;
+    if (task === "paket") return "Paket unggah";
+    if (task === "lanjut") return "Melanjutkan pekerjaan terhenti";
+    return `Tugas AI (${task ?? ""})`;
+  }
+  const namaCmd: Record<string, string> = {
+    render: "Render video",
+    "render-cek": "Render versi cek (½ ukuran)",
+    terbitkan: "Terbitkan kandidat",
+    still: "Buat preview still",
+    transcribe: "Transkripsi suara",
+    storyboard: "Buat storyboard",
+    validate: "Validasi adegan",
+    music: "Buat musik latar",
+    paket: "Buat paket unggah",
+    naskah: "Siapkan teks narasi",
+  };
+  return namaCmd[cmd ?? ""] ?? `Perintah ${cmd ?? ""}`;
+};
+const antrekan = (baru: Omit<ItemAntrean, "id" | "dibuatAt" | "judul" | "label"> & { judul?: string; label?: string }) => {
+  const label = baru.label ?? labelTugasAntre(baru.jenis, baru.task, baru.cmd, baru.body);
+  const judul = baru.judul ?? judulProyek(baru.slug);
+  const r = tambahAntrean({ ...baru, judul, label });
+  try {
+    mkdirSync(proj(baru.slug).build, { recursive: true });
+    const jam = new Date().toLocaleTimeString("id-ID", { hour12: false });
+    appendFileSync(activityPath(baru.slug), `\n🕒 [${jam}] ${r.duplikat ? `Sudah ada di antrean #${r.posisi}` : `Masuk antrean #${r.posisi}`}: ${label} — akan dimulai otomatis setelah tugas aktif selesai.\n`, "utf8");
+  } catch {
+    /* abaikan */
+  }
+  return r;
+};
+let timerAntrean: NodeJS.Timeout | null = null;
+const jadwalkanAntrean = (tundaMs = 450) => {
+  if (timerAntrean) clearTimeout(timerAntrean);
+  timerAntrean = setTimeout(() => {
+    timerAntrean = null;
+    void prosesAntreanBerikutnya();
+  }, tundaMs);
+};
+const prosesAntreanBerikutnya = async () => {
+  if (sedangSibuk() || antreanJeda()) return;
+  if (edition().edition === "kit" && !licenseStatus().ok) return;
+  while (!sedangSibuk()) {
+    const daftar = bacaAntrean();
+    if (!daftar.length) return;
+    const depan = daftar[0];
+    // Untuk tugas AI: bila mesin sedang kena limit/kredit habis, tunda di antrean (jangan hanguskan antrean!)
+    if (depan.jenis === "claude" || depan.jenis === "dari-suara") {
+      if (!pickEngine()) return;
+      const kurang = await cekKreditSebelumMulai().catch(() => null);
+      if (kurang) {
+        try {
+          appendFileSync(activityPath(depan.slug), `⚠ Antrean ditahan sementara: ${kurang}\n`, "utf8");
+        } catch {
+          /* abaikan */
+        }
+        return;
+      }
+    }
+    const { item } = ambilBerikutnya();
+    if (!item) return;
+    const p = proj(item.slug);
+    if (!existsSync(p.dir)) continue;
+    const logItem = (msg: string) => {
+      try {
+        mkdirSync(p.build, { recursive: true });
+        appendFileSync(activityPath(item.slug), `${msg}\n`, "utf8");
+      } catch {
+        /* abaikan */
+      }
+    };
+    try {
+      const jam = new Date().toLocaleTimeString("id-ID", { hour12: false });
+      logItem(`\n▶ [${jam}] Giliran antrean dimulai: ${item.label}`);
+      if (item.jenis === "dari-suara") {
+        if (!existsSync(p.voice)) {
+          logItem("✖ Dilewati dari antrean: audio/voice.mp3 tidak ada.");
+          continue;
+        }
+        mulaiDariSuara(item.slug);
+        return;
+      }
+      if (item.jenis === "storyboard-setujui") {
+        if (!existsSync(p.voice)) {
+          logItem("✖ Dilewati dari antrean: audio/voice.mp3 tidak ada.");
+          continue;
+        }
+        startJob(
+          "setujui-storyboard",
+          item.slug,
+          [],
+          "scripts/ainemo.ts",
+          (code) => {
+            if (code === 0) startJob("render", item.slug, []);
+          },
+          { AINEMO_PEMILIK: TOKEN_PEMILIK },
+        );
+        return;
+      }
+      if (item.jenis === "claude" && item.task) {
+        startClaude(item.task, item.slug, item.body ?? {});
+        return;
+      }
+      if (item.jenis === "run" && item.cmd && JOBS[item.cmd]) {
+        startJob(item.cmd, item.slug, JOBS[item.cmd](item.body ?? {}));
+        return;
+      }
+    } catch (e) {
+      logItem(`✖ Gagal menjalankan antrean (${item.label}): ${(e as Error).message}`);
+    }
+  }
+};
 
 const JOBS: Record<string, (body: Record<string, unknown>) => string[]> = {
   naskah: () => [],
@@ -436,6 +642,7 @@ const JOBS: Record<string, (body: Record<string, unknown>) => string[]> = {
     ...(typeof b.style === "string" && b.style !== "auto" ? ["--style", b.style] : []),
     ...(Number(b.concurrency) > 0 ? ["--concurrency", String(Math.min(12, Math.round(Number(b.concurrency))))] : []),
   ],
+  terbitkan: (b) => (typeof b.catatan === "string" && b.catatan.trim() ? ["--catatan", b.catatan.trim().slice(0, 300)] : []),
   clean: (b) => ["--yes", ...(b.discard ? ["--discard"] : [])],
   paket: () => [],
 };
@@ -457,6 +664,7 @@ const startJob = (cmd: string, slug: string, extra: string[], script = "scripts/
     j.endedAt = Date.now();
     j.proc = null;
     if (onClose && !j.stopped) onClose(j.code);
+    jadwalkanAntrean();
   });
   job = j;
   return j;
@@ -979,7 +1187,11 @@ const claudePrompt = (task: string, slug: string, b: Record<string, unknown>) =>
   const penanda = ["video", "lanjut", "ask"].includes(task)
     ? `PROGRES (wajib, untuk kartu progres studio): setiap kali selesai membangun/memperbaiki SATU adegan di scene.json atau file adegan, jalankan \`npm run ainemo -- tandai ${slug} <nomor>/<jumlah adegan>\` (mis. \`tandai ${slug} 5/22\`); nomor berurutan, jumlah = total adegan proyek.`
     : "";
-  return [ownerSettings(slug, b), geoTugas, penanda, claudePrompt0(task, slug, b)].filter(Boolean).join(" ");
+  // DAPUR TERTUTUP → ATOMIC PUBLISH (pemilik 2026-12-19): render menulis ke staging kandidat dulu, baru terbit bila lolos QA
+  const stagingAturan = ["video", "lanjut", "ask"].includes(task) && !geo
+    ? `STAGING & QA (wajib): \`render ${slug}\` menulis lebih dulu ke \`projects/${slug}/build/render-kandidat.mp4\` lalu menjalankan penjaga frame + pemeriksa kedip. Bila 0 kedip, video otomatis diterbitkan ke output/. Bila muncul \`KANDIDAT DITAHAN QA\`, periksa kandidat di detik yang ditandai (\`build/kedip.json\`), perbaiki penyebabnya, lalu render ulang (maksimal 2 percobaan). Jika setelah diperiksa visual ternyata efek gerak wajar (mis. riak air/partikel) atau setelah percobaan 2/2 aman ditonton, terbitkan dengan \`npm run ainemo -- terbitkan ${slug} --catatan "<penjelasan singkat>"\`.`
+    : "";
+  return [ownerSettings(slug, b), geoTugas, penanda, stagingAturan, claudePrompt0(task, slug, b)].filter(Boolean).join(" ");
 };
 const claudePrompt0 = (task: string, slug: string, b: Record<string, unknown>) => {
   const p = proj(slug);
@@ -1103,7 +1315,7 @@ const startClaude = (task: string, slug: string, b: Record<string, unknown>, for
     for (const k of Object.keys(env)) if (/^ANTHROPIC_/.test(k)) delete env[k];
     Object.assign(env, envApiPribadi(baseTask) ?? {});
   }
-  const j: Job = { id: ++jobSeq, cmd: `claude:${task}`, slug, args: [], startedAt: Date.now(), endedAt: null, code: null, proc: null, tail: [], engine: eng };
+  const j: Job = { id: ++jobSeq, cmd: `claude:${task}`, slug, args: [], startedAt: Date.now(), endedAt: null, code: null, proc: null, tail: [], engine: eng, baseTask };
   job = j;
   let quotaMsg: string | null = null;
   let jaminanMsg: string | null = null;
@@ -1345,6 +1557,8 @@ const startClaude = (task: string, slug: string, b: Record<string, unknown>, for
         act(`✖ Gagal mengalihkan ke Antigravity: ${(e as Error).message}`);
       }
     }
+    // lanjutkan item berikutnya di Antrean Otomatis (bila tidak sedang ada tugas lanjutan yang menyala)
+    jadwalkanAntrean();
   });
   return j;
 };
@@ -1405,6 +1619,7 @@ const sse = (req: IncomingMessage, res: ServerResponse, slug: string | null) => 
   let offset = 0;
   let lastJob = "";
   let lastStamp = "";
+  let lastQueue = "";
   if (slug) {
     const f = activityPath(slug);
     if (existsSync(f)) {
@@ -1436,6 +1651,12 @@ const sse = (req: IncomingMessage, res: ServerResponse, slug: string | null) => 
     if (pj !== lastJob) {
       lastJob = pj;
       emit("job", publicJob());
+    }
+    const pqObj = { items: publicAntrean(), jeda: antreanJeda() };
+    const pq = JSON.stringify(pqObj);
+    if (pq !== lastQueue) {
+      lastQueue = pq;
+      emit("antrean", pqObj);
     }
   };
   tick();
@@ -1633,6 +1854,7 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
       return sendFile(req, res, f, url.searchParams.has("dl") ? basename(f) : undefined);
     }
     if (seg[2] === "output.mp4") return sendFile(req, res, p.outMp4, url.searchParams.has("dl") ? `${slug}.mp4` : undefined);
+    if (seg[2] === "kandidat.mp4") return sendFile(req, res, kandidatMp4(slug));
     if (seg[2] === "cek.mp4") return sendFile(req, res, join(p.build, "cek.mp4"));
     if (seg[2] === "output.srt") return sendFile(req, res, p.outSrt, `${slug}.srt`);
     if (seg[2] === "narasi.txt") return sendFile(req, res, p.narasiTxt, url.searchParams.has("dl") ? "narasi.txt" : undefined);
@@ -2186,8 +2408,33 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
     if (s) proj(s); // validasi slug
     return sse(req, res, s);
   }
-  if (method === "GET" && path === "/api/job") return send(res, 200, { job: publicJob(), tail: job?.tail.slice(-80) ?? [] });
+  if (method === "GET" && path === "/api/job") return send(res, 200, { job: publicJob(), tail: job?.tail.slice(-80) ?? [], antrean: publicAntrean(), antreanJeda: antreanJeda() });
   if (method === "POST" && path === "/api/job/stop") return send(res, 200, { stopped: stopJob() });
+
+  // --- sistem antrean otomatis (pemilik 2026-12-19): daftar, jeda/lanjutkan, batalkan, urutkan prioritas, kosongkan
+  if (method === "GET" && path === "/api/antrean") return send(res, 200, { antrean: publicAntrean(), jeda: antreanJeda() });
+  if (method === "POST" && path === "/api/antrean/jeda") {
+    const b = JSON.parse((await readBody(req)) || "{}") as { jeda?: boolean };
+    const j = setAntreanJeda(!!b.jeda);
+    if (!j && !sedangSibuk() && bacaAntrean().length) jadwalkanAntrean(150);
+    return send(res, 200, { ok: true, jeda: j, antrean: publicAntrean() });
+  }
+  if (method === "POST" && path === "/api/antrean/hapus") {
+    const b = JSON.parse((await readBody(req)) || "{}") as { id?: string };
+    const r = hapusAntrean(String(b.id ?? ""));
+    return r.ok ? send(res, 200, { ok: true, jeda: antreanJeda(), antrean: publicAntrean() }) : fail(res, 404, "item antrean tidak ditemukan");
+  }
+  if (method === "POST" && path === "/api/antrean/geser") {
+    const b = JSON.parse((await readBody(req)) || "{}") as { id?: string; arah?: string };
+    const arah = b.arah === "naik" || b.arah === "turun" || b.arah === "atas" ? b.arah : null;
+    if (!arah) return fail(res, 400, "arah harus naik, turun, atau atas");
+    const r = geserAntrean(String(b.id ?? ""), arah);
+    return r.ok ? send(res, 200, { ok: true, jeda: antreanJeda(), antrean: publicAntrean() }) : fail(res, 404, "item antrean tidak ditemukan");
+  }
+  if (method === "POST" && path === "/api/antrean/kosongkan") {
+    kosongkanAntrean();
+    return send(res, 200, { ok: true, jeda: antreanJeda(), antrean: [] });
+  }
 
   if (method === "POST" && path === "/api/new") {
     const b = JSON.parse((await readBody(req)) || "{}") as Record<string, string>;
@@ -2203,13 +2450,12 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
     return send(res, 200, { slug, out: r.stdout.trim() });
   }
 
-  // judul -> proyek baru -> Claude langsung menulis naskah
+  // judul -> proyek baru -> Claude langsung menulis naskah (atau masuk antrean bila ada tugas lain berjalan)
   if (method === "POST" && path === "/api/create") {
     const b = JSON.parse((await readBody(req)) || "{}") as Record<string, string>;
     const title = String(b.title ?? "").trim();
     if (title.length < 3) return fail(res, 400, "judul minimal 3 huruf");
     if (!pickEngine()) return fail(res, 400, noEngineMsg());
-    if (job && job.endedAt === null) return fail(res, 409, `tunggu dulu: ${job.cmd} ${job.slug} masih berjalan`);
     {
       const kurangKredit = await cekKreditSebelumMulai();
       if (kurangKredit) return fail(res, 400, kurangKredit);
@@ -2240,16 +2486,20 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
     if (existsSync(sp)) writeFileSync(sp, readFileSync(sp, "utf8").replace(/^- Gaya: .*\n/m, "").replace(/^(- Durasi:.*)$/m, `$1\n- Style video: ${style}\n- Gaya bahasa: ${bahasa}\n- Alur cerita: ${alur}`), "utf8");
     const notesTxt = String(b.notes ?? "").trim().slice(0, 600);
     if (alur === "absurd" && notesTxt) writeFileSync(join(proj(slug).dir, "catatan-pemilik.txt"), `${notesTxt}\n`, "utf8");
-    startClaude("naskah", slug, { title, duration, category: auto ? "auto" : category, placeholder: category, bahasa, alur, style, format, formatAuto, notes: String(b.notes ?? "").trim().slice(0, 600) });
-    return send(res, 200, { slug });
+    const payload = { title, duration, category: auto ? "auto" : category, placeholder: category, bahasa, alur, style, format, formatAuto, notes: notesTxt };
+    if (harusAntre()) {
+      const q = antrekan({ jenis: "claude", slug, judul: title, task: "naskah", body: payload });
+      return send(res, 200, { slug, antre: true, posisi: q.posisi, item: q.item });
+    }
+    startClaude("naskah", slug, payload);
+    return send(res, 200, { slug, antre: false });
   }
 
-  // sudah punya MP3: unggah suara → proyek sementara → transkripsi oleh kode (## Narasi apa adanya) → satu tugas AI: judul, nama folder, animasi & render
+  // sudah punya MP3: unggah suara → proyek sementara → transkripsi oleh kode (## Narasi apa adanya) → satu tugas AI (atau masuk antrean otomatis bila sibuk)
   if (method === "POST" && path === "/api/create-audio") {
     const name = url.searchParams.get("name") ?? "voice.mp3";
     if (!AUDIO_EXT.test(name)) return fail(res, 400, "format audio tidak didukung (mp3, wav, m4a, aac, ogg, flac)");
     if (!pickEngine()) return fail(res, 400, noEngineMsg());
-    if (job && job.endedAt === null) return fail(res, 409, `tunggu dulu: ${job.cmd} ${job.slug} masih berjalan`);
     {
       const kurangKredit = await cekKreditSebelumMulai();
       if (kurangKredit) return fail(res, 400, kurangKredit);
@@ -2280,8 +2530,12 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
     );
     const notes = (url.searchParams.get("notes") ?? "").trim().slice(0, 600);
     if (notes) appendFileSync(join(p.dir, "catatan-pemilik.txt"), `${notes}\n`, "utf8");
+    if (harusAntre()) {
+      const q = antrekan({ jenis: "dari-suara", slug, judul: `MP3 (${basename(name)})` });
+      return send(res, 200, { slug, seconds: sec, duration: dur, antre: true, posisi: q.posisi, item: q.item });
+    }
     mulaiDariSuara(slug);
-    return send(res, 200, { slug, seconds: sec, duration: dur });
+    return send(res, 200, { slug, seconds: sec, duration: dur, antre: false });
   }
 
   if (seg[1] === "projects" && seg[2]) {
@@ -2385,15 +2639,21 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
     }
     // Geografi (nomor 5): pemilik menyetujui storyboard → persetujuan dicatat (token pemilik) → render penuh otomatis
     if (method === "POST" && seg[3] === "storyboard-setujui") {
-      if (job && job.endedAt === null) return fail(res, 409, `tunggu dulu: ${job.cmd} ${job.slug} masih berjalan`);
       if (!existsSync(p.voice)) return fail(res, 400, "voice.mp3 belum ada");
+      if (harusAntre()) {
+        if (sedangSibuk() && job?.slug === slug) return fail(res, 409, "proyek ini sedang dikerjakan sekarang");
+        const q = antrekan({ jenis: "storyboard-setujui", slug });
+        return send(res, 200, { antre: true, posisi: q.posisi, duplikat: q.duplikat, item: q.item });
+      }
       const j = startJob("setujui-storyboard", slug, [], "scripts/ainemo.ts", (code) => {
         if (code === 0) startJob("render", slug, []);
       }, { AINEMO_PEMILIK: TOKEN_PEMILIK });
       return send(res, 200, { job: { id: j.id, cmd: j.cmd } });
     }
     if (method === "POST" && seg[3] === "review-ok") {
-      if (!existsSync(p.outMp4)) return fail(res, 400, "render video dulu");
+      const sp = statusProduksi(slug);
+      if (sp.produksiJalan || sp.revisiJalan) return fail(res, 409, "tunggu proses render/revisi selesai dulu");
+      if (!sp.published) return fail(res, 400, "video belum diterbitkan — selesaikan langkah 3 dulu");
       mkdirSync(p.build, { recursive: true });
       writeFileSync(join(p.build, "tinjau-ok.json"), JSON.stringify({ at: new Date().toISOString() }), "utf8");
       return send(res, 200, { ok: true });
@@ -2411,7 +2671,6 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
       return send(res, 200, { ok: true });
     }
     if (method === "POST" && seg[3] === "claude") {
-      if (job && job.endedAt === null) return fail(res, 409, `tunggu dulu: ${job.cmd} ${job.slug} masih berjalan`);
       const b = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
       const task = String(b.task ?? "");
       if (!["naskah", "video", "ask", "paket", "lanjut"].includes(task)) return fail(res, 400, "tugas tidak dikenal");
@@ -2426,7 +2685,7 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
           if (acc && acc !== pend.account) saveAiConf({ claudeQuotaUntil: null, claudeQuotaMsg: null });
         }
       }
-      if (task === "paket" && !existsSync(p.outMp4)) return fail(res, 400, "render video dulu");
+      if (task === "paket" && !sudahTerbit(slug)) return fail(res, 400, "video belum diterbitkan — selesaikan langkah 3 dulu");
       if (task === "video" && !existsSync(p.voice)) return fail(res, 400, "unggah suara (voice.mp3) dulu di langkah 2");
       if (task === "ask" && String(b.message ?? "").trim().length < 3) return fail(res, 400, "tulis pesannya dulu");
       // proyek MP3 yang belum diberi judul/nama folder: tugas video memakai alur "dari suara" (judul → nama folder → animasi)
@@ -2439,6 +2698,11 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
         const meta = scriptMeta(existsSync(p.script) ? readFileSync(p.script, "utf8") : "");
         Object.assign(b, { title: meta.title ?? slug, duration: meta.duration ?? 80, category: meta.category ?? "auto", placeholder: meta.category });
       }
+      if (harusAntre()) {
+        if (sedangSibuk() && job?.slug === slug) return fail(res, 409, "proyek ini sedang dikerjakan sekarang");
+        const q = antrekan({ jenis: "claude", slug, task, body: b });
+        return send(res, 200, { antre: true, posisi: q.posisi, duplikat: q.duplikat, item: q.item });
+      }
       try {
         const j = startClaude(task, slug, b);
         return send(res, 200, { job: { id: j.id, cmd: j.cmd } });
@@ -2448,11 +2712,15 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
     }
     // alur "Sudah punya MP3": ulangi transkripsi (kode) lalu lanjut otomatis ke satu tugas AI
     if (method === "POST" && seg[3] === "transkrip-suara") {
-      if (job && job.endedAt === null) return fail(res, 409, `tunggu dulu: ${job.cmd} ${job.slug} masih berjalan`);
       if (!existsSync(p.voice)) return fail(res, 400, "voice.mp3 belum ada");
       if (!pickEngine()) return fail(res, 400, noEngineMsg());
       const kurangKredit = await cekKreditSebelumMulai();
       if (kurangKredit) return fail(res, 400, kurangKredit);
+      if (harusAntre()) {
+        if (sedangSibuk() && job?.slug === slug) return fail(res, 409, "proyek ini sedang dikerjakan sekarang");
+        const q = antrekan({ jenis: "dari-suara", slug });
+        return send(res, 200, { antre: true, posisi: q.posisi, duplikat: q.duplikat, item: q.item });
+      }
       const j = mulaiDariSuara(slug);
       return send(res, 200, { job: { id: j.id, cmd: j.cmd } });
     }
@@ -2460,10 +2728,17 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
       const cmd = seg[4];
       const make = JOBS[cmd];
       if (!make) return fail(res, 400, `perintah tidak diizinkan: ${cmd}`);
-      if (job && job.endedAt === null) return fail(res, 409, `masih berjalan: ${job.cmd} ${job.slug}`);
       const b = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
       if (cmd === "clean" && b.confirm !== slug) return fail(res, 400, "ketik slug proyek untuk mengonfirmasi pembersihan");
       if ((cmd === "transcribe" || cmd === "render") && !existsSync(p.voice)) return fail(res, 400, "voice.mp3 belum ada");
+      if (cmd === "terbitkan" && !existsSync(kandidatMp4(slug))) return fail(res, 400, "tidak ada kandidat render untuk diterbitkan");
+      if (cmd === "clean" && sedangSibuk()) return fail(res, 409, `tunggu dulu: ${job!.cmd} ${job!.slug} masih berjalan (pembersihan tidak boleh bersamaan dengan render)`);
+      if (cmd !== "clean" && harusAntre()) {
+        if (sedangSibuk() && job?.slug === slug) return fail(res, 409, "proyek ini sedang dikerjakan sekarang");
+        const q = antrekan({ jenis: "run", slug, cmd, body: b });
+        return send(res, 200, { antre: true, posisi: q.posisi, duplikat: q.duplikat, item: q.item });
+      }
+      if (cmd === "clean") hapusAntreanProyek(slug);
       const j = startJob(cmd, slug, make(b));
       return send(res, 200, { job: { id: j.id, cmd } });
     }
@@ -2483,6 +2758,11 @@ const loginWatch: { from: string | null; until: number } = { from: null, until: 
 const AUTO_MAX = 3;
 const autoResume = () => {
   if (job && job.endedAt === null) return;
+  // Antrean eksplisit pemilik selalu didahulukan sebelum auto-resume (kecuali sedang dijeda)
+  if (!antreanJeda() && bacaAntrean().length) {
+    void prosesAntreanBerikutnya();
+    return;
+  }
   const live = existsSync(PROJECTS) ? readdirSync(PROJECTS).filter((d) => /^[a-z0-9-]+$/.test(d) && existsSync(proj(d).dir)) : [];
   const cands = live
     .map((slug) => ({ slug, pend: pendingOf(slug) }))
@@ -2529,4 +2809,5 @@ server.listen(PORT, "127.0.0.1", () => {
   const link = `http://127.0.0.1:${PORT}`;
   console.log(`${edition().product} → ${link}   (Ctrl+C untuk berhenti)`);
   if (args.includes("--open")) spawn(process.platform === "win32" ? `start "" "${link}"` : `xdg-open ${link}`, { shell: true, stdio: "ignore", detached: true }).unref();
+  if (!antreanJeda() && bacaAntrean().length) jadwalkanAntrean(2500);
 });

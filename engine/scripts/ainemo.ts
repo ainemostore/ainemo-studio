@@ -13,7 +13,7 @@ import { resolveProject } from "../src/scene/timing.ts";
 import { buildTexts, paketSchema, readCredits, readSources, writePaket } from "./lib/paket.ts";
 import { downloadAsset, downloadSketchfab, searchAssets, searchSketchfab } from "./lib/assets.ts";
 import { analyzeCoverage, coverageProblem } from "./lib/coverage.ts";
-import { alignToScript, dedupeOverlaps, narrationText, readJson, readNarration, toSrt, transcribeVoice } from "./lib/captions.ts";
+import { alignToScript, dedupeOverlaps, narrationText, readJson, readNarration, transcribeVoice } from "./lib/captions.ts";
 import { generateMusic } from "./lib/music.ts";
 import { checkGaya, GAYA_LABEL } from "./lib/gaya-bahasa.ts";
 import { BRAND, ENGINE, OUTPUT, PROJECTS, PUBLIC, ROOT, findStrayVoice, findUserMusic, proj } from "./lib/paths.ts";
@@ -22,7 +22,8 @@ import { narasiDariCaption, pindahProyekSuara, tulisNarasi } from "./lib/pindah-
 import { BUNDLE_DIR, makeBundle, renderStills, renderVideo } from "./lib/render.ts";
 import { cekMesin } from "./lib/cek-mesin.ts";
 import { jagaFrame } from "./lib/jaga-frame.ts";
-import { periksaKedip, kedipDariGambar } from "./lib/jaga-kedip.ts";
+import { periksaKedip, kedipDariGambar, type Kedip } from "./lib/jaga-kedip.ts";
+import { MAKS_PERBAIKAN_KEDIP, bacaKandidat, bacaRilis, hitungPercobaanBerikutnya, kandidatMp4, simpanKandidat, sudahTerbit, terbitkanKandidat } from "./lib/rilis-video.ts";
 import { hitungSfxAksi } from "./lib/sfx-aksi.ts";
 import { catatWaktu, menit, perkiraanWaktu, saranRender } from "./lib/waktu.ts";
 import { catatSidik, pilihGaram } from "./lib/sidik-visual.ts";
@@ -324,7 +325,7 @@ const styleFlag = () => {
 };
 
 /** perintah produksi yang butuh lisensi di edisi jual (edisi pribadi: tidak pernah diperiksa) */
-const LICENSED = new Set(["new", "paket", "asset-search", "asset", "naskah", "music", "music-test", "transcribe", "pindah-suara", "validate", "prepare", "still", "storyboard", "demo", "studio", "render", "render-cek", "sfx", "aset", "ambil-aset", "klip", "foto", "wajah", "belanja", "cek-hukum"]);
+const LICENSED = new Set(["new", "paket", "asset-search", "asset", "naskah", "music", "music-test", "transcribe", "pindah-suara", "validate", "prepare", "still", "storyboard", "demo", "studio", "render", "render-cek", "terbitkan", "sfx", "aset", "ambil-aset", "klip", "foto", "wajah", "belanja", "cek-hukum"]);
 
 /** proyek studio Geografi? (kategori Geografi) — dipakai gerbang storyboard & galeri */
 const proyekGeo = (pr: ProjectSpec) => studioKat(pr.category) === "geografi-3d";
@@ -410,7 +411,7 @@ const main = async () => {
     case "paket": {
       const slug = need(pos[0], "slug");
       const p = proj(slug);
-      if (!existsSync(p.outMp4)) die(`render video dulu (${p.outMp4} belum ada)`);
+      if (!sudahTerbit(slug)) die(`terbitkan video dulu (${p.outMp4} belum terbit)`);
       const pf = join(p.dir, "paket.json");
       if (!existsSync(pf)) die(`tulis dulu ${pf} (judul/caption/hashtag per platform, lihat scripts/lib/paket.ts)`);
       const parsed = paketSchema.safeParse(readJson<unknown>(pf));
@@ -494,7 +495,10 @@ const main = async () => {
       log(` ${has(p.scene)} scene.json (storyboard)`);
       const um = findUserMusic(p.audioDir);
       log(` ${um ? "✔" : existsSync(p.music) ? "✔" : "·"} musik ${um ? `pengguna: ${basename(um)}` : existsSync(p.music) ? "generator" : "(dibuat saat prepare)"}`);
-      log(` ${has(p.outMp4)} ${p.outMp4}   ${has(p.outSrt)} ${p.outSrt}`);
+      const rilisS = bacaRilis(slug);
+      const kandS = bacaKandidat(slug);
+      log(` ${has(p.outMp4)} ${p.outMp4}${rilisS ? ` (v${rilisS.versi} · ${rilisS.status})` : ""}   ${has(p.outSrt)} ${p.outSrt}`);
+      if (kandS) log(` ⚠ kandidat ditahan QA (percobaan ${kandS.percobaan}/${kandS.maksPercobaan}, ${kandS.kedip} kedip): ${kandS.file}`);
       const stray = existsSync(p.voice) ? [] : findStrayVoice(p.audioDir);
       if (stray.length) log(` ! ada audio lain di audio/: ${stray.map((f) => basename(f)).join(", ")} — ganti nama jadi voice.mp3 bila itu rekaman narasi`);
       const next = !existsSync(p.script) || readNarration(readFileSync(p.script, "utf8")).length === 0
@@ -507,9 +511,11 @@ const main = async () => {
               ? `npm run ainemo -- transcribe ${slug}`
               : !existsSync(p.scene)
                 ? "susun storyboard scene.json dari captions.json"
-                : !existsSync(p.outMp4)
-                  ? `validate → still → render ${slug}`
-                  : "tunggu konfirmasi final → clean";
+                : kandS && !sudahTerbit(slug)
+                  ? `perbaiki kedip di kandidat lalu render ulang, atau: npm run ainemo -- terbitkan ${slug} --catatan "…"`
+                  : !sudahTerbit(slug)
+                    ? `validate → still → render ${slug}`
+                    : "tunggu konfirmasi final → clean";
       log(`→ langkah berikut: ${next}`);
       break;
     }
@@ -778,12 +784,19 @@ const main = async () => {
       mkdirSync(p.build, { recursive: true });
       log("• render versi cek ½ ukuran (540×960) …");
       const res = await renderVideo({ serveUrl, compId: "Ainemo", inputProps: { slug, style: styleFlag() }, output: out, concurrency: Number(flags.concurrency ?? defaultConcurrency()), scale: 0.5, crf: 26, log });
+      // cek kedip cepat di versi ½ ukuran (hemat waktu sebelum render Full HD — pemilik 2026-12-19)
+      const kedipCek =
+        flags["tanpa-kedip"] || !adaSuara
+          ? 0
+          : periksaKedip(out, VIDEO.fps, jendelaTransisi(slug, styleFlag()), join(p.build, "kedip-cek.json"), log, zonaFootage(slug, styleFlag()));
       const tot = (Date.now() - w0) / 1000;
-      catatWaktu({ jenis: "cek", studio: st, slug, tahap: { render: res.seconds }, total: tot, frame: Math.round(ffprobeDuration(out) * VIDEO.fps) });
-      statusAkhir("👀 VERSI CEK JADI (bukan video final)", [
+      catatWaktu({ jenis: "cek", studio: st, slug, tahap: { render: res.seconds }, total: tot, frame: Math.round(ffprobeDuration(out) * VIDEO.fps), ok: !kedipCek });
+      statusAkhir(kedipCek ? "👀 VERSI CEK JADI — ADA TANDA KEDIP" : "👀 VERSI CEK JADI (bukan video final)", [
         `Video cek: ${out}`,
         `Waktu    : ${menit(tot)} (render penuh diperkirakan ±${menit(pk.render)})`,
-        "Tonton untuk memastikan isi, gerak, dan suara sudah benar. Kalau sudah, jalankan render penuh.",
+        kedipCek
+          ? `Cek kedip cepat menandai ${kedipCek} bagian (laporan: build/kedip-cek.json) — perbaiki dulu sebelum render penuh.`
+          : "Cek kedip cepat bersih. Tonton untuk memastikan isi, gerak, dan suara sudah benar, lalu jalankan render penuh.",
       ]);
       break;
     }
@@ -825,6 +838,7 @@ const main = async () => {
       const serveUrl = await makeBundle(log);
       const wBundle = (Date.now() - wR0) / 1000;
       // gerbang aturan layar penuh: satu still kecil per adegan, tolak bila ada latar kosong
+      let layarPenuhInfo: string | undefined;
       if (!flags.force) {
         log("• cek layar penuh per adegan…");
         const meta = sceneFrames(slug, styleFlag(), [0.15, 0.6]);
@@ -840,45 +854,130 @@ const main = async () => {
         });
         const bad = reportCoverage(chk.files, meta, join(p.build, "coverage", "report.json"));
         if (bad) die(`${bad} adegan melanggar aturan layar penuh (latar kosong). Perbaiki dulu (--force untuk mengabaikan).`);
+        layarPenuhInfo = `${meta.length}/${meta.length}`;
         // gerbang program D: tembus / kepala-leher lepas / teks bertabrakan di still cek → tolak render
         if (reportQa(chk.qa, join(p.build, "coverage", "qa.json"))) die("pemeriksa QA menemukan masalah (lihat [QA] di atas). Perbaiki dulu (--force untuk mengabaikan).");
       }
       const wCek = (Date.now() - wR0) / 1000 - wBundle;
-      log(`• render → ${p.outMp4} (gl=${glMode()}, h264 crf18 yuv420p)`);
+      // DAPUR TERTUTUP → ATOMIC PUBLISH (keputusan pemilik 2026-12-19):
+      // render dulu ke projects/<slug>/build/render-kandidat.mp4; baru dipindah ke output/ bila QA lolos!
+      mkdirSync(p.build, { recursive: true });
+      const kandidat = kandidatMp4(slug);
+      const percobaan = hitungPercobaanBerikutnya(slug);
+      log(`• render kandidat #${percobaan} → ${kandidat} (gl=${glMode()}, h264 crf18 yuv420p)`);
       const res = await renderVideo({
         serveUrl,
         compId: "Ainemo",
         inputProps: { slug, style: styleFlag() },
-        output: p.outMp4,
+        output: kandidat,
         concurrency: Number(flags.concurrency ?? defaultConcurrency()),
         log,
       });
       reportQa(res.qa, join(p.build, "qa.json"));
       // penjaga frame (pemilik 2026-12-17): frame hitam/rusak terisolasi diganti frame sebelumnya
-      if (!flags["tanpa-jaga"]) jagaFrame(p.outMp4, log);
+      if (!flags["tanpa-jaga"]) jagaFrame(kandidat, log);
       // pemeriksa kedip (pemilik 2026-12-18): bagian yang berkedip (z-fighting, bayangan bergaris) dilaporkan ✖ + detik & posisi
-      const kedip = flags["tanpa-kedip"] ? 0 : periksaKedip(p.outMp4, VIDEO.fps, jendelaTransisi(slug, styleFlag()), join(p.build, "kedip.json"), log, zonaFootage(slug, styleFlag()));
+      const lapKedip = join(p.build, "kedip.json");
+      const kedip = flags["tanpa-kedip"] ? 0 : periksaKedip(kandidat, VIDEO.fps, jendelaTransisi(slug, styleFlag()), lapKedip, log, zonaFootage(slug, styleFlag()));
       const wTotal = (Date.now() - wR0) / 1000;
       const wPeriksa = Math.max(0, wTotal - wBundle - wCek - res.seconds);
-      const nFrame = Math.round(ffprobeDuration(p.outMp4) * VIDEO.fps);
+      const durasiKand = ffprobeDuration(kandidat);
+      const nFrame = Math.round(durasiKand * VIDEO.fps);
       catatWaktu({ jenis: "render", studio: stR, slug, tahap: { bundling: wBundle, cek: wCek, render: res.seconds, periksa: wPeriksa }, total: wTotal, frame: nFrame, ok: !kedip });
       const barisWaktu = `Waktu   : bundling ${menit(wBundle)} · cek ${menit(wCek)} · render ${menit(res.seconds)} · periksa ${menit(wPeriksa)} · total ${menit(wTotal)}`;
+      // bila ada temuan kedip dan tidak dipaksa terbit: tahan di staging (JANGAN sentuh output/!)
+      if (kedip && !flags.terbitkan) {
+        const dtkFmt = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
+        let ringkas: string[] = [];
+        try {
+          const j = JSON.parse(readFileSync(lapKedip, "utf8")) as { temuan?: Kedip[] };
+          ringkas = (j.temuan ?? []).slice(0, 6).map((t) => `${dtkFmt(t.mulaiDtk)}–${dtkFmt(t.selesaiDtk)} · ${t.posisi.slice(0, 3).join(", ")}`);
+        } catch {
+          /* abaikan */
+        }
+        simpanKandidat(slug, { at: new Date().toISOString(), percobaan, kedip, ringkas, file: kandidat, maksPercobaan: MAKS_PERBAIKAN_KEDIP });
+        log(`⚠ KANDIDAT DITAHAN QA: ${kedip} bagian berkedip (percobaan ${percobaan}/${MAKS_PERBAIKAN_KEDIP}) — file output/ tidak diubah`);
+        statusAkhir("⚠ KANDIDAT DITAHAN QA (BELUM DITERBITKAN)", [
+          `Kandidat : ${kandidat} (percobaan ${percobaan}/${MAKS_PERBAIKAN_KEDIP})`,
+          `Temuan   : ${kedip} bagian berkedip (laporan: ${lapKedip})`,
+          barisWaktu,
+          percobaan < MAKS_PERBAIKAN_KEDIP
+            ? "Periksa kandidat pada detik tersebut, perbaiki penyebab kedip, lalu render ulang. Jika sudah dicek visual dan ternyata efek gerak wajar, terbitkan dengan: npm run ainemo -- terbitkan " + slug + ' --catatan "alasan"'
+            : `Batas perbaikan otomatis (${MAKS_PERBAIKAN_KEDIP}/${MAKS_PERBAIKAN_KEDIP}) tercapai. Periksa kandidat secara visual; bila aman ditonton, terbitkan dengan: npm run ainemo -- terbitkan ${slug} --catatan "alasan"`,
+        ]);
+        break;
+      }
+      // ATOMIC PUBLISH: lolos QA (0 kedip) atau --terbitkan eksplisit → pindahkan ke output/ + tulis SRT + rilis.json
+      const catatan = typeof flags.catatan === "string" ? flags.catatan : kedip ? `Diterbitkan dengan ${kedip} catatan pemeriksa kedip.` : null;
+      const rilis = terbitkanKandidat(slug, {
+        status: kedip ? "catatan" : "lolos",
+        kedip,
+        catatan,
+        percobaan,
+        durasiDtk: durasiKand,
+        layarPenuh: layarPenuhInfo,
+      });
       // sidik visual video ini dicatat → video berikutnya wajib berbeda
       catatSidik(loadProject(slug), slug, readJson<Manifest>(join(p.publicDir, "manifest.json")).visualSalt ?? 0);
-      writeFileSync(p.outSrt, toSrt(readJson<CaptionWord[]>(p.captions)), "utf8");
       const probe = spawnSync(
         "ffprobe",
         ["-v", "error", "-show_entries", "stream=codec_name,width,height,pix_fmt,r_frame_rate:format=duration,size", "-of", "default=nw=1", p.outMp4],
         { encoding: "utf8" },
       );
       log(probe.stdout.trim());
-      log(`✔ selesai dalam ${(res.seconds / 60).toFixed(1)} menit → ${p.outMp4} + ${p.outSrt}`);
-      if (kedip) log(`✖ PERHATIAN: pemeriksa kedip menemukan ${kedip} bagian berkedip — lihat ✖ [QA] kedip di atas sebelum video dianggap final`);
-      statusAkhir(kedip ? "⚠ VIDEO JADI, TAPI PERIKSA DULU" : "✅ VIDEO JADI", [
+      log(`✔ selesai & diterbitkan (v${rilis.versi}) dalam ${(res.seconds / 60).toFixed(1)} menit → ${p.outMp4} + ${p.outSrt}`);
+      statusAkhir(kedip ? `✅ VIDEO DITERBITKAN DENGAN CATATAN (v${rilis.versi})` : `✅ VIDEO JADI (v${rilis.versi})`, [
         `Video   : ${p.outMp4}`,
         `Subtitle: ${p.outSrt}`,
         barisWaktu,
-        kedip ? `Pemeriksa kedip menandai ${kedip} bagian (lihat ✖ [QA] kedip di atas) — tonton bagian itu sebelum final.` : "Semua pemeriksaan lolos. Tonton videonya, lalu nyatakan final.",
+        kedip ? `Catatan : ${rilis.catatan ?? `${kedip} tanda kedip`}` : "Semua pemeriksaan lolos (0 kedip). Tonton videonya, lalu nyatakan final.",
+      ]);
+      break;
+    }
+    case "terbitkan": {
+      // Atomic Publish manual / escape hatch untuk kandidat yang ditahan QA setelah diperiksa visual
+      const slug = need(pos[0], "slug");
+      const p = proj(slug);
+      const src = kandidatMp4(slug);
+      if (!existsSync(src)) die(`tidak ada kandidat untuk diterbitkan (${src} belum ada — jalankan render dulu)`);
+      const kand = bacaKandidat(slug);
+      const kedip = kand?.kedip ?? 0;
+      const percobaan = kand?.percobaan ?? 1;
+      const durasiKand = ffprobeDuration(src);
+      let layarPenuhInfo: string | undefined;
+      try {
+        const cov = readJson<{ entries?: { ok: boolean }[] }>(join(p.build, "coverage", "report.json"));
+        if (cov.entries?.length) layarPenuhInfo = `${cov.entries.filter((e) => e.ok).length}/${cov.entries.length}`;
+      } catch {
+        /* abaikan */
+      }
+      const catatan = typeof flags.catatan === "string" && flags.catatan.trim() ? flags.catatan.trim() : kedip ? `Diterbitkan setelah peninjauan (${kedip} tanda kedip).` : null;
+      const rilis = terbitkanKandidat(slug, {
+        status: kedip ? "catatan" : "lolos",
+        kedip,
+        catatan,
+        percobaan,
+        durasiDtk: durasiKand,
+        layarPenuh: layarPenuhInfo,
+      });
+      if (existsSync(join(p.publicDir, "manifest.json"))) {
+        try {
+          catatSidik(loadProject(slug), slug, readJson<Manifest>(join(p.publicDir, "manifest.json")).visualSalt ?? 0);
+        } catch {
+          /* abaikan */
+        }
+      }
+      const probe = spawnSync(
+        "ffprobe",
+        ["-v", "error", "-show_entries", "stream=codec_name,width,height,pix_fmt,r_frame_rate:format=duration,size", "-of", "default=nw=1", p.outMp4],
+        { encoding: "utf8" },
+      );
+      log(probe.stdout.trim());
+      log(`✔ kandidat diterbitkan (v${rilis.versi}) → ${p.outMp4} + ${p.outSrt}`);
+      statusAkhir(kedip ? `✅ VIDEO DITERBITKAN DENGAN CATATAN (v${rilis.versi})` : `✅ VIDEO JADI (v${rilis.versi})`, [
+        `Video   : ${p.outMp4}`,
+        `Subtitle: ${p.outSrt}`,
+        kedip ? `Catatan : ${rilis.catatan}` : "Semua pemeriksaan lolos. Tonton videonya, lalu nyatakan final.",
       ]);
       break;
     }
@@ -1113,10 +1212,10 @@ const main = async () => {
       break;
     }
     case "cek-kedip": {
-      // pemeriksa kedip untuk video yang sudah dirender (tanpa render ulang)
+      // pemeriksa kedip untuk video kandidat / video yang sudah dirender (tanpa render ulang)
       const slug = need(pos[0], "slug");
       const p = proj(slug);
-      const mp4 = typeof flags.video === "string" ? flags.video : p.outMp4;
+      const mp4 = typeof flags.video === "string" ? flags.video : existsSync(kandidatMp4(slug)) ? kandidatMp4(slug) : p.outMp4;
       if (!existsSync(mp4)) die(`video belum ada: ${mp4} — render dulu`);
       mkdirSync(p.build, { recursive: true });
       const n = periksaKedip(mp4, VIDEO.fps, jendelaTransisi(slug, styleFlag()), join(p.build, "kedip.json"), log, zonaFootage(slug, styleFlag()));
@@ -1194,7 +1293,8 @@ const main = async () => {
   geo-data [--force]   (unduh data peta Natural Earth, domain publik → public/geo)
   uji-bumi                       klip uji Geografi v2 "Bumi Sinematik" → output/uji/uji-bumi-sinematik.mp4
   cek-mesin [--tanpa-whisper] [--tanpa-uji]   (cek komputer, pilih mode GPU, render uji 3 dtk, unduh Whisper)
-  render <slug> [--style s] [--concurrency 6] [--force]   (cek layar penuh dulu; --force melewati; setelah render: penjaga frame + pemeriksa kedip)
+  render <slug> [--style s] [--concurrency 6] [--force] [--terbitkan]   (staging ke build/render-kandidat.mp4 → QA frame + kedip → 0 kedip otomatis publish ke output/; ada kedip ditahan di staging)
+  terbitkan <slug> [--catatan "…"]   terbitkan kandidat render (build/render-kandidat.mp4) secara atomik ke output/ setelah pemeriksaan visual
   cek-kedip <slug> [--video file.mp4]   pemeriksa kedip untuk video yang sudah dirender (✖ + detik & posisi, laporan build/kedip.json)
   aset <slug> [--transkrip] [--cari "kata1, kata2"] [--pustaka] [--bahasa english]   indeks foto/video proyek (+ perpustakaan footage bersama); --cari = lembar kontak hanya di sekitar ucapan/catatan yang cocok + aset/temuan.md
   footage [--transkrip]          indeks perpustakaan footage bersama aset-saya/footage (sekali; dipakai semua proyek, kode LV…/LF…)
@@ -1203,7 +1303,7 @@ const main = async () => {
   klip <slug> <id-shot> [--mulai m:ss --selesai m:ss] [--suara]   potong klip → aset/.pakai/
   foto <slug> <kode> [--potong | --siluet] [--buram-wajah [--wajah 1,3]] [--kedalaman]   siapkan foto → aset/.pakai/
   tandai <slug> <n>/<jumlah>     penanda progres: adegan ke-n selesai dibangun (dipakai AI untuk kartu progres studio)
-  render-cek <slug>              versi cek ½ ukuran (540×960), cepat — pastikan isi benar sebelum render penuh
+  render-cek <slug> [--tanpa-kedip]   versi cek ½ ukuran (540×960) + cek kedip cepat sebelum render penuh
   pratinjau-transisi             klip ±1 dtk per jenis transisi → studio 🎧 Pustaka → 🎞 Transisi (tandai 👍 / 👎)
   uji-transisi [slug…]           render klip uji transisi modern proyek projects/uji-tr-* → output/uji/transisi-<studio>.mp4
   cek-hukum <slug>               penjaga hukum: angka di narasi wajib bersumber, kata tuduhan wajib berstatus hukum

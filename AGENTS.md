@@ -24,3 +24,4 @@ Batas tetap (sama dengan Claude Code di studio):
 - Balas pemilik dalam bahasa Indonesia.
 
 - Penanda progres (pemilik 2026-12-19): setiap selesai membangun/memperbaiki satu adegan, jalankan `npm run ainemo -- tandai <slug> <n>/<jumlah adegan>` (kartu progres studio).
+- Dapur Tertutup → Atomic Publish (pemilik 2026-12-19): `render <slug>` menulis dulu ke `projects/<slug>/build/render-kandidat.mp4` lalu menjalankan QA (penjaga frame + pemeriksa kedip). Bila 0 kedip otomatis terbit ke `output/`; bila ditahan QA (`KANDIDAT DITAHAN QA`), periksa kandidat di detik bermasalah, perbaiki lalu render ulang (maks. 2 percobaan), atau bila sudah dicek visual & aman ditonton terbitkan dengan `npm run ainemo -- terbitkan <slug> --catatan "<alasan>"`.

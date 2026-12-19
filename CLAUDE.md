@@ -286,19 +286,43 @@ Gaya lama (hanya bila pemilik memintanya eksplisit): Gaya: `lowpoly` (flatShadin
   PowerShell per proyek yang menampilkan `build/activity.log` secara langsung; pekerjaan tetap dikendalikan studio (menutup jendela
   tidak menghentikan kerja). Sakelar di ⚙ Pengaturan → 🪟 Jendela CMD (bawaan: nyala di edisi pribadi, mati di edisi jual).
   Perkiraan waktu tampil di kartu Langkah 3 "Animasi & render" (bukan hanya di Detail teknis).
-  Selama tugas berjalan, Langkah 3 menampilkan kartu progres nyata 4 tahap (`hitungProgres`, scripts/lib/waktu.ts); baris log
-  `▶ [jam] still|storyboard|render`, `still frame N`, `render N% (frame`, `⏱ still selesai`, `VIDEO JADI` WAJIB dipertahankan.
+  Selama tugas berjalan, Langkah 3 menampilkan kartu progres nyata 5 tahap (`hitungProgres`, scripts/lib/waktu.ts); baris log
+  `▶ [jam] still|storyboard|render`, `still frame N`, `render N% (frame`, `⏱ still selesai`, `VIDEO JADI`, `VIDEO DITERBITKAN`,
+  `KANDIDAT DITAHAN QA` WAJIB dipertahankan.
   **PENANDA ADEGAN (pemilik 2026-12-19, wajib untuk AI di ketiga mesin):** setiap selesai membangun/memperbaiki satu adegan,
   jalankan `npm run ainemo -- tandai <slug> <n>/<jumlah adegan>` → baris `▶ adegan n/m selesai` → persen tahap adegan 3D nyata.
+- **Dapur Tertutup → Atomic Publish (pemilik 2026-12-19, permanen, kelima studio & ketiga mesin AI):**
+  - `render <slug>` menulis lebih dulu ke ruang staging `projects/<slug>/build/render-kandidat.mp4`, lalu menjalankan penjaga frame
+    + pemeriksa kedip. Bila **0 kedip**, file langsung di-publish secara atomik ke `output/<tanggal>/<slug>/<slug>.mp4` + `.srt` +
+    tanda rilis `build/rilis.json` (`v1`, `v2`, …).
+  - Bila ada kedip (`⚠ KANDIDAT DITAHAN QA`), file `output/` **TIDAK disentuh** dan kandidat tetap dikarantina (`build/kandidat.json`).
+    AI memeriksa kandidat di detik bermasalah (`build/kedip.json`), memperbaiki penyebabnya, lalu render ulang (**maksimal 2 percobaan**).
+    Jika setelah diperiksa visual ternyata efek gerak wajar (*false positive*, mis. riak air/partikel) atau setelah percobaan 2/2
+    aman ditonton, terbitkan secara atomik dengan `npm run ainemo -- terbitkan <slug> --catatan "<penjelasan singkat>"`.
+  - Di Studio: Langkah 3 baru selesai setelah video resmi terbit **dan** tugas produksi/QA tidak sedang berjalan. Pada mode revisi
+    (Langkah 4), versi lama (`v1`) tetap tampil berlabel *"Versi sebelumnya"* dengan tombol Unduh & Final dikunci sampai versi baru
+    (`v2`) lolos QA dan terbit. Kode: `engine/scripts/lib/rilis-video.ts`, `scripts/ainemo.ts`, `scripts/ui.ts`, `ui/app.js`.
+- **Sistem Antrean Otomatis / Job Queue (pemilik 2026-12-19, permanen, kelima studio & ketiga mesin AI):**
+  - Saat ada proyek yang sedang berjalan, pengguna tetap bisa membuat proyek baru (judul atau unggah 1 maupun banyak MP3 sekaligus
+    lewat *multi-file drop*), memulai animasi & render, mengirim revisi, menyetujui storyboard Geografi, atau membuat paket unggah
+    untuk proyek lain tanpa pesan tolak.
+  - Tugas yang masuk disimpan persisten di `engine/.studio/antrean.json` (milik pengguna, tidak ikut edisi jual) dan dijalankan
+    otomatis berurutan satu per satu begitu pekerjaan aktif selesai (0 bentrok `pribadi/index.tsx`, `.bundle/`, maupun GPU/VRAM).
+  - Panel Antrean di Beranda & banner di halaman proyek menyediakan kontrol ubah urutan (↑ naik / ↓ turun / ⏫ dahulukan #1),
+    **⏸ Jeda / ▶ Lanjutkan antrean** (membiarkan tugas aktif selesai lalu berhenti sebelum item berikutnya), serta batal/kosongkan
+    antrean. `clean` tetap ditolak saat tugas lain berjalan karena menghapus `.bundle` bersama.
+    Kode: `engine/scripts/lib/antrean.ts`, `scripts/ui.ts`, `ui/app.js`.
 - **Versi cek & saran otomatis (pemilik 2026-12-19):** `npm run ainemo -- render-cek <slug>` / tombol "👀 Render versi cek (½ ukuran)"
-  = video 540×960 cepat di `projects/<slug>/build/cek.mp4` (boleh tanpa rekaman suara: adegan dibagi rata) (bukan final, ikut terhapus saat clean). Bila render penuh diperkirakan
+  = video 540×960 cepat di `projects/<slug>/build/cek.mp4` (boleh tanpa rekaman suara: adegan dibagi rata; bila ada suara, ikut
+  menjalankan cek kedip cepat → `build/kedip-cek.json`, kecuali `--tanpa-kedip`) (bukan final, ikut terhapus saat clean). Bila render penuh diperkirakan
   > 10 menit, studio & CMD menyarankan versi cek dulu; bila angka Paralel terlalu besar untuk memori komputer (≤8 GB→2, ≤16→3,
   ≤24→4, selebihnya 6), studio & CMD menyarankan angka yang aman.
 - **Penjaga frame (sejak 2026-12-17)**: setelah `render`, video dipindai; frame hitam/rusak terisolasi (kanvas WebGL
   terpotret sebelum selesai digambar di GPU) diganti frame sebelumnya otomatis (`scripts/lib/jaga-frame.ts`, log `penjaga frame`).
-- **Pemeriksa kedip (sejak 2026-12-18)**: setelah penjaga frame, video dipindai mencari bagian yang BERKEDIP (piksel bolak-balik
-  antar-frame: z-fighting 3D, bayangan bergaris, tekstur bergetar; transisi, subtitle, tulisan tangan, & gerak kamera tidak
-  ikut). Temuan dicetak `✖ [QA] kedip di m:ss–m:ss · posisi …` + `build/kedip.json`. Video tidak boleh dianggap final selama ada
+- **Pemeriksa kedip (sejak 2026-12-18; diperkuat 2026-12-19)**: setelah penjaga frame, video dipindai mencari bagian yang BERKEDIP (piksel bolak-balik
+  antar-frame: z-fighting 3D, bayangan bergaris, tekstur bergetar; transisi, subtitle, tulisan tangan, gerak kamera, dan gerak searah
+  halus sub-piksel seperti riak air/panah/teks bergeser dikecualikan lewat peredam asimetris + Birchfield-Tomasi). Temuan dicetak
+  `✖ [QA] kedip di m:ss–m:ss · posisi …` + `build/kedip.json`. Video tidak boleh dianggap final selama ada
   temuan; cari penyebab di posisi itu & perbaiki (bukan `--tanpa-kedip`). Cek ulang video lama: `npm run ainemo -- cek-kedip <slug>`.
   Kode: `scripts/lib/jaga-kedip.ts`.
 - **Aturan adegan, karakter, dan gerak ditentukan STYLE.md studio proyek** (lihat "Lima studio gaya"): `styles/<id>/STYLE.md`.
