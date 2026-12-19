@@ -1,4 +1,4 @@
-# ainemo Studio 1.2.3 — pabrik video animasi 3D (Remotion + three.js)
+# ainemo Studio 1.2.4 — pabrik video animasi 3D (Remotion + three.js)
 
 Ini edisi jual ainemo Studio yang dipasang oleh pembeli. "Pemilik channel" / "pengguna" di bawah berarti pembeli ini.
 Baca seluruhnya sebelum bekerja di folder ini.
@@ -279,6 +279,13 @@ Gaya lama (hanya bila pemilik memintanya eksplisit): Gaya: `lowpoly` (flatShadin
   video yang melanggar. Transisi `fade` berupa kilatan terang, bukan layar putih.
 - **Pemeriksa QA otomatis (sejak 2026-12-14)**: `still` & `render` mencatat `✖ [QA]` untuk karakter (kapsul/manekin) tembus, kepala/leher lepas,
   dan teks bertabrakan (`qa.json`); gerbang render menolak bila still cek punya temuan. Wajib diperbaiki, bukan di-`--force`.
+- **Pencatat waktu & perkiraan (pemilik 2026-12-19):** still/render/storyboard/tugas AI mencatat lama tiap tahap per studio di
+  `aset-saya/riwayat-waktu.json` (milik pengguna, tidak ikut edisi jual); render menampilkan `⏱ perkiraan` di awal dan baris
+  `Waktu` di kotak status; studio menampilkan perkiraan per tahap di kartu Render (`scripts/lib/waktu.ts`).
+- **Versi cek & saran otomatis (pemilik 2026-12-19):** `npm run ainemo -- render-cek <slug>` / tombol "👀 Render versi cek (½ ukuran)"
+  = video 540×960 cepat di `projects/<slug>/build/cek.mp4` (boleh tanpa rekaman suara: adegan dibagi rata) (bukan final, ikut terhapus saat clean). Bila render penuh diperkirakan
+  > 10 menit, studio & CMD menyarankan versi cek dulu; bila angka Paralel terlalu besar untuk memori komputer (≤8 GB→2, ≤16→3,
+  ≤24→4, selebihnya 6), studio & CMD menyarankan angka yang aman.
 - **Penjaga frame (sejak 2026-12-17)**: setelah `render`, video dipindai; frame hitam/rusak terisolasi (kanvas WebGL
   terpotret sebelum selesai digambar di GPU) diganti frame sebelumnya otomatis (`scripts/lib/jaga-frame.ts`, log `penjaga frame`).
 - **Pemeriksa kedip (sejak 2026-12-18)**: setelah penjaga frame, video dipindai mencari bagian yang BERKEDIP (piksel bolak-balik

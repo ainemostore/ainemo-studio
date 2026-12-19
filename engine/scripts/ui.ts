@@ -12,7 +12,7 @@
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { appendFileSync, copyFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, createWriteStream } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, totalmem } from "node:os";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { basename, extname, join, resolve, sep } from "node:path";
 import { CATEGORIES, CATEGORY_NAMES, SET_NAMES, STYLES, VIDEO } from "../src/scene/catalog.ts";
@@ -27,6 +27,7 @@ import { paketDir } from "./lib/paket.ts";
 import { BRAND, ENGINE, OUTPUT, PROJECTS, ROOT, findStrayVoice, findUserMusic, listOutput, proj } from "./lib/paths.ts";
 import { bacaPilihanTransisi, bacaPustaka, bacaSaya, DIR_SAYA, fileAman, pasangMusik, simpanPilihanTransisi, simpanSaya } from "./lib/pustaka.ts";
 import { aturPilihanTransisi, TRANSISI_DILARANG, TRANSISI_MODERN } from "../src/scene/sutradara-transisi.ts";
+import { BATAS_LAMA_DTK, catatWaktu, paralelAman, perkiraanWaktu } from "./lib/waktu.ts";
 import { pindahProyekSuara, slugTerkini } from "./lib/pindah-suara.ts";
 import { edition, isKit, readConfig, writeConfig } from "./lib/edition.ts";
 import { hapusSampah, pindaiSampah, UMUR_JAM } from "./lib/bersih.ts";
@@ -332,6 +333,13 @@ const projectDetail = (slug: string) => {
     ...summary,
     meta: { ...meta, target, defaultStyle: summary.category ? CATEGORIES[summary.category as keyof typeof CATEGORIES]?.style ?? null : null },
     script: { md, words: summary.words, target, narasi: existsSync(p.narasiTxt) ? readFileSync(p.narasiTxt, "utf8") : null, narasiText: md ? narrationText(md) : "" },
+    // ⏱ perkiraan waktu per tahap dari riwayat PC ini (pemilik 2026-12-19)
+    perkiraan: (() => {
+      const pk = perkiraanWaktu(studioDariNaskah(md), voiceSec ?? Number(summary.duration ?? 80));
+      const ramGb = Math.round(totalmem() / 1024 ** 3);
+      return { ...pk, lama: pk.render > BATAS_LAMA_DTK, ramGb, paralelAman: paralelAman(ramGb) };
+    })(),
+    cek: existsSync(join(p.build, "cek.mp4")) ? { url: `/media/${slug}/cek.mp4?v=${statSync(join(p.build, "cek.mp4")).mtimeMs | 0}`, lebihBaru: !existsSync(p.outMp4) || statSync(join(p.build, "cek.mp4")).mtimeMs > statSync(p.outMp4).mtimeMs } : null,
     voice: {
       exists: existsSync(p.voice),
       seconds: voiceSec,
@@ -401,6 +409,11 @@ const JOBS: Record<string, (body: Record<string, unknown>) => string[]> = {
   render: (b) => [
     // tombol "Render paksa" (khusus pemilik, dengan konfirmasi di studio): lewati cek layar penuh
     ...(b.force === true && b.ownerConfirm === "RENDER PAKSA" ? ["--force"] : []),
+    ...(typeof b.style === "string" && b.style !== "auto" ? ["--style", b.style] : []),
+    ...(Number(b.concurrency) > 0 ? ["--concurrency", String(Math.min(12, Math.round(Number(b.concurrency))))] : []),
+  ],
+  // versi cek ½ ukuran (pemilik 2026-12-19): cepat, untuk memastikan isi sebelum render penuh
+  "render-cek": (b) => [
     ...(typeof b.style === "string" && b.style !== "auto" ? ["--style", b.style] : []),
     ...(Number(b.concurrency) > 0 ? ["--concurrency", String(Math.min(12, Math.round(Number(b.concurrency))))] : []),
   ],
@@ -1219,6 +1232,12 @@ const startClaude = (task: string, slug: string, b: Record<string, unknown>, for
     j.endedAt = Date.now();
     j.proc = null;
     run.sec = Math.round((j.endedAt - j.startedAt) / 1000);
+    // pencatat waktu (pemilik 2026-12-19): lama tugas AI per studio → perkiraan di studio
+    {
+      const md0 = existsSync(proj(slug).script) ? readFileSync(proj(slug).script, "utf8") : null;
+      const jenisTugas = task === "naskah" ? "naskah" : task === "video" || task === "lanjut" ? "animasi" : task === "ask" ? "revisi" : task;
+      catatWaktu({ jenis: "ai", studio: studioDariNaskah(md0), slug, tugas: jenisTugas, mesin: eng, tahap: { ai: run.sec }, total: run.sec, ok: !!run.ok });
+    }
     const now = claudeState(slug);
     if (eng === "claude") now.sessionId = sessionId ?? now.sessionId;
     else now.agyConversation = sessionId ?? now.agyConversation ?? null;
@@ -1560,6 +1579,7 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
       return sendFile(req, res, f, url.searchParams.has("dl") ? basename(f) : undefined);
     }
     if (seg[2] === "output.mp4") return sendFile(req, res, p.outMp4, url.searchParams.has("dl") ? `${slug}.mp4` : undefined);
+    if (seg[2] === "cek.mp4") return sendFile(req, res, join(p.build, "cek.mp4"));
     if (seg[2] === "output.srt") return sendFile(req, res, p.outSrt, `${slug}.srt`);
     if (seg[2] === "narasi.txt") return sendFile(req, res, p.narasiTxt, url.searchParams.has("dl") ? "narasi.txt" : undefined);
     return fail(res, 404, "media tidak dikenal");

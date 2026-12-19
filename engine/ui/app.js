@@ -17,6 +17,7 @@ const toast = (msg, bad = false) => {
   clearTimeout(toast.t);
   toast.t = setTimeout(() => (t.hidden = true), 3800);
 };
+const fmtLama = (d) => (d < 90 ? `${Math.round(d)} dtk` : `${(d / 60).toFixed(1)} menit`);
 const fmtSec = (s) => (s == null ? "—" : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`);
 const fmtSize = (b) => (b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.round(b / 1e3)} KB`);
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }) : "—");
@@ -1200,8 +1201,13 @@ const TECH = {
     <div class="card">
       <div class="card-head"><h2>Render manual</h2>
         <div class="inline"><label>Paralel<input id="render-conc" type="number" min="1" max="12" value="${S.meta?.mesin?.concurrency ?? 6}" style="width:70px" /></label>
+        ${runBtn("render-cek", d.voice.exists ? "👀 Render versi cek (½ ukuran)" : "👀 Versi cek tanpa suara (½ ukuran)", d.perkiraan?.lama ? "" : "ghost")}
         ${runBtn("render", d.output.mp4 ? "Render ulang" : "Render video", "", d.voice.exists && d.storyboard ? "" : "disabled")}
         ${forceBtn(d)}</div></div>
+      ${d.perkiraan?.lama ? `<div class="callout">💡 <b>Render penuh diperkirakan lama (±${fmtLama(d.perkiraan.render)}).</b> Buat <b>versi cek ½ ukuran</b> dulu (±${fmtLama(d.perkiraan.render * 0.4)}) untuk memastikan isi, gerak, dan suaranya benar. Kalau sudah benar, baru render penuh.</div>` : ""}
+      ${d.perkiraan && (S.meta?.mesin?.concurrency ?? 6) > d.perkiraan.paralelAman ? `<div class="callout">💡 Memori komputer ini ${d.perkiraan.ramGb} GB. Angka <b>Paralel</b> ${S.meta?.mesin?.concurrency ?? 6} bisa membuat render macet atau gagal — ubah kotak Paralel menjadi <b>${d.perkiraan.paralelAman}</b>.</div>` : ""}
+      ${d.cek ? `<div style="margin:8px 0"><p class="hint" style="margin:0 0 4px">👀 Versi cek terakhir${d.cek.lebihBaru ? "" : " (lebih lama dari video penuh)"} — bukan video final:</p><video src="${d.cek.url}" controls preload="metadata" style="max-width:240px;border-radius:8px;background:#000"></video></div>` : ""}
+      ${d.perkiraan ? `<p class="hint" style="margin:0 0 6px">⏱ Perkiraan di PC ini: render ±${fmtLama(d.perkiraan.render)} · still ±${fmtLama(d.perkiraan.still)}${d.perkiraan.storyboard ? ` · storyboard ±${fmtLama(d.perkiraan.storyboard)}` : ""} · AI naskah ±${fmtLama(d.perkiraan.ai.naskah)} · AI animasi ±${fmtLama(d.perkiraan.ai.animasi)} — <b>total ±${fmtLama(d.perkiraan.total)}</b> <span class="muted">(${d.perkiraan.dariRiwayat ? `rata-rata ${d.perkiraan.n} render studio ini` : "angka awal, makin tepat setelah beberapa video"})</span></p>` : ""}
       ${d.gate?.bad?.length ? `<div class="callout"><b>Render terakhir ditolak: latar kosong</b><ul style="margin:6px 0 0;padding-left:18px">${d.gate.bad.map((b) => `<li>${esc(b.id)} (frame ${b.frame}): ${esc(b.problem)}</li>`).join("")}</ul></div>` : `<p class="hint" style="margin:0">Biasanya tidak perlu: Claude merender sendiri. Pakai ini bila hanya ingin render ulang tanpa perubahan.</p>`}
     </div>`,
   output: (d) => {
@@ -1403,7 +1409,7 @@ document.addEventListener("click", async (e) => {
     const d = S.detail;
     const body = {};
     if (cmd === "transcribe") body.realign = $("#realign")?.checked ?? false;
-    if (cmd === "render") Object.assign(body, { concurrency: Number($("#render-conc")?.value) || 6 });
+    if (cmd === "render" || cmd === "render-cek") Object.assign(body, { concurrency: Number($("#render-conc")?.value) || 6 });
     if (cmd === "clean") {
       body.confirm = $("#clean-confirm")?.value.trim();
       if (body.confirm !== d.slug) return toast("Ketik slug proyek dengan tepat untuk konfirmasi", true);

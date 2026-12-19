@@ -89,6 +89,9 @@ export const renderVideo = async (opts: {
   output: string;
   concurrency: number;
   frameRange?: [number, number];
+  /** skala keluaran (0,5 = versi cek setengah ukuran 540×960) */
+  scale?: number;
+  crf?: number;
   log: (s: string) => void;
 }) => {
   const comp = await selectComposition({ serveUrl: opts.serveUrl, id: opts.compId, inputProps: opts.inputProps, chromiumOptions });
@@ -101,7 +104,8 @@ export const renderVideo = async (opts: {
     codec: "h264",
     outputLocation: opts.output,
     inputProps: comp.props,
-    crf: 18,
+    crf: opts.crf ?? 18,
+    scale: opts.scale ?? 1,
     pixelFormat: "yuv420p",
     // BT.709 limited range (tv): standar video web/HP; tanpa ini keluaran JPEG menjadi yuvj420p (full range)
     colorSpace: "bt709",
