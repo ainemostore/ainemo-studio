@@ -205,6 +205,42 @@ export const KEJADIAN_BUNYI: Record<string, AturanBunyi> = {
     { detik: b(beats, "jendela", 2.4), id: "a-motor", vol: 0.35 },
   ],
   "ms-penutup": ({ dur }) => [{ detik: dur - 0.9, id: "w-whoosh-fast-medium", vol: 0.4 }],
+  // ------------------------------------------------ 🎬 adegan pribadi "Beratnya Tekanan Hidup Laki-Laki"
+  "th-hook": () => [{ detik: 0.12, id: "w-impact-medium-soft", vol: 0.55 }],
+  "th-tuntutan": ({ beats }) => [
+    { detik: b(beats, "sakit", 0.58), id: "w-pop-small-in", vol: 0.4 },
+    { detik: b(beats, "jelek", 1.54), id: "w-pop-small-in", vol: 0.4 },
+    { detik: b(beats, "miskin", 2.52), id: "w-pop-small-in", vol: 0.4 },
+    { detik: b(beats, "bingung", 3.46), id: "w-pop-small-in", vol: 0.4 },
+    { detik: b(beats, "ngeluh", 4.36), id: "w-pop-medium-in", vol: 0.45 },
+    { detik: b(beats, "lemah", 5.66), id: "w-notification-error-soft", vol: 0.5 },
+  ],
+  "th-wedding": ({ beats }) => [
+    { detik: b(beats, "wedding", 1.02), id: "w-notification-error-soft", vol: 0.5 },
+    { detik: b(beats, "tolong", 2.02) + 0.35, id: "w-whoosh-slow-soft", vol: 0.38 },
+  ],
+  "th-duit": ({ beats }) => [
+    { detik: b(beats, "bingung", 1.34), id: "w-pop-small-in", vol: 0.4 },
+    { detik: b(beats, "duit", 2.4), id: "w-foley-paper-touch", vol: 0.5 },
+    { detik: b(beats, "kondo", 4.04), id: "w-notification-error-soft", vol: 0.5 },
+  ],
+  "th-effort": ({ beats }) => [
+    { detik: b(beats, "effort", 1.82) + 0.15, id: "w-shimmer-long-soft", vol: 0.4 },
+    { detik: b(beats, "minimum", 3.56), id: "w-notification-error-soft", vol: 0.5 },
+  ],
+  "th-ibu-guru": ({ beats }) => [
+    { detik: 0.35, id: "w-click-tap-soft", vol: 0.4 },
+    { detik: b(beats, "sekolah", 2.36) + 0.25, id: "w-click-tap-soft", vol: 0.4 },
+  ],
+  "th-bos-istri": ({ beats }) => [
+    { detik: 0.35, id: "w-foley-paper-touch", vol: 0.45 },
+    { detik: b(beats, "nikah", 1.84) + 0.25, id: "w-click-tap-soft", vol: 0.4 },
+  ],
+  "th-malaikat": () => [{ detik: 0.25, id: "w-appear-materialise", vol: 0.5 }],
+  "th-penutup": ({ beats }) => [
+    { detik: b(beats, "kuat", 1.48), id: "w-notification-success-clear", vol: 0.5 },
+    { detik: b(beats, "tumbang", 2.36), id: "w-shimmer-short-soft", vol: 0.45 },
+  ],
 };
 
 /** id SFX yang dipakai peta bunyi (untuk uji keberadaan file di katalog) */

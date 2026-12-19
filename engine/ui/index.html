@@ -13,16 +13,17 @@
   <body>
     <header class="topbar">
       <a class="brand" href="#/" id="nav-home">
-        <span class="brand-logo"><img src="/logo.png" alt="" onerror="this.remove()" /></span>
+        <span class="brand-logo"><img src="/logo.png" id="brand-logo-img" alt="" /></span>
         <span class="brand-txt"><b>studio <span class="ver-badge keep-ai" id="ver-badge" title="Versi aplikasi"></span></b><small id="style-list"></small></span>
       </a>
       <div class="tb-title"><h2 id="page-title">Beranda</h2><small id="page-sub">ainemo studio</small></div>
       <div class="top-right">
         <div id="top-status" class="top-status"></div>
         <div id="job-mini"></div>
-        <button class="btn ghost" id="btn-setup" hidden onclick="location.hash='#/setup'">🧭 Pengaturan awal</button>
+        <button class="btn ghost" id="btn-setup" hidden>🧭 Pengaturan awal</button>
         <button class="btn ghost" id="btn-upd" hidden title="Ada versi baru">⬆ Versi baru</button>
-        <button class="btn ghost" id="btn-pustaka" title="Pustaka SFX, musik, transisi" onclick="location.hash='#/pustaka'">🎧 Pustaka</button>
+        <button class="btn ghost" id="btn-help" title="Cara kerja & panduan singkat">❓ Panduan</button>
+        <button class="btn ghost" id="btn-pustaka" title="Pustaka SFX, musik, transisi">🎧 Pustaka</button>
         <button class="btn ghost" id="btn-settings" title="Pengaturan">⚙ Pengaturan</button>
         <button class="btn primary" id="btn-new">＋ Buat proyek baru</button>
       </div>
@@ -32,73 +33,108 @@
     <!-- popup pertama saat "Buat proyek baru" ditekan -->
     <dialog id="dlg-choice" class="dlg wide">
       <div class="dlg-head">
-        <div><span class="kicker">Proyek baru</span><h2>Kamu sudah punya naskah &amp; file suara MP3?</h2></div>
+        <div><span class="kicker">Proyek baru</span><h2>Mau mulai dari mana?</h2></div>
         <button type="button" class="x" id="choice-close" aria-label="Tutup">✕</button>
       </div>
+      <div class="choice-studio" id="choice-studio"></div>
       <div class="choice-grid">
-        <button type="button" class="choice" data-choice="suara">
-          <span class="choice-ic">🎙</span>
-          <b>Sudah punya MP3 suara</b>
-          <p>Unggah suara yang sudah jadi. Naskah, judul, kategori, dan nama folder proyek dibuat otomatis dari isi suaramu, lalu langsung dianimasikan.</p>
-          <span class="choice-go">Unggah MP3 →</span>
-        </button>
         <button type="button" class="choice" data-choice="naskah">
-          <span class="choice-ic">✍</span>
-          <b>Belum punya naskah &amp; suara</b>
-          <p>Cukup tulis judul. AI meriset dan menulis naskah, kamu merekam suaranya di ElevenLabs, sisanya dikerjakan otomatis.</p>
-          <span class="choice-go">Mulai dari judul →</span>
+          <div class="choice-top"><span class="choice-ic">✍</span><span class="chip ok">✨ Cocok untuk pemula</span></div>
+          <b>Mulai dari judul saja</b>
+          <p>Cukup ketik ide atau judul video. AI meriset dan menulis naskahnya — kamu tinggal siapkan suara (rekam sendiri atau pakai TTS), sisanya otomatis jadi video 3D.</p>
+          <span class="choice-go">Tulis judul sekarang →</span>
+        </button>
+        <button type="button" class="choice" data-choice="suara">
+          <div class="choice-top"><span class="choice-ic">🎙</span><span class="chip">⚡ Paling cepat · bisa batch</span></div>
+          <b>Sudah punya file suara MP3</b>
+          <p>Unggah 1 atau banyak rekaman suara sekaligus. Judul, naskah, kategori, hingga animasi 3D dibuat otomatis dan diproses berurutan.</p>
+          <span class="choice-go">Unggah file suara →</span>
         </button>
       </div>
     </dialog>
 
-    <dialog id="dlg-settings" class="dlg wide">
+    <!-- popup panduan cepat ramah pemula -->
+    <dialog id="dlg-help" class="dlg wide dlg-sheet">
+      <div class="dlg-head">
+        <div><span class="kicker">Panduan cepat</span><h2>❓ Cara kerja studio dalam 5 langkah</h2></div>
+        <button type="button" class="x" id="help-close" aria-label="Tutup">✕</button>
+      </div>
+      <div class="dlg-body" id="help-body">
+        <div class="callout"><b>Belum pernah pakai? Tenang, alurnya sederhana:</b> pilih gaya Studio di Beranda, tekan <b>＋ Buat proyek baru</b>, lalu ikuti langkah yang ditandai warna kuning (<i>Giliran kamu</i>). Sisanya dikerjakan AI otomatis.</div>
+        <ol class="help-steps">
+          <li><b>1 · Naskah (AI)</b><span>Kamu cukup tulis judul. AI meriset fakta dan menyusun naskah beserta arahan visual 3D (±2–5 menit).</span></li>
+          <li><b>2 · Suara (Kamu)</b><span>Salin teks narasi, lalu rekam suaramu sendiri atau buat lewat aplikasi suara/TTS favoritmu (seperti ElevenLabs atau layanan TTS lainnya), lalu unggah file MP3-nya. <i>Punya MP3 siap pakai? Langsung pilih jalur "Sudah punya file suara MP3" agar lebih cepat!</i></span></li>
+          <li><b>3 · Animasi &amp; Render (AI)</b><span>AI menyalin suara jadi subtitle per kata, membangun seluruh adegan 3D, memilih musik &amp; SFX, lalu merender video 9:16 otomatis (±20–60 menit).</span></li>
+          <li><b>4 · Tinjau &amp; Revisi (Kamu + AI)</b><span>Tonton videonya langsung di studio. Kalau ada adegan yang ingin diubah, cukup ketik revisinya dalam bahasa sehari-hari.</span></li>
+          <li><b>5 · Final &amp; Siap Unggah (Kamu)</b><span>Setujui hasil akhir. Video MP4, subtitle SRT, cover, serta teks judul &amp; caption siap unggah tersimpan rapi di folder <code>output</code>.</span></li>
+        </ol>
+        <div class="help-tips">
+          <div class="set-sec">
+            <h3>💡 Tips hemat waktu (Antrean otomatis)</h3>
+            <p class="muted">Saat satu video sedang dikerjakan AI, kamu tetap bisa membuat proyek baru atau mengunggah beberapa file MP3 sekaligus — semuanya otomatis masuk <b>Antrean</b> dan dikerjakan berurutan tanpa harus ditunggui.</p>
+          </div>
+          <div class="set-sec">
+            <h3>🎨 Beda 5 Studio itu apa?</h3>
+            <p class="muted">Setiap studio punya tampilan 3D dan gaya cerita sendiri: <b>Sinematik</b> (tokoh 3D bercerita), <b>Bedah Mekanisme</b> (bongkar mesin/teknologi), <b>Geografi 3D Maps</b> (globe &amp; peta 3D), <b>Anatomi 3D</b> (organ &amp; X-ray tubuh), dan <b>3D Explainer Documentary</b> (gaya dokumenter investigasi).</p>
+          </div>
+        </div>
+      </div>
+      <div class="dlg-actions">
+        <button type="button" class="btn primary" id="help-done">Mengerti, mulai berkarya</button>
+      </div>
+    </dialog>
+
+    <dialog id="dlg-settings" class="dlg wide dlg-sheet">
       <form method="dialog" id="form-settings">
         <div class="dlg-head">
           <div><span class="kicker">Pengaturan</span><h2>⚙ Pengaturan studio</h2></div>
           <button type="button" class="x" id="settings-x" aria-label="Tutup">✕</button>
         </div>
-        <section class="set-sec">
+        <div class="set-tabs" id="set-tabs" role="tablist">
+          <button type="button" class="set-tab on" data-set-tab="ai" role="tab">🧠 Mesin AI</button>
+          <button type="button" class="set-tab" data-set-tab="paket" id="tab-btn-paket" role="tab" hidden>📦 Paket &amp; Update</button>
+          <button type="button" class="set-tab" data-set-tab="bersih" role="tab">🧹 Pemeliharaan</button>
+          <button type="button" class="set-tab" data-set-tab="sistem" role="tab">🛠 Sistem &amp; Lanjutan</button>
+        </div>
+        <div class="dlg-body">
+        <section class="set-sec" data-set-panel="ai">
           <h3>🧠 Mesin AI</h3>
           <p class="muted keep-ai">Pilih mesin yang mengerjakan naskah, animasi, dan revisi: Claude (akun Claude), Antigravity (akun Google), atau API KEY pribadi (ainemo.store / Anthropic). Berlaku untuk tugas berikutnya.</p>
           <div id="settings-ai"></div>
         </section>
-        <section class="set-sec" id="sec-paket" hidden>
+        <section class="set-sec set-tab-off" id="sec-paket" data-set-panel="paket" hidden>
           <h3>📦 Paket gaya <span id="paket-chip" class="chip"></span></h3>
-          <p class="muted">Setiap studio gaya (Sinematik, Bedah Mekanisme, Geografi 3D Maps) dipasang dari ZIP paketnya sendiri: <code>ainemo-gaya-&lt;nama&gt;-&lt;versi&gt;.zip</code> yang kamu unduh dari penjual. Paket yang sudah terpasang ikut diperbarui lewat Pembaruan aplikasi.</p>
+          <p class="muted">Setiap studio gaya (Sinematik, Bedah Mekanisme, Geografi 3D Maps, Anatomi 3D, Dokumenter) dipasang dari file ZIP paketnya: <code>ainemo-gaya-&lt;nama&gt;-&lt;versi&gt;.zip</code> yang kamu unduh dari penjual. Paket yang sudah terpasang ikut diperbarui lewat Pembaruan aplikasi.</p>
           <div id="settings-paket"></div>
-          <div class="row" style="margin-top:10px"><label class="btn primary" style="cursor:pointer">Pasang paket (ZIP)<input type="file" id="paket-file" accept=".zip" hidden /></label><span id="paket-msg" class="muted"></span></div>
+          <div class="row mt-10"><label class="btn primary ptr">Pasang paket (ZIP)<input type="file" id="paket-file" accept=".zip" hidden /></label><span id="paket-msg" class="muted"></span></div>
         </section>
-        <section class="set-sec" id="sec-update" hidden>
+        <section class="set-sec set-tab-off" id="sec-update" data-set-panel="paket" hidden>
           <h3>⬆ Pembaruan aplikasi <span id="upd-chip" class="chip"></span></h3>
           <p class="muted">Pembaruan tidak pernah dipasang otomatis. File aplikasi yang sudah <b>kamu ubah sendiri tidak akan disentuh</b>: versi baru dari penjual untuk file itu ditaruh di folder <code>pembaruan-tertunda</code> agar bisa kamu bandingkan. Proyek, video, brand, adegan pribadi, dan pengaturanmu tidak pernah ikut diubah.</p>
           <div id="settings-update"></div>
         </section>
-        <section class="set-sec" id="sec-bersih">
+        <section class="set-sec set-tab-off" id="sec-bersih" data-set-panel="bersih">
           <h3>🧹 Kebersihan folder <span id="bersih-chip" class="chip"></span></h3>
-          <p class="muted">Memeriksa sampah uji coba: klip uji, tangkapan cek, file sementara, dan cadangan lama (disimpan 3 terbaru). File uji dianggap sampah setelah 24 jam, kecuali yang dicatat sebagai bukti persetujuan. Video final, proyek, pustaka, dan model <b>tidak pernah disentuh</b>.</p>
+          <p class="muted">Memeriksa file sisa uji coba yang sudah tidak terpakai (lebih dari 24 jam). Video final, proyek aktif, pustaka suara, dan model 3D <b>tidak pernah disentuh</b>.</p>
           <div id="settings-bersih"></div>
-          <div class="inline" style="margin-top:10px"><button type="button" class="btn" id="bersih-cek">Periksa ulang</button><button type="button" class="btn primary" id="bersih-hapus" hidden>🧹 Bersihkan</button><span id="bersih-msg" class="muted"></span></div>
+          <div class="inline mt-10"><button type="button" class="btn" id="bersih-cek">Periksa ulang</button><button type="button" class="btn primary" id="bersih-hapus" hidden>🧹 Bersihkan</button><span id="bersih-msg" class="muted"></span></div>
         </section>
-        <section class="set-sec" id="sec-jendela">
-          <h3>🪟 Jendela CMD saat studio bekerja</h3>
-          <p class="muted">Setiap kali kamu menekan tombol kerja (naskah, animasi &amp; render, revisi, still, render), studio membuka satu jendela PowerShell yang menampilkan prosesnya baris demi baris, sama seperti saat dijalankan dari CMD. Jendela ini hanya <b>memantau</b>: menutupnya tidak menghentikan pekerjaan (hentikan lewat tombol ■ di studio).</p>
-          <label class="inline"><input type="checkbox" id="jendela-cmd" /> Buka jendela CMD otomatis</label> <span id="jendela-msg" class="muted"></span>
-        </section>
-        <section class="set-sec">
-          <h3>🖥 Komputer ini</h3>
-          <p class="muted">Memeriksa alat yang dibutuhkan, memilih mode GPU yang jalan, menguji render 3 detik untuk memperkirakan lama render, dan mengunduh model transkripsi suara. Hasilnya dipakai otomatis setiap render. Jalankan ulang setelah mengganti kartu grafis atau memperbarui driver.</p>
+        <section class="set-sec set-tab-off" id="sec-mesin" data-set-panel="sistem">
+          <h3>🖥 Kesiapan komputer &amp; GPU</h3>
+          <p class="muted">Studio mengecek kartu grafis dan alat bantu di komputermu agar render berjalan secepat mungkin. Jalankan ulang bila kamu mengganti kartu grafis atau memperbarui driver.</p>
           <div id="settings-mesin"></div>
         </section>
-        <section class="set-sec">
-          <h3>🧊 Model 3D Sketchfab <span id="skf-state" class="chip"></span></h3>
-          <p class="muted"><b>Opsional.</b> Token hanya dipakai bila AI perlu mengunduh <b>model benda</b> berlisensi CC BY dari Sketchfab. Model CC0 dari Poly Haven tetap bisa diunduh tanpa token. Disimpan hanya di komputer ini (<code>engine/.secrets.json</code>).</p>
+        <section class="set-sec set-tab-off" id="sec-skf" data-set-panel="sistem">
+          <h3>🧊 Model 3D tambahan (Sketchfab) <span id="skf-state" class="chip"></span></h3>
+          <p class="muted"><b>Opsional.</b> Hanya dibutuhkan bila kamu ingin AI mengunduh model 3D berlisensi CC BY dari Sketchfab. Model gratis CC0 dari Poly Haven tetap bisa dipakai tanpa token. Disimpan aman hanya di komputer ini.</p>
           <label>Token API Sketchfab<input name="sketchfab" type="password" autocomplete="off" placeholder="tempel token di sini" /></label>
           <p class="hint">Ambil di sketchfab.com → Settings → Password &amp; API → API Token.</p>
-          <div class="inline" style="margin-top:10px"><button type="submit" class="btn">Simpan &amp; cek token</button><button type="button" class="btn ghost" id="skf-clear">Hapus token</button></div>
+          <div class="inline mt-10"><button type="submit" class="btn">Simpan &amp; cek token</button><button type="button" class="btn ghost" id="skf-clear">Hapus token</button></div>
           <p class="err" id="settings-err"></p>
         </section>
+        </div>
         <div class="dlg-actions">
-          <button type="button" class="btn danger-ghost" id="btn-shutdown" style="margin-right:auto">⏻ Matikan studio</button>
+          <button type="button" class="btn danger-ghost mr-auto" id="btn-shutdown">⏻ Matikan studio</button>
           <button type="button" class="btn primary" id="settings-close">Selesai</button>
         </div>
       </form>

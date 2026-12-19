@@ -23,10 +23,17 @@ const fmtSize = (b) => (b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.round(b
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }) : "—");
 const STEP_INFO = {
   script: { n: 1, who: "Claude", title: "Naskah", desc: "Kamu tulis judul; Claude riset fakta & menulis naskah" },
-  voice: { n: 2, who: "Kamu", title: "Suara", desc: "Salin narasi ke ElevenLabs, rekam, unggah hasilnya" },
+  voice: { n: 2, who: "Kamu", title: "Suara", desc: "Salin narasi, rekam sendiri atau pakai TTS, lalu unggah MP3" },
   video: { n: 3, who: "Claude", title: "Animasi & render", desc: "Transkripsi, adegan 3D realistis, musik & SFX, MP4" },
   review: { n: 4, who: "Kamu + Claude", title: "Tinjau & revisi", desc: "Tonton hasilnya; tulis revisi, Claude mengerjakan" },
   final: { n: 5, who: "Kamu", title: "Final", desc: "Setujui; MP4 + SRT disimpan, folder kerja dibersihkan" },
+};
+const STUDIO_EXAMPLES = {
+  "sinematik-manekin": ["Cara Selamat dari Mobil Tenggelam", "Kenapa Kita Merinding?", "Efek Minum Kopi Setiap Pagi"],
+  "bedah-mekanisme": ["Cara Kerja Mesin Jet Pesawat", "Di Balik Layar Prosesor HP", "Kenapa Rem ABS Tidak Mengunci?"],
+  "geografi-3d": ["Kenapa Rusia Punya 11 Zona Waktu?", "Selat Hormuz: Jalur Minyak Dunia", "Seberapa Luas Indonesia dibanding Eropa?"],
+  "anatomi-3d": ["Apa yang Terjadi pada Paru-Paru Perokok?", "Perjalanan Nasi di Dalam Tubuhmu", "Kenapa Jantung Tidak Pernah Lelah?"],
+  "explainer-dokumenter": ["Kisah Bangkrutnya Kodak", "Misteri Hilangnya Penerbangan MH370", "Mengapa Harga Rumah Makin Mahal?"],
 };
 const STATE_LABEL = { done: "selesai", active: "giliran ini", wait: "sedang dikerjakan", locked: "belum" };
 const STEP_ICON = { script: "✍", voice: "🎙", transkrip: "📝", video: "🎬", review: "👀", final: "🚀" };
@@ -360,13 +367,19 @@ const setStudio = (id) => {
   paintStudioTheme();
   renderSide();
 };
-const paintStudioTheme = () => {
-  const st = studioOf(curStyle());
+const paintStudioTheme = (overrideId = null) => {
+  const st = studioOf(overrideId || curStyle());
   document.body.dataset.studio = st.id;
+  // biarkan aturan CSS body[data-studio="..."] memegang tema lengkap (bg, pola grid, tombol, hover, glow);
+  // untuk studio masa depan yang belum ada blok CSS-nya, fallback lewat inline var
+  const known = ["sinematik-manekin", "bedah-mekanisme", "geografi-3d", "anatomi-3d", "explainer-dokumenter"].includes(st.id);
   const r = document.documentElement.style;
-  if (st.tema?.aksen) {
+  if (known) {
+    for (const k of ["--acc", "--acc-d", "--acc-glow", "--studio-dark", "--acc-bg"]) r.removeProperty(k);
+  } else if (st.tema?.aksen) {
     r.setProperty("--acc", st.tema.aksen);
     r.setProperty("--acc-d", st.tema.aksen);
+    r.setProperty("--acc-glow", st.tema.aksen);
     r.setProperty("--studio-dark", st.tema.gelap);
     r.setProperty("--acc-bg", st.tema.lembut);
   }
@@ -378,23 +391,36 @@ const STUDIO_LEAD = {
   "anatomi-3d": "Tubuh manusia gaya X-ray hologram: tokoh kapsul membuka cerita, lalu kamera masuk ke organ, lengkap dengan musik, subtitle, dan render otomatis.",
   "explainer-dokumenter": "Dokumenter gaya Vox di meja investigasi 3D: foto & klip nyata dari folder asetmu, kartu berita, grafik pena, lini masa benang merah, dan peta, lengkap dengan musik, subtitle khas, dan render otomatis.",
 };
-const S = { lastLogAt: 0, meta: null, list: null, antrean: [], antreanJeda: false, slug: null, step: null, detail: null, job: null, es: null, logText: "", dirty: false, progress: null };
+const S = { lastLogAt: 0, meta: null, list: null, antrean: [], antreanJeda: false, slug: null, step: null, detail: null, job: null, es: null, logText: "", dirty: false, progress: null, homeFilter: "all", settingsTab: "ai" };
+const projTitle = (slug) => (S.list?.projects ?? []).find((p) => p.slug === slug)?.title ?? slug;
+const studioBarHtml = (ctx) => `<div class="studio-bar" data-studio-bar="${ctx}"><span class="studio-bar-lbl">Studio aktif</span>${(S.meta?.studios ?? [])
+  .map((st) => {
+    const ready = studioReady(st.id);
+    const on = curStyle() === st.id;
+    return `<button type="button" class="st-pill ${on ? "on" : ""}" data-studio-quick="${esc(st.id)}" ${ready ? "" : `disabled title="${studioLocked(st.id) ? "Belum termasuk lisensimu" : "Paket belum dipasang"}"`} style="--st-acc:${esc(st.tema.aksen)};--st-dark:${esc(st.tema.gelap)}">${st.ikon} ${esc(st.nama)}</button>`;
+  })
+  .join("")}</div>`;
 
 // ================================================================ header (status, style aktif, proses berjalan)
 const renderSide = () => {
   const L = S.list;
   if (!L) return;
-  $("#style-list").textContent = `${studioOf(curStyle()).ikon} ${studioOf(curStyle()).nama} · 9:16`;
+  const activeSt = S.slug && S.detail ? studioOf(studioProyek(S.detail) || curStyle()) : studioOf(curStyle());
+  $("#style-list").textContent = `${activeSt.ikon} ${activeSt.nama} · 9:16`;
   // nomor versi selalu terlihat (edisi jual: v1.1.1; folder pemilik: "pribadi") — memudahkan uji & bantuan pembeli
   const vb = $("#ver-badge");
   if (vb && S.meta) vb.textContent = S.meta.edition === "kit" ? `v${S.meta.version}` : "pribadi";
   const j = S.job;
+  const jobProj = j?.slug ? L.projects.find((p) => p.slug === j.slug) : null;
   $("#job-mini").innerHTML = j?.running
-    ? `<a class="runchip" href="#/p/${esc(j.slug)}"><span class="live on"><i></i></span><span><b>${esc(jobLabel(j))}</b><small>${esc(j.slug)}</small></span></a>`
+    ? `<a class="runchip" href="#/p/${esc(j.slug)}" title="${esc(jobLabel(j))} — ${esc(jobProj?.title ?? j.slug)}"><span class="live on"><i></i></span><span><b>${esc(jobLabel(j))}</b><small>${esc(jobProj?.title ?? j.slug)}</small></span></a>`
     : "";
+  const btnNew = $("#btn-new");
+  if (btnNew) btnNew.hidden = location.hash.startsWith("#/baru") || location.hash === "#/setup";
   const myTurn = L.projects.filter((p) => p.steps.some((x) => x.state === "active")).length;
   const qLen = S.antrean?.length ?? 0;
-  $("#top-status").innerHTML = `<span class="pill" title="Mesin AI · ubah di Pengaturan">🧠 ${esc(aiName())}${modelLabel(S.meta?.ai?.next) ? ` · ${esc(modelLabel(S.meta.ai.next))}` : ""}</span>${qLen ? `<a class="pill ${S.antreanJeda ? "warn" : "queue-pill"}" href="#/" title="Lihat & atur urutan antrean tugas otomatis">${S.antreanJeda ? `⏸ ${qLen} antrean (dijeda)` : `🕒 ${qLen} antrean`}</a>` : ""}${myTurn ? `<a class="pill warn" href="#/">⏳ ${myTurn} menunggu kamu</a>` : ""}${S.galeriPerlu ? `<a class="pill warn" href="#/galeri" title="Tampilan adegan andalan Geografi berbeda dari yang kamu setujui">🧪 ${S.galeriPerlu} tampilan perlu ditinjau</a>` : ""}${j?.running ? "" : `<span class="pill ok">● siaga</span>`}`;
+  const onHome = !location.hash || location.hash === "#" || location.hash === "#/";
+  $("#top-status").innerHTML = `<button type="button" class="pill ai-pill" data-open-settings="ai" title="Mesin AI aktif · klik untuk mengubah">🧠 ${esc(aiName())}${modelLabel(S.meta?.ai?.next) ? ` · ${esc(modelLabel(S.meta.ai.next))}` : ""}</button>${qLen ? `<a class="pill ${S.antreanJeda ? "warn" : "queue-pill"}" href="#/" title="Lihat & atur urutan antrean tugas otomatis">${S.antreanJeda ? `⏸ ${qLen} antrean` : `🕒 ${qLen} antrean`}</a>` : ""}${myTurn && !onHome ? `<a class="pill warn" href="#/" data-jump-filter="turn">⏳ ${myTurn} menunggu kamu</a>` : ""}${S.galeriPerlu ? `<a class="pill warn" href="#/galeri" title="Tampilan adegan andalan Geografi berbeda dari yang kamu setujui">🧪 ${S.galeriPerlu} perlu ditinjau</a>` : ""}${!j?.running && !qLen && !myTurn ? `<span class="pill ok">● siaga</span>` : ""}`;
   queueMicrotask(() => brandAI());
 };
 const loadList = async () => {
@@ -469,163 +495,279 @@ const durOptions = () => S.meta.durations.map((d) => `<option value="${d}">${d} 
 // format cerita (pemilik 2026-12-17): terpisah dari kategori, berlaku di semua studio
 const formatOptions = () => `<option value="auto">Otomatis (dari judul)</option>${(S.meta.formats ?? []).map((f) => `<option value="${esc(f.id)}" title="${esc(f.ringkas)}">${esc(f.nama)}</option>`).join("")}`;
 const formatNama = (id) => (S.meta?.formats ?? []).find((f) => f.id === id)?.nama ?? id;
-const alurOptions = () => `<option value="beneran">1 · Cerita beneran</option><option value="absurd">2 · Cerita absurd</option>`;
-const bahasaOptions = () => `<option value="formal">1 · Bahasa formal</option><option value="informal">2 · Bahasa informal lo-gue</option><option value="kasar">3 · Bahasa informal lo-gue kata kasar</option>`;
+const alurOptions = () => `<option value="beneran">Cerita beneran</option><option value="absurd">Cerita absurd</option>`;
+const bahasaOptions = () => `<option value="formal">Bahasa formal</option><option value="informal">Santai (lo-gue)</option><option value="kasar">Santai berani (lo-gue)</option>`;
 const catOptions = () => {
   const own = studioOf(curStyle()).kategori ?? [];
   const list = S.meta.categories.filter((c) => !own.length || own.includes(c.name));
-  return `<option value="auto">Otomatis (${esc(aiName())} memilih)</option>${list.map((c) => `<option>${esc(c.name)}</option>`).join("")}`;
+  return `<option value="auto">Otomatis (dipilih AI)</option>${list.map((c) => `<option>${esc(c.name)}</option>`).join("")}`;
 };
 const studioPicker = () =>
-  `<section class="studio-pick"><div class="sec-head"><h2>Pilih studio</h2><span class="muted">Setiap studio punya gaya animasi, kategori, dan latarnya sendiri</span></div><div class="sp-grid">${(S.meta.studios ?? [])
+  `<section class="studio-pick"><div class="sec-head"><h2>Pilih studio</h2><span class="muted">Setiap studio punya gaya animasi 3D, kategori, dan latarnya sendiri</span></div><div class="sp-grid">${(S.meta.studios ?? [])
     .map((st) => {
       const ready = studioReady(st.id);
       const on = curStyle() === st.id;
       const n = (S.list?.projects ?? []).filter((p) => (p.studio ?? "sinematik-manekin") === st.id).length;
+      const cats = st.kategori.slice(0, 3);
+      const sisa = st.kategori.length - cats.length;
       return `<button type="button" class="sp-card ${on ? "on" : ""}" data-studio="${esc(st.id)}" ${ready ? "" : "disabled"} style="--sp-acc:${esc(st.tema.aksen)};--sp-dark:${esc(st.tema.gelap)};--sp-soft:${esc(st.tema.lembut)}">
-        <span class="sp-ic">${st.ikon}</span>
-        <b>${esc(st.nama)}</b>
-        <p>${esc(st.ringkas)}</p>
-        <span class="sp-cats">${st.kategori.map((k) => `<i>${esc(k)}</i>`).join("")}</span>
-        <span class="sp-foot">${ready ? (on ? "● Studio aktif" : "Pakai studio ini →") : studioLocked(st.id) ? "🔒 Belum termasuk lisensimu" : studioBelumPaket(st.id) ? "📦 Paket belum dipasang · ⚙ Pengaturan → Paket gaya" : "Segera hadir"}<small>${n} proyek</small></span>
+        <span class="sp-media">
+          <img src="/previews/${esc(st.id)}.jpg" alt="" loading="lazy" />
+          <span class="sp-ic-badge">${st.ikon}</span>
+          ${on ? `<span class="sp-active-tag">● Aktif</span>` : ""}
+        </span>
+        <span class="sp-body">
+          <b>${esc(st.nama)}</b>
+          <p>${esc(st.ringkas)}</p>
+          <span class="sp-cats">${cats.map((k) => `<i>${esc(k)}</i>`).join("")}${sisa > 0 ? `<i title="${esc(st.kategori.slice(3).join(", "))}">+${sisa} topik</i>` : ""}</span>
+          <span class="sp-foot">${ready ? (on ? "● Studio aktif" : "Pakai studio ini →") : studioLocked(st.id) ? "🔒 Belum termasuk lisensimu" : studioBelumPaket(st.id) ? "📦 Pasang di Pengaturan" : "Segera hadir"}<small>${n} proyek</small></span>
+        </span>
       </button>`;
     })
     .join("")}</div></section>`;
 
+const projectCardHtml = (p) => {
+  const done = p.steps.filter((s) => s.state === "done").length;
+  const next = p.steps.find((s) => s.state !== "done");
+  const st = next ? next.state : "done";
+  const studio = studioOf(p.studio ?? "sinematik-manekin");
+  const badge = p.antrePos
+    ? `🕒 Antrean #${p.antrePos}`
+    : next
+      ? next.state === "active"
+        ? `⏳ Giliranmu · ${next.label}`
+        : `🤖 ${next.label}`
+      : "✔ Selesai · Siap unggah";
+  const subParts = [p.category, p.bahasa ? GAYA_TXT[p.bahasa] ?? p.bahasa : null, p.alur === "absurd" ? "Cerita absurd" : null, p.duration ? `${p.duration} dtk` : null].filter(Boolean);
+  const cta = st === "active" ? "Lanjutkan →" : st === "wait" ? "Pantau proses →" : "Lihat paket →";
+  const targetHash = next ? `#/p/${p.slug}/${next.key}` : `#/p/${p.slug}/final`;
+  return `<article class="pc ${st}">
+    <a class="pc-link" href="${targetHash}">
+      <div class="pc-top">
+        <span class="chip studio" style="--sp-acc:${esc(studio.tema.aksen ?? "#ff5a1f")}">${studio.ikon} ${esc(studio.nama)}</span>
+        <span class="badge ${p.antrePos ? "warn" : st}">${badge}</span>
+      </div>
+      <h3>${esc(p.title)}</h3>
+      <p class="pc-sub">${esc(subParts.join(" · ") || "Menyiapkan detail proyek")}</p>
+      <div class="segs">${p.steps.map((s) => `<i class="${s.state}" title="Langkah ${stepN(s)}: ${esc(s.label)} (${STATE_LABEL[s.state]})"></i>`).join("")}</div>
+      <div class="pc-meta"><span>${done}/${p.steps.length} langkah selesai</span><span>${p.kredit != null ? `💰 ±${kreditM(p.kredit)}` : `${p.duration ?? "?"} dtk`}</span></div>
+    </a>
+    <div class="pc-actions"><a class="btn sm ${st === "active" ? "primary" : ""}" href="${targetHash}">${cta}</a>${cleanBtn(p.slug, p.title)}</div>
+  </article>`;
+};
+
 const renderHome = () => {
   const L = S.list ?? { projects: [], archived: [] };
+  const hasProjects = L.projects.length > 0;
   const pipeline = Object.entries(STEP_INFO)
     .map(([k, v]) => `<li><span class="fl-n">${v.n}</span><span class="fl-ic">${STEP_ICON[k]}</span><b>${v.title}</b><small>${v.desc}</small><em>${v.who}</em></li>`)
     .join("");
-  const cards = L.projects
-    .map((p) => {
-      const done = p.steps.filter((s) => s.state === "done").length;
-      const next = p.steps.find((s) => s.state !== "done");
-      const st = next ? next.state : "done";
-      const badge = p.antrePos ? `🕒 Antrean #${p.antrePos}` : next ? `${STEP_ICON[next.key]} Langkah ${stepN(next)} · ${STATE_LABEL[next.state]}` : "✔ Semua selesai";
-      return `<article class="pc ${st}">
-        <a class="pc-link" href="#/p/${p.slug}">
-          <div class="pc-top"><span class="chip">${esc(p.category ?? "—")}</span><span class="badge ${p.antrePos ? "warn" : st}">${badge}</span></div>
-          <div class="chips" style="margin-top:8px"><span class="chip studio" style="--sp-acc:${esc(studioOf(p.studio ?? "sinematik-manekin").tema.aksen ?? "#ff5a1f")}">${studioOf(p.studio ?? "sinematik-manekin").ikon} ${esc(studioOf(p.studio ?? "sinematik-manekin").nama)}</span>${p.bahasa ? `<span class="chip lang">🗣 ${GAYA_TXT[p.bahasa] ?? esc(p.bahasa)}</span>` : ""}<span class="chip ${p.alur === "absurd" ? "warn" : ""}">${ALUR_TXT[p.alur ?? "beneran"]}</span>${p.format && p.format !== "penjelasan" ? `<span class="chip">🧩 ${esc(formatNama(p.format))}</span>` : ""}</div>
-          <h3>${esc(p.title)}</h3>
-          <div class="segs">${p.steps.map((s) => `<i class="${s.state}" title="${esc(s.label)}"></i>`).join("")}</div>
-          <div class="pc-meta"><span>${done}/${p.steps.length} langkah</span><span>${p.kredit != null ? `💰 ±${kreditM(p.kredit)} · ` : ""}${p.duration ?? "?"} dtk</span></div>
-        </a>
-        <div class="pc-actions"><a class="btn sm" href="#/p/${p.slug}">Buka →</a>${cleanBtn(p.slug, p.title)}</div>
-      </article>`;
-    })
-    .join("");
   $("#page-title").textContent = "Beranda";
   $("#page-sub").textContent = "Buat video baru & kelola proyek";
-  const nDone = L.projects.filter((p) => p.steps.every((x) => x.state === "done")).length;
-  const nTurn = L.projects.filter((p) => p.steps.some((x) => x.state === "active")).length;
-  const nWork = L.projects.filter((p) => p.steps.some((x) => x.state === "wait")).length;
+  const turnList = L.projects.filter((p) => p.steps.some((x) => x.state === "active"));
+  const workList = L.projects.filter((p) => p.steps.some((x) => x.state === "wait"));
+  const doneList = L.projects.filter((p) => p.steps.every((x) => x.state === "done"));
+  const filter = ["all", "turn", "work", "done"].includes(S.homeFilter) ? S.homeFilter : "all";
+  const shown = filter === "turn" ? turnList : filter === "work" ? workList : filter === "done" ? doneList : L.projects;
+  const cards = shown.map(projectCardHtml).join("");
+  const curSt = studioOf(curStyle());
+  const firstTurn = turnList[0];
+  const firstTurnStep = firstTurn?.steps.find((x) => x.state === "active");
+  const nextBanner = firstTurn && firstTurnStep
+    ? `<section class="next-banner">
+        <div class="next-ic">${STEP_ICON[firstTurnStep.key] ?? "⚡"}</div>
+        <div class="next-txt">
+          <b>Giliran kamu sekarang · ${esc(firstTurn.title)}</b>
+          <small>Langkah ${stepN(firstTurnStep)}: ${esc(firstTurnStep.label)}${turnList.length > 1 ? ` · masih ada ${turnList.length - 1} proyek lain menunggu` : ""}</small>
+        </div>
+        <a class="btn primary" href="#/p/${esc(firstTurn.slug)}/${esc(firstTurnStep.key)}">Lanjutkan sekarang →</a>
+      </section>`
+    : "";
+
+  if (!hasProjects) {
+    $("#view").innerHTML = `
+    <section class="home-hero" style="grid-template-columns:1fr">
+      <div class="hh-main">
+        <span class="kicker">${curSt.ikon} Studio ${esc(curSt.nama)} · vertikal 9:16</span>
+        <h1>Satu ide masuk,<br /><span class="mark">video 3D siap unggah</span> keluar.</h1>
+        <p class="lead">Baru pertama kali? Pilih gaya studio di bawah, lalu tulis satu judul atau unggah file suara MP3. ${esc(STUDIO_LEAD[curStyle()] ?? STUDIO_LEAD["sinematik-manekin"])}</p>
+        <div class="inline">
+          <button class="btn primary xl" data-act="new" ${S.meta.claude ? "" : "disabled"}>＋ Buat video pertamamu</button>
+          <button type="button" class="btn ghost-dark lg" data-open-help>❓ Lihat cara kerja (5 langkah)</button>
+          ${S.meta.claude ? "" : `<span class="err">Mesin AI tidak ditemukan · cek ⚙ Pengaturan</span>`}
+        </div>
+      </div>
+    </section>
+    <div id="home-queue">${queuePanelHtml()}</div>
+    ${studioPicker()}
+    <section class="flow"><div class="sec-head"><h2>Alur kerja</h2><span class="muted">5 langkah sederhana dari ide sampai siap unggah</span></div><ol>${pipeline}</ol></section>`;
+    brandAI();
+    return;
+  }
+
   $("#view").innerHTML = `
-  <section class="home-hero">
-    <div class="hh-main">
-      <span class="kicker">${studioOf(curStyle()).ikon} Studio ${esc(studioOf(curStyle()).nama)} · vertikal 9:16</span>
-      <h1>Satu ide masuk,<br /><span class="mark">video 3D siap unggah</span> keluar.</h1>
-      <p class="lead">Mulai dari judul (AI menulis naskahnya) atau langsung dari file suara MP3 yang sudah kamu punya. ${esc(STUDIO_LEAD[curStyle()] ?? STUDIO_LEAD["sinematik-manekin"])}</p>
-      <div class="inline"><button class="btn primary xl" data-act="new" ${S.meta.claude ? "" : "disabled"}>＋ Buat proyek baru</button>
-        ${S.meta.claude ? "" : `<span class="err">Mesin AI tidak ditemukan · cek ⚙ Pengaturan</span>`}</div>
+  ${nextBanner}
+  <section class="home-strip">
+    <div class="home-strip-info">
+      <span class="kicker">${curSt.ikon} Studio aktif: ${esc(curSt.nama)} · 9:16</span>
+      <h1>Siap buat <span class="mark">video 3D berikutnya</span>?</h1>
+      <p>${esc(STUDIO_LEAD[curStyle()] ?? STUDIO_LEAD["sinematik-manekin"])}</p>
     </div>
-    <div class="hh-stats">
-      <div class="stat"><b>${L.projects.length}</b><small>Proyek berjalan</small></div>
-      <div class="stat amber"><b>${nTurn}</b><small>Menunggu kamu</small></div>
-      <div class="stat blue"><b>${nWork}</b><small>Dikerjakan AI</small></div>
-      <div class="stat green"><b>${nDone}</b><small>Siap final</small></div>
+    <div class="home-strip-acts">
+      <button class="btn primary lg" data-act="new" ${S.meta.claude ? "" : "disabled"}>＋ Buat proyek baru</button>
+      <button type="button" class="btn ghost-dark" data-open-help>❓ Cara kerja</button>
     </div>
+    ${S.meta.claude ? "" : `<span class="err" style="width:100%">Mesin AI tidak ditemukan · cek ⚙ Pengaturan</span>`}
   </section>
+  <div class="stat-bar" role="group" aria-label="Filter status proyek">
+    <button type="button" class="stat-btn ${filter === "all" ? "on" : ""}" data-home-filter="all"><span class="sb-left"><i class="sb-dot"></i><span class="sb-lbl">Semua proyek</span></span><b>${L.projects.length}</b></button>
+    <button type="button" class="stat-btn amber ${filter === "turn" ? "on" : ""}" data-home-filter="turn"><span class="sb-left"><i class="sb-dot"></i><span class="sb-lbl">Menunggu kamu</span></span><b>${turnList.length}</b></button>
+    <button type="button" class="stat-btn blue ${filter === "work" ? "on" : ""}" data-home-filter="work"><span class="sb-left"><i class="sb-dot"></i><span class="sb-lbl">Dikerjakan AI</span></span><b>${workList.length}</b></button>
+    <button type="button" class="stat-btn green ${filter === "done" ? "on" : ""}" data-home-filter="done"><span class="sb-left"><i class="sb-dot"></i><span class="sb-lbl">Selesai</span></span><b>${doneList.length}</b></button>
+  </div>
   <div id="home-queue">${queuePanelHtml()}</div>
+  <section class="home-projects">
+    <div class="sec-head">
+      <h2>Proyek${filter === "turn" ? " · Menunggu kamu" : filter === "work" ? " · Dikerjakan AI" : filter === "done" ? " · Selesai" : ""}</h2>
+      <span class="muted">${shown.length} dari ${L.projects.length} proyek${filter !== "all" ? ` · <a href="#" data-home-filter="all">Tampilkan semua</a>` : " · yang selesai bisa dibersihkan"}</span>
+    </div>
+    ${shown.length ? `<div class="pc-grid">${cards}</div>` : `<div class="empty card"><p>Tidak ada proyek pada filter ini.</p><button type="button" class="btn" data-home-filter="all">Tampilkan semua proyek</button></div>`}
+  </section>
   ${studioPicker()}
-  <section class="flow"><div class="sec-head"><h2>Alur kerja</h2><span class="muted">5 langkah dari ide sampai unggah</span></div><ol>${pipeline}</ol></section>
-  <section>
-    <div class="sec-head"><h2>Proyek</h2><span class="muted">${L.projects.length} proyek · yang selesai atau tidak berlanjut bisa dibersihkan</span></div>
-    ${L.projects.length ? `<div class="pc-grid">${cards}</div>` : `<div class="empty card"><p>Belum ada proyek.</p><button class="btn primary" data-act="new">＋ Buat proyek baru</button></div>`}
-  </section>`;
+  <details class="flow-fold">
+    <summary><span>🧭 Alur kerja studio (5 langkah dari ide sampai unggah)</span><span class="ff-hint">Klik untuk melihat ▾</span></summary>
+    <section class="flow"><ol>${pipeline}</ol></section>
+  </details>`;
   brandAI();
 };
 
 // ================================================================ proyek baru: pilih jalur → halaman naskah / suara
 const backHome = `<div class="crumb"><a href="#/">← Beranda</a><span>/</span><span>Proyek baru</span></div>`;
-const renderNewNaskah = () => {
+const renderNewNaskah = (keep = null) => {
   $("#page-title").textContent = "Proyek baru";
-  $("#page-sub").textContent = "Belum punya naskah & suara · mulai dari judul";
+  $("#page-sub").textContent = "Mulai dari judul · AI menulis naskah otomatis";
+  const st = studioOf(curStyle());
+  const examples = STUDIO_EXAMPLES[curStyle()] ?? STUDIO_EXAMPLES["sinematik-manekin"];
   $("#view").innerHTML = `${backHome}
   <section class="new-wrap">
     <div class="new-card">
-      <span class="kicker">✍ Mulai dari judul · ${studioOf(curStyle()).ikon} Studio ${esc(studioOf(curStyle()).nama)}</span>
+      <div class="new-studio-wrap">${studioBarHtml("naskah")}</div>
+      <span class="kicker">✍ Mulai dari judul · ${st.ikon} Studio ${esc(st.nama)}</span>
       <h1>Dari satu judul jadi video <span class="mark">siap unggah</span></h1>
-      <p class="lead">Tulis judul, ${esc(aiName())} meriset dan menulis naskah. Kamu cukup merekam suara, sisanya dikerjakan otomatis. ${esc(STUDIO_LEAD[curStyle()] ?? "")}</p>
+      <p class="lead">Tulis ide atau judul video, ${esc(aiName())} meriset fakta dan menulis naskahnya. ${esc(STUDIO_LEAD[curStyle()] ?? "")}</p>
       <form id="quick-new" class="composer">
         <div class="composer-main">
-          <input name="title" required minlength="3" placeholder="Judul video, mis. Cara Selamat dari Mobil Tenggelam" autocomplete="off" />
+          <input name="title" required minlength="3" placeholder="Judul video, mis. ${esc(examples[0])}" autocomplete="off" />
           <button class="btn primary lg" ${S.meta.claude ? "" : "disabled"}>${S.job?.running ? "🕒 Buat & masuk antrean" : "✨ Buat naskah"}</button>
         </div>
-        ${S.job?.running ? `<div class="callout blue" style="margin:8px 0 0"><b>ℹ Sedang ada tugas berjalan</b> (<code>${esc(S.job.slug)}</code>) — proyek baru ini langsung disimpan dan masuk ke <b>Antrean otomatis</b>.</div>` : ""}
-        <div class="composer-opts">
-          <label class="opt"><span>⏱ Durasi</span><select name="duration">${durOptions()}</select></label>
-          <label class="opt"><span>🗂 Kategori</span><select name="category">${catOptions()}</select></label>
-          <label class="opt"><span>🧩 Format</span><select name="format">${formatOptions()}</select></label>
+        <div class="ex-row"><span>Coba contoh:</span>${examples.map((ex) => `<button type="button" class="chip ex" data-fill-title="${esc(ex)}">${esc(ex)}</button>`).join("")}</div>
+        ${S.job?.running ? `<div class="callout blue" style="margin:4px 0 0"><b>ℹ Sedang ada tugas berjalan</b> (${esc(projTitle(S.job.slug))}) — proyek baru ini langsung disimpan dan masuk ke <b>Antrean otomatis</b>.</div>` : ""}
+        <div class="composer-basic">
+          <label class="opt"><span>⏱ Durasi video</span><select name="duration">${durOptions()}</select></label>
           <label class="opt"><span>🗣 Gaya bahasa</span><select name="bahasa">${bahasaOptions()}</select></label>
-          <label class="opt"><span>🎭 Alur cerita</span><select name="alur">${alurOptions()}</select></label>
         </div>
-        <textarea name="notes" rows="3" maxlength="600" placeholder="Catatan (opsional): sudut pandang, fakta wajib, Karakter 3D, seri mis. Membedah"></textarea>
+        <details class="adv-opts" id="adv-opts">
+          <summary><span>⚙ Sesuaikan detail (opsional)</span><small id="adv-summary">Kategori: Otomatis · Format: Otomatis · Cerita beneran</small></summary>
+          <div class="adv-inner">
+            <div class="composer-opts">
+              <label class="opt"><span>🗂 Kategori</span><select name="category">${catOptions()}</select></label>
+              <label class="opt"><span>🧩 Format</span><select name="format">${formatOptions()}</select></label>
+              <label class="opt"><span>🎭 Alur cerita</span><select name="alur">${alurOptions()}</select></label>
+            </div>
+            <textarea name="notes" rows="3" maxlength="600" placeholder="Catatan khusus (opsional): sudut pandang, fakta wajib, karakter 3D, atau seri khusus"></textarea>
+          </div>
+        </details>
         <p class="err" id="quick-err"></p>
         <div class="salah-studio" id="salah-studio" hidden></div>
       </form>
     </div>
     <aside class="new-side"><h3>Yang terjadi setelah ini</h3><ol class="mini-steps">
       <li><b>Naskah</b><span>${esc(aiName())} riset fakta & menulis naskah (±2–5 menit)</span></li>
-      <li><b>Suara</b><span>Kamu salin narasi ke ElevenLabs lalu unggah MP3-nya</span></li>
+      <li><b>Suara</b><span>Kamu salin narasi, rekam sendiri atau pakai TTS (mis. ElevenLabs), lalu unggah MP3-nya</span></li>
       <li><b>Animasi & render</b><span>Adegan 3D, musik, subtitle, MP4 (±20–60 menit)</span></li>
-      <li><b>Tinjau & final</b><span>Tonton, revisi, lalu paket unggah</span></li></ol></aside>
+      <li><b>Tinjau & final</b><span>Tonton, revisi bila perlu, lalu ambil paket siap unggah</span></li></ol></aside>
   </section>`;
-  $("#quick-new").onsubmit = (e) => (e.preventDefault(), createVideo(e.currentTarget, $("#quick-err")));
-  $("#quick-new").title.focus();
+  const f = $("#quick-new");
+  if (keep) {
+    if (keep.title) f.title.value = keep.title;
+    if (keep.duration) f.duration.value = String(keep.duration);
+    if (keep.bahasa) f.bahasa.value = keep.bahasa;
+    if (keep.alur) f.alur.value = keep.alur;
+    if (keep.format && f.format) f.format.value = keep.format;
+    if (keep.notes) f.notes.value = keep.notes;
+  }
+  const syncAdv = () => {
+    const sum = $("#adv-summary");
+    if (!sum) return;
+    const cat = f.category.value === "auto" ? "Otomatis" : f.category.value;
+    const fmt = f.format.value === "auto" ? "Otomatis" : formatNama(f.format.value);
+    const alur = f.alur.value === "absurd" ? "Cerita absurd" : "Cerita beneran";
+    const note = f.notes.value.trim() ? " · +Catatan" : "";
+    sum.textContent = `Kategori: ${cat} · Format: ${fmt} · ${alur}${note}`;
+  };
+  for (const el of [f.category, f.format, f.alur, f.notes]) el.addEventListener("change", syncAdv);
+  f.notes.addEventListener("input", syncAdv);
+  syncAdv();
+  f.querySelectorAll("[data-fill-title]").forEach((b) => {
+    b.onclick = () => {
+      f.title.value = b.dataset.fillTitle;
+      f.title.focus();
+    };
+  });
+  f.onsubmit = (e) => (e.preventDefault(), createVideo(e.currentTarget, $("#quick-err")));
+  if (!keep) f.title.focus();
   brandAI();
 };
 
-const renderNewSuara = () => {
+const renderNewSuara = (keepNotes = "") => {
   $("#page-title").textContent = "Proyek baru";
   $("#page-sub").textContent = "Sudah punya MP3 suara · unggah 1 atau banyak sekaligus";
   const sibuk = !!S.job?.running || (S.antreanJeda && S.antrean.length > 0);
+  const st = studioOf(curStyle());
   $("#view").innerHTML = `${backHome}
   <section class="new-wrap">
     <div class="new-card">
-      <span class="kicker">🎙 Mulai dari suara · ${studioOf(curStyle()).ikon} Studio ${esc(studioOf(curStyle()).nama)}</span>
+      <div class="new-studio-wrap">${studioBarHtml("suara")}</div>
+      <span class="kicker">🎙 Mulai dari suara · ${st.ikon} Studio ${esc(st.nama)}</span>
       <h1>Unggah suaramu, <span class="mark">sisanya otomatis</span></h1>
-      <p class="lead">Suara tersimpan sebagai <code>audio/voice.mp3</code> di folder proyek. Kamu bisa seret <b>1 atau banyak MP3 sekaligus</b> — file pertama langsung jalan (atau masuk antrean jika sibuk) dan file berikutnya otomatis diproses berurutan.</p>
+      <p class="lead">Seret <b>1 atau banyak file suara sekaligus</b> — setiap file otomatis dibuatkan proyek video sendiri. File pertama langsung jalan (atau masuk antrean bila sedang sibuk) dan sisanya diproses berurutan otomatis.</p>
       <div class="drop big" id="drop-new"><span class="drop-ic">⬆</span><b>Seret 1 atau banyak file suara ke sini</b><div class="muted">atau klik untuk memilih · mp3, wav, m4a · boleh banyak sekaligus</div>
         <input type="file" id="new-voice" accept="audio/*" multiple hidden /></div>
       <div class="picked-list" id="picked" hidden></div>
-      <textarea id="new-notes" rows="3" maxlength="600" placeholder="Catatan (opsional, berlaku untuk file yang diunggah): ide visual, fakta wajib, Karakter 3D"></textarea>
+      <textarea id="new-notes" rows="3" maxlength="600" placeholder="Catatan visual (opsional, berlaku untuk semua file): ide adegan, fakta penting, atau karakter 3D"></textarea>
       <div class="upbar" id="upbar" hidden><div class="meter"><i id="up-i" style="width:0%"></i></div><small id="up-t">Mengunggah…</small></div>
-      ${S.job?.running ? `<div class="callout blue" style="margin:8px 0"><b>ℹ Sedang ada tugas berjalan</b> (<code>${esc(S.job.slug)}</code>) — semua MP3 yang kamu unggah langsung disimpan dan masuk ke <b>Antrean otomatis</b>.</div>` : S.antreanJeda && S.antrean.length ? `<div class="callout" style="margin:8px 0"><b>⏸ Antrean sedang dijeda</b> — file baru akan ditambahkan ke antrean tanpa menyalip urutan yang menunggu.</div>` : ""}
+      ${S.job?.running ? `<div class="callout blue" style="margin:6px 0"><b>ℹ Sedang ada tugas berjalan</b> (${esc(projTitle(S.job.slug))}) — semua suara yang kamu unggah langsung disimpan dan masuk ke <b>Antrean otomatis</b>.</div>` : S.antreanJeda && S.antrean.length ? `<div class="callout" style="margin:6px 0"><b>⏸ Antrean sedang dijeda</b> — file baru akan ditambahkan ke antrean tanpa menyalip urutan yang menunggu.</div>` : ""}
       <p class="err" id="new-err"></p>
-      <div class="inline" style="justify-content:flex-end"><button class="btn primary lg" id="new-go" disabled>${sibuk ? "🕒 Unggah & masuk antrean" : "🚀 Unggah & mulai"}</button></div>
+      <div class="inline" style="justify-content:flex-end">
+        <span class="hint" id="new-go-hint" style="margin:0;margin-right:auto">Pilih minimal 1 file audio terlebih dahulu</span>
+        <button class="btn primary lg" id="new-go" disabled>${sibuk ? "🕒 Unggah & masuk antrean" : "🚀 Unggah & mulai"}</button>
+      </div>
     </div>
     <aside class="new-side"><h3>Yang terjadi setelah ini</h3><ol class="mini-steps">
-      <li><b>Simpan suara</b><span>Setiap MP3 otomatis dibuatkan folder proyek sendiri</span></li>
-      <li><b>Transkripsi</b><span>Whisper mengubah suaramu jadi naskah per kata</span></li>
-      <li><b>Judul & kategori</b><span>${esc(aiName())} memberi judul dari isi suara; folder proyek otomatis memakai nama itu</span></li>
-      <li><b>Animasi & antrean</b><span>Jika unggah banyak MP3, proyek berjalan otomatis berurutan #1 → #2 → dst.</span></li></ol>
-      <p class="hint">Durasi video mengikuti panjang suaramu (pilihan terdekat 60/80/100/120 detik). Kata di rekaman tidak diubah.</p></aside>
+      <li><b>Simpan suara</b><span>Setiap file audio otomatis dibuatkan proyek video sendiri</span></li>
+      <li><b>Transkripsi otomatis</b><span>AI menyalin suaramu menjadi naskah & subtitle akurat per kata</span></li>
+      <li><b>Judul & kategori</b><span>${esc(aiName())} menentukan judul dan kategori yang paling pas dari isi suaramu</span></li>
+      <li><b>Animasi & antrean</b><span>Jika unggah banyak file, semua video dibuat otomatis berurutan #1 → #2 → dst.</span></li></ol>
+      <p class="hint">Durasi video otomatis mengikuti panjang suaramu (60/80/100/120 detik). Kata di rekaman aslimu tidak diubah.</p></aside>
   </section>`;
+  if (keepNotes) $("#new-notes").value = keepNotes;
   let files = [];
   const drop = $("#drop-new");
   const input = $("#new-voice");
   const btnGo = $("#new-go");
+  const goHint = $("#new-go-hint");
   const paintPicked = () => {
     const pk = $("#picked");
     if (!files.length) {
       pk.hidden = true;
       pk.innerHTML = "";
       btnGo.disabled = true;
+      if (goHint) goHint.hidden = false;
       btnGo.textContent = sibuk ? "🕒 Unggah & masuk antrean" : "🚀 Unggah & mulai";
       return;
     }
     pk.hidden = false;
+    if (goHint) goHint.hidden = true;
     pk.innerHTML = files
       .map(
         (it, i) => `<div class="picked-row">
@@ -753,14 +895,7 @@ const createVideo = async (f, errEl) => {
       $("#pindah-studio").onclick = () => {
         const keep = { title: body.title, duration: body.duration, bahasa: body.bahasa, alur: body.alur, format: body.format, notes: body.notes };
         setStudio(r.salahStudio);
-        renderNewNaskah();
-        const g = $("#quick-new");
-        g.title.value = keep.title;
-        g.duration.value = String(keep.duration);
-        g.bahasa.value = keep.bahasa;
-        g.alur.value = keep.alur;
-        if (g.format) g.format.value = keep.format;
-        g.notes.value = keep.notes;
+        renderNewNaskah(keep);
         toast(`Studio aktif: ${to.nama} · tekan Buat naskah`);
       };
       btn.disabled = false;
@@ -784,6 +919,7 @@ const renderProject = () => {
   if (!d) return;
   const step = S.step && PANELS[S.step] && d.steps.some((x) => x.key === S.step) ? S.step : pickDefaultStep(d);
   S.step = step;
+  paintStudioTheme(studioProyek(d) || curStyle());
   const g = gayaOf(d.script?.md);
   $("#page-title").textContent = "Proyek";
   $("#page-sub").textContent = d.title;
@@ -1234,12 +1370,12 @@ const PANELS = {
       d.sumberSuara
         ? guide("Claude menentukan judul & kategori dari isi suaramu, memberi nama folder proyek, lalu membuat storyboard sinematik, adegan 3D, musik & SFX, memeriksa hasil, merender ke ruang staging, dan menerbitkannya setelah QA lolos. Narasimu tidak diubah.", [
             "<b>Tidak perlu menekan apa pun</b> — langkah ini dimulai otomatis begitu transkripsi selesai.",
-            `Tunggu${d.perkiraan ? ` (perkiraan ±${fmtLama(d.perkiraan.ai.animasi + d.perkiraan.still + (d.perkiraan.storyboard ?? 0) + d.perkiraan.render)})` : ""}. Halaman boleh ditinggal; progres terlihat di kartu di bawah & panel Aktivitas${S.jendelaCmd ? " dan jendela CMD" : ""}.`,
+            `Tunggu${d.perkiraan ? ` (perkiraan ±${fmtLama(d.perkiraan.ai.animasi + d.perkiraan.still + (d.perkiraan.storyboard ?? 0) + d.perkiraan.render)})` : ""}. Halaman boleh ditinggal; progres terlihat di kartu di bawah & panel Aktivitas.`,
             "Setelah QA lolos dan video diterbitkan, halaman otomatis siap ditinjau di <b>Langkah 4</b>.",
           ])
         : guide("Claude mengerjakan semuanya berurutan di ruang tertutup: transkripsi, storyboard sinematik, adegan 3D, musik & SFX, cek preview, render kandidat, lalu QA otomatis. Video baru diterbitkan ke Langkah 4 begitu 100% beres.", [
             d.voice.exists ? "Tekan <b>Buat animasi & render</b>." : "Unggah suara dulu di <b>Langkah 2</b>.",
-            `Tunggu${d.perkiraan ? ` (perkiraan ±${fmtLama(d.perkiraan.ai.animasi + d.perkiraan.still + (d.perkiraan.storyboard ?? 0) + d.perkiraan.render)})` : ""}. Halaman boleh ditinggal; progres terlihat di kartu di bawah & panel Aktivitas${S.jendelaCmd ? " dan jendela CMD" : ""}.`,
+            `Tunggu${d.perkiraan ? ` (perkiraan ±${fmtLama(d.perkiraan.ai.animasi + d.perkiraan.still + (d.perkiraan.storyboard ?? 0) + d.perkiraan.render)})` : ""}. Halaman boleh ditinggal; progres terlihat di kartu di bawah & panel Aktivitas.`,
             "Setelah QA lolos dan video diterbitkan, buka <b>Langkah 4</b> untuk menonton dan merevisi.",
           ])
     }
@@ -1286,17 +1422,22 @@ const PANELS = {
   // ---------------- 5. final
   final: (d) => {
     const sibuk = d.produksiJalan || d.revisiJalan;
+    const selesai = Boolean(d.paket && d.output.mp4 && !sibuk && !runningHere(d));
     return `
-    ${guide("Claude menyiapkan paket unggah untuk 4 platform (sampul + judul/caption/hashtag), lalu video disimpan permanen dan file kerja dihapus.", [
-      "Tekan <b>📦 Buat paket unggah</b> dan tunggu ±2–4 menit.",
-      "Unggah ke YouTube Shorts, TikTok, Reels Instagram & Facebook: salin teks per platform dan pakai <b>cover.jpg</b> sebagai sampul.",
-      "Setelah itu ketik nama proyek dan tekan <b>Bersihkan & simpan final</b>.",
-    ])}
+    ${
+      selesai
+        ? `<div class="callout ok" style="margin-bottom:16px"><b>✔ Proyek selesai — video &amp; paket unggah siap dipakai!</b><br />Video MP4, subtitle SRT, sampul (<code>cover.jpg</code>), dan teks 4 platform sudah tersimpan permanen di folder <code>${esc(d.paths.out ?? "output")}</code>. Salin teks di bawah untuk mengunggah, atau bersihkan folder kerja di bagian paling bawah bila sudah tidak diperlukan (opsional).</div>`
+        : guide("Claude menyiapkan paket unggah untuk 4 platform (sampul + judul/caption/hashtag), lalu video disimpan permanen dan file kerja bisa dibersihkan.", [
+            "Tekan <b>📦 Buat paket unggah</b> dan tunggu ±2–4 menit.",
+            "Unggah ke YouTube Shorts, TikTok, Reels Instagram & Facebook: salin teks per platform dan pakai <b>cover.jpg</b> sebagai sampul.",
+            "Bila sudah tidak butuh folder kerjanya, ketik nama proyek dan tekan <b>Bersihkan & simpan final</b> (opsional).",
+          ])
+    }
     ${sibuk ? `<div class="callout" style="margin-bottom:16px"><b>⏳ Produksi / revisi masih berjalan.</b> Tunggu sampai versi terbaru lolos QA dan diterbitkan dulu sebelum membuat paket unggah atau membersihkan proyek.</div>` : ""}
     ${working(d, "Claude sedang menulis caption & membuat sampul.")}
     ${paketCard(d)}
     <div class="card">
-      <h2>Final & pembersihan</h2>
+      <h2>Pembersihan folder kerja <span class="chip">opsional</span></h2>
       ${
         d.output.mp4 && !sibuk
           ? `<p>Yang <b>disimpan</b> (satu folder <code>${esc(d.paths.out ?? "")}</code>): <code>${esc(d.slug)}.mp4</code>, <code>${esc(d.slug)}.srt</code>, dan paket unggah (sampul + teks).
@@ -1847,9 +1988,25 @@ $("#form-clean").addEventListener("submit", async (e) => {
   }
 });
 
-// ================================================================ proyek baru: popup pilihan
-const openNew = () => $("#dlg-choice").showModal();
+// ================================================================ proyek baru: popup pilihan + panduan + filter + quick studio
+const paintChoiceStudio = () => {
+  const el = $("#choice-studio");
+  if (el) el.innerHTML = studioBarHtml("choice");
+};
+const openNew = () => {
+  paintChoiceStudio();
+  $("#dlg-choice").showModal();
+};
+const openHelp = () => $("#dlg-help")?.showModal();
 $("#btn-new").onclick = openNew;
+$("#btn-setup").onclick = () => (location.hash = "#/setup");
+$("#btn-pustaka").onclick = () => (location.hash = "#/pustaka");
+$("#btn-help").onclick = openHelp;
+$("#help-close").onclick = () => $("#dlg-help").close();
+$("#help-done").onclick = () => $("#dlg-help").close();
+$("#dlg-help").addEventListener("click", (e) => {
+  if (e.target === $("#dlg-help")) $("#dlg-help").close();
+});
 $("#choice-close").onclick = () => $("#dlg-choice").close();
 $("#dlg-choice").addEventListener("click", (e) => {
   if (e.target === $("#dlg-choice")) return $("#dlg-choice").close();
@@ -1857,6 +2014,47 @@ $("#dlg-choice").addEventListener("click", (e) => {
   if (!c) return;
   $("#dlg-choice").close();
   location.hash = `#/baru/${c.dataset.choice}`;
+});
+document.addEventListener("click", (e) => {
+  if (e.target.closest("[data-open-help]")) {
+    e.preventDefault();
+    return openHelp();
+  }
+  const os = e.target.closest("[data-open-settings]");
+  if (os) {
+    e.preventDefault();
+    return openSettings(os.dataset.openSettings || "ai");
+  }
+  const hf = e.target.closest("[data-home-filter]");
+  if (hf) {
+    e.preventDefault();
+    S.homeFilter = hf.dataset.homeFilter;
+    return renderHome();
+  }
+  const jf = e.target.closest("[data-jump-filter]");
+  if (jf) {
+    S.homeFilter = jf.dataset.jumpFilter;
+    if (!S.slug && !location.hash.startsWith("#/baru") && location.hash !== "#/pustaka" && location.hash !== "#/galeri") renderHome();
+    return;
+  }
+  const sq = e.target.closest("[data-studio-quick]");
+  if (sq && !sq.disabled) {
+    const id = sq.dataset.studioQuick;
+    const bar = sq.closest("[data-studio-bar]")?.dataset.studioBar;
+    setStudio(id);
+    toast(`Studio aktif: ${studioOf(id).nama}`);
+    if (bar === "choice") {
+      paintChoiceStudio();
+      if (!S.slug && !location.hash.startsWith("#/baru")) renderHome();
+    } else if (bar === "naskah") {
+      const f = $("#quick-new");
+      const keep = f ? { title: f.title.value, duration: f.duration.value, bahasa: f.bahasa.value, alur: f.alur.value, format: f.format?.value, notes: f.notes.value } : null;
+      renderNewNaskah(keep);
+    } else if (bar === "suara") {
+      const notes = $("#new-notes")?.value ?? "";
+      renderNewSuara(notes);
+    }
+  }
 });
 const paintSettingsAI = () => {
   const el = $("#settings-ai");
@@ -1911,12 +2109,24 @@ const paintMesin = async (tail) => {
   if (!el) return;
   const m = S.meta?.mesin;
   const running = !!tail;
+  const allOk = m ? m.items.every((i) => i.ok) : false;
+  const gpuItem = m?.items?.find((i) => /GPU/i.test(i.nama));
+  const est60 = m?.estimasiMenit?.[60] ?? m?.estimasiMenit?.["60"];
+  const summaryHtml = running
+    ? `<div class="mesin-summary warn"><span class="ms-ic">⏳</span><div><b>Sedang memeriksa komputer…</b><small>Tunggu ±3–10 menit hingga selesai.</small></div></div>`
+    : m
+      ? `<div class="mesin-summary ${allOk && m.gl !== "swangle" ? "" : "warn"}"><span class="ms-ic">${allOk && m.gl !== "swangle" ? "✅" : "⚠"}</span><div><b>${allOk && m.gl !== "swangle" ? "Komputer siap & cepat" : "Komputer siap dengan catatan"}</b><small>${gpuItem?.ok ? esc(gpuItem.info.split(",")[0]) : esc(GL_TXT[m.gl] ?? m.gl)}${est60 ? ` · estimasi render video 60 dtk ≈ ${esc(est60)} menit` : ""}</small></div></div>`
+      : `<div class="mesin-summary warn"><span class="ms-ic">🖥</span><div><b>Komputer belum pernah dicek</b><small>Tekan tombol di bawah untuk menguji GPU dan kecepatan render sekali saja.</small></div></div>`;
   el.innerHTML = `
-    <pre class="mesin-log">${esc(running ? tail.join("\n") : m ? mesinReport(m) : "Komputer ini belum pernah dicek.")}</pre>
-    <div class="inline" style="margin-top:10px">
-      <button type="button" class="btn" data-mesin-cek ${running ? "disabled" : ""}>${running ? "Sedang mengecek… (±3–10 menit)" : m ? "Cek ulang komputer" : "Cek komputer sekarang"}</button>
+    ${summaryHtml}
+    <div class="inline">
+      <button type="button" class="btn" data-mesin-cek ${running ? "disabled" : ""}>${running ? "Sedang mengecek…" : m ? "Cek ulang komputer" : "Cek komputer sekarang"}</button>
       ${m && !running ? `<button type="button" class="btn ghost" data-mesin-copy>Salin laporan</button>` : ""}
-    </div>`;
+    </div>
+    <details class="mesin-tech"${running ? " open" : ""}>
+      <summary>Lihat detail teknis &amp; diagnostik</summary>
+      <pre class="mesin-log">${esc(running ? tail.join("\n") : m ? mesinReport(m) : "Belum ada laporan teknis.")}</pre>
+    </details>`;
 };
 const pollMesin = () => {
   clearInterval(mesinPoll);
@@ -1947,28 +2157,6 @@ document.addEventListener("click", async (e) => {
   }
 });
 
-// ================================================================ 🪟 jendela CMD saat studio bekerja (pemilik 2026-12-19)
-const paintJendela = async () => {
-  const cb = $("#jendela-cmd");
-  if (!cb) return;
-  try {
-    const r = await api("/api/jendela-cmd");
-    cb.checked = r.on;
-    cb.disabled = !r.windows;
-    $("#jendela-msg").textContent = r.windows ? "" : "(hanya di Windows)";
-  } catch (err) {
-    $("#jendela-msg").textContent = err.message;
-  }
-};
-document.addEventListener("change", async (e) => {
-  if (e.target?.id !== "jendela-cmd") return;
-  try {
-    const r = await api("/api/jendela-cmd", { method: "POST", body: JSON.stringify({ on: e.target.checked }) });
-    toast(r.on ? "Jendela CMD akan terbuka setiap studio bekerja" : "Jendela CMD dimatikan");
-  } catch (err) {
-    toast(err.message, true);
-  }
-});
 // ================================================================ 🧹 kebersihan folder (aturan pemilik 2026-12-18)
 let bersihDaftar = [];
 const gambarBersih = (r) => {
@@ -2128,7 +2316,7 @@ document.addEventListener("change", async (e) => {
   toast(e.target.checked ? "Tawaran pembaruan dimatikan" : "Tawaran pembaruan dihidupkan");
   paintUpdate();
 });
-$("#btn-upd").onclick = () => openSettings();
+$("#btn-upd").onclick = () => openSettings("paket");
 /** edisi jual: sekali sehari periksa diam-diam apakah ada versi baru (hanya memberi tahu, tidak memasang) */
 const autoCekUpdate = async () => {
   const u = await api("/api/pembaruan").catch(() => null);
@@ -2141,8 +2329,25 @@ const autoCekUpdate = async () => {
   }
 };
 
-// ================================================================ pengaturan
-const openSettings = async () => {
+// ================================================================ pengaturan (ber-tab, kompatibel uji-tampilan)
+const switchSettingsTab = (tab = "ai") => {
+  const isKit = S.meta?.edition === "kit";
+  const tabBtnPaket = $("#tab-btn-paket");
+  if (tabBtnPaket) tabBtnPaket.hidden = !isKit;
+  if (tab === "paket" && !isKit) tab = "ai";
+  S.settingsTab = tab;
+  document.querySelectorAll("#set-tabs .set-tab").forEach((b) => b.classList.toggle("on", b.dataset.setTab === tab));
+  document.querySelectorAll("#dlg-settings [data-set-panel]").forEach((sec) => {
+    sec.classList.toggle("set-tab-off", sec.dataset.setPanel !== tab);
+  });
+  const body = $("#dlg-settings .dlg-body");
+  if (body) body.scrollTop = 0;
+};
+document.addEventListener("click", (e) => {
+  const tb = e.target.closest("#set-tabs [data-set-tab]");
+  if (tb) switchSettingsTab(tb.dataset.setTab);
+});
+const openSettings = async (tab = "ai") => {
   const f = $("#form-settings");
   f.reset();
   $("#settings-err").textContent = "";
@@ -2155,10 +2360,10 @@ const openSettings = async () => {
   paintPaket();
   paintUpdate();
   paintBersih();
-  paintJendela();
+  switchSettingsTab(tab);
   if (!$("#dlg-settings").open) $("#dlg-settings").showModal();
 };
-$("#btn-settings").onclick = openSettings;
+$("#btn-settings").onclick = () => openSettings("ai");
 document.addEventListener("click", async (e) => {
   const fb = e.target.closest("[data-force-render]");
   if (!fb) return;
@@ -2244,7 +2449,7 @@ $("#skf-clear").onclick = async () => {
   if (!confirm("Hapus token Sketchfab dari komputer ini?")) return;
   await api("/api/settings", { method: "POST", body: JSON.stringify({ sketchfab: null }) });
   toast("Token dihapus");
-  openSettings();
+  openSettings("sistem");
 };
 $("#form-settings").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -2253,7 +2458,7 @@ $("#form-settings").addEventListener("submit", async (e) => {
   try {
     const r = await api("/api/settings", { method: "POST", body: JSON.stringify({ sketchfab: v }) });
     toast(`Token Sketchfab tersimpan${r.user ? ` · akun ${r.user}` : ""}`);
-    openSettings();
+    openSettings("sistem");
   } catch (err) {
     $("#settings-err").textContent = err.message;
   }
@@ -2646,7 +2851,7 @@ const renderSetup = () => {
     await refreshAiMeta();
     renderSetup();
   };
-  $("#btn-skf").onclick = () => openSettings();
+  $("#btn-skf").onclick = () => openSettings("sistem");
   $("#btn-setup-done").onclick = async () => {
     $("#done-err").textContent = "";
     if (S.simpanNama) await S.simpanNama(true);
@@ -2851,6 +3056,7 @@ const route = async () => {
   if (kind === "setup") {
     S.slug = null;
     S.detail = null;
+    paintStudioTheme();
     await loadSetup();
     renderSetup();
     renderSide();
@@ -2863,6 +3069,7 @@ const route = async () => {
   if (kind === "pustaka") {
     S.slug = null;
     S.detail = null;
+    paintStudioTheme();
     if (!S.es || S.es.url.includes("slug=")) connect(null);
     await renderPustaka();
     renderSide();
@@ -2871,6 +3078,7 @@ const route = async () => {
   if (kind === "galeri") {
     S.slug = null;
     S.detail = null;
+    paintStudioTheme("geografi-3d");
     if (!S.es || S.es.url.includes("slug=")) connect(null);
     await renderGaleri();
     renderSide();
@@ -2879,6 +3087,7 @@ const route = async () => {
   if (kind === "baru") {
     S.slug = null;
     S.detail = null;
+    paintStudioTheme();
     if (!S.es || S.es.url.includes("slug=")) connect(null);
     if (slug === "suara") renderNewSuara();
     else renderNewNaskah();
@@ -2897,6 +3106,7 @@ const route = async () => {
   } else {
     S.slug = null;
     S.detail = null;
+    paintStudioTheme();
     if (!S.es || S.es.url.includes("slug=")) connect(null);
     await loadList();
     renderHome();
@@ -2909,6 +3119,13 @@ const route = async () => {
 };
 
 const init = async () => {
+  // bersihkan gambar rusak tanpa inline onerror (mendukung CSP ketat)
+  document.addEventListener("error", (e) => {
+    const img = e.target;
+    if (img?.tagName !== "IMG") return;
+    if (img.id === "brand-logo-img") img.remove();
+    else if (img.closest(".sp-media")) img.style.display = "none";
+  }, true);
   S.meta = await api("/api/meta");
   S.styles = await api("/api/styles").catch(() => ({ default: "sinematik-manekin", styles: [{ id: "sinematik-manekin", name: "Sinematik · Manekin", icon: "🎬" }] }));
   paintStudioTheme();

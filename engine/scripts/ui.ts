@@ -75,6 +75,9 @@ const MIME: Record<string, string> = {
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
   ".svg": "image/svg+xml",
   ".mp4": "video/mp4",
   ".mp3": "audio/mpeg",
@@ -221,14 +224,21 @@ const projectSummary = (slug: string) => {
   const okFile = join(p.build, "tinjau-ok.json");
   const reviewed = sp.published && !sp.produksiJalan && !sp.revisiJalan && existsSync(okFile) && statSync(okFile).mtimeMs >= statSync(p.outMp4).mtimeMs;
   const suara = dariSuara(md);
-  // langkah 3 baru SELESAI setelah video resmi terbit (Atomic Publish) DAN proses produksi/QA AI tidak sedang berjalan
+  const daftarAntre = bacaAntrean();
+  const idxAntre = daftarAntre.findIndex((x) => x.slug === slug);
+  const qItem = idxAntre >= 0 ? daftarAntre[idxAntre] : null;
+  const hasPaket = existsSync(join(paketDir(slug), "cover.jpg"));
+  const paketJalan = Boolean(sp.busy && (sp.activeTask === "paket" || sp.activeTask === "clean"));
+  const paketAntre = Boolean(qItem && (qItem.task === "paket" || qItem.cmd === "paket"));
+  // langkah 3 baru SELESAI setelah video resmi terbit (Atomic Publish) DAN proses produksi/QA AI tidak sedang berjalan;
+  // langkah 5 SELESAI begitu paket unggah sudah dibuat (pembersihan folder kerja bersifat opsional)
   const done = {
     script: has.script && has.narasi,
     voice: has.voice,
     transkrip: has.captions && has.script,
     video: sp.published && !sp.produksiJalan,
     review: reviewed,
-    final: false,
+    final: Boolean(reviewed && hasPaket && !sp.produksiJalan && !sp.revisiJalan && !paketJalan && !paketAntre),
   };
   // alur "Sudah punya MP3" (pemilik 2026-12-16): Suara (kamu) → Transkripsi (otomatis, tanpa AI) → Animasi & render → …
   const order: [keyof typeof done, string, string][] = suara
@@ -256,9 +266,6 @@ const projectSummary = (slug: string) => {
     state: (done[k] ? "done" : i === firstOpen ? "active" : k === "final" && sp.published && !sp.produksiJalan && !sp.revisiJalan ? "active" : "locked") as StepState,
   }));
   // langkah yang sedang dikerjakan / mengantre ditandai "menunggu" (bukan "giliran kamu")
-  const daftarAntre = bacaAntrean();
-  const idxAntre = daftarAntre.findIndex((x) => x.slug === slug);
-  const qItem = idxAntre >= 0 ? daftarAntre[idxAntre] : null;
   for (const st of steps) {
     if (
       st.state === "active" &&
@@ -303,7 +310,7 @@ const projectSummary = (slug: string) => {
 /** cap waktu berkas hasil kerja (bukan log) — perubahannya memicu muat ulang halaman proyek */
 const stateStamp = (slug: string) => {
   const p = proj(slug);
-  return [p.script, p.narasiTxt, p.voice, p.captions, p.scene, join(p.stills, "report.json"), join(p.build, "coverage", "report.json"), join(p.build, "cek.mp4"), kandidatJsonPath(slug), rilisJsonPath(slug), p.outMp4, p.outSrt]
+  return [p.script, p.narasiTxt, p.voice, p.captions, p.scene, join(p.stills, "report.json"), join(p.build, "coverage", "report.json"), join(p.build, "cek.mp4"), kandidatJsonPath(slug), rilisJsonPath(slug), p.outMp4, p.outSrt, join(paketDir(slug), "cover.jpg")]
     .map((f) => (existsSync(f) ? statSync(f).mtimeMs : 0))
     .join(",");
 };
@@ -649,7 +656,6 @@ const JOBS: Record<string, (body: Record<string, unknown>) => string[]> = {
 
 const startJob = (cmd: string, slug: string, extra: string[], script = "scripts/ainemo.ts", onClose?: (code: number) => void, envTambah: Record<string, string> = {}) => {
   const a = script === "scripts/ainemo.ts" ? [script, cmd, slug, ...extra] : [script, ...extra];
-  if (slug) bukaJendelaPantau(slug);
   const j: Job = { id: ++jobSeq, cmd, slug, args: extra, startedAt: Date.now(), endedAt: null, code: null, proc: null, tail: [] };
   const child = spawn(process.execPath, a, { cwd: ENGINE, env: { ...process.env, FORCE_COLOR: "0", ...envTambah } });
   j.proc = child;
@@ -668,35 +674,6 @@ const startJob = (cmd: string, slug: string, extra: string[], script = "scripts/
   });
   job = j;
   return j;
-};
-
-// ---------------------------------------------------------------- 🪟 JENDELA PANTAU CMD (pemilik 2026-12-19)
-// Tombol kerja di studio membuka satu jendela PowerShell yang menampilkan activity.log proyek secara langsung (seperti CMD).
-// Pekerjaan tetap dijalankan & dikendalikan studio (tombol ■, lanjut otomatis, status); jendela hanya memantau.
-// Bawaan: nyala di edisi pribadi, mati di edisi jual (pembeli menyalakannya di ⚙ Pengaturan).
-const jendelaCmdNyala = () => aiConf().jendelaCmd ?? edition().edition !== "kit";
-const jendelaPantau = new Map<string, ChildProcess>();
-const bukaJendelaPantau = (slug: string) => {
-  if (process.platform !== "win32" || !jendelaCmdNyala()) return;
-  const ada = jendelaPantau.get(slug);
-  if (ada && ada.exitCode === null && !ada.killed) return; // jendela proyek ini masih terbuka
-  try {
-    const f = activityPath(slug);
-    mkdirSync(join(f, ".."), { recursive: true });
-    if (!existsSync(f)) writeFileSync(f, "", "utf8");
-    const q = (x: string) => x.replace(/'/g, "''");
-    const ps = [
-      "[Console]::OutputEncoding=[Text.Encoding]::UTF8",
-      `$Host.UI.RawUI.WindowTitle='ainemo · ${q(slug)}'`,
-      `Write-Host 'ainemo studio · ${q(slug)} — jendela pantau (aman ditutup; pekerjaan tetap jalan di studio)' -ForegroundColor Cyan`,
-      `Get-Content -LiteralPath '${q(f)}' -Wait -Tail 40 -Encoding UTF8`,
-    ].join("; ");
-    const c = spawn("powershell.exe", ["-NoLogo", "-NoProfile", "-NoExit", "-Command", ps], { detached: true, stdio: "ignore", windowsHide: false });
-    c.unref();
-    jendelaPantau.set(slug, c);
-  } catch {
-    /* jendela pantau tidak boleh menggagalkan pekerjaan */
-  }
 };
 
 const stopJob = () => {
@@ -747,7 +724,7 @@ const AINEMO_BASE = /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.AINEMO_UJI_BA
 const AINEMO_LOLOS = ["ainemo/claude-sonnet-5.5", "ainemo/deepseek-v4-pro", "ainemo/gemini-4-neon", "ainemo/gpt-6.2-sol"];
 const AI_NAME: Record<Engine, string> = { claude: "Claude", agy: "Antigravity" };
 /** pilihan mesin (berlaku untuk semua proyek, bisa diganti kapan saja dari studio) + catatan kuota Claude */
-type AiConf = { jendelaCmd?: boolean; mode: AiMode; claudeQuotaUntil: string | null; claudeQuotaMsg: string | null; models: Record<Engine, string>; efforts: Record<Engine, string>; api: ApiPribadi };
+type AiConf = { mode: AiMode; claudeQuotaUntil: string | null; claudeQuotaMsg: string | null; models: Record<Engine, string>; efforts: Record<Engine, string>; api: ApiPribadi };
 const aiFile = join(ROOT, ".studio", "mesin-ai.json");
 const aiConf = (): AiConf => {
   const c = safeJson<Partial<AiConf>>(aiFile) ?? {};
@@ -1284,7 +1261,6 @@ const claudePrompt0 = (task: string, slug: string, b: Record<string, unknown>) =
 };
 
 const startClaude = (task: string, slug: string, b: Record<string, unknown>, forced?: Engine): Job => {
-  bukaJendelaPantau(slug);
   const eng = forced ?? pickEngine();
   if (!eng) throw new Error(noEngineMsg());
   const name = AI_NAME[eng];
@@ -1816,6 +1792,11 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
   if (method === "GET" && (path === "/" || /^\/(app\.js|style\.css|favicon\.svg)$/.test(path))) {
     return sendFile(req, res, join(UI_DIR, path === "/" ? "index.html" : path.slice(1)));
   }
+  if (method === "GET" && /^\/previews\/[a-z0-9-]+\.(jpg|jpeg|png|webp)$/.test(path)) {
+    const f = resolve(UI_DIR, "previews", basename(path));
+    if (!f.startsWith(join(UI_DIR, "previews") + sep)) return fail(res, 400, "path tidak valid");
+    return sendFile(req, res, f);
+  }
 
   // logo channel (salinan dari brand/ yang disiapkan engine)
   if (method === "GET" && path === "/logo.png") {
@@ -2099,12 +2080,6 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
   if (method === "GET" && path === "/api/projects") return send(res, 200, listProjects());
   // --- galeri uji Buku Visual Geografi (pemilik 2026-12-17, nomor 4)
   // ------------------------------------------------ PUSTAKA ASET (SFX, musik, transisi; pemilik 2026-12-18)
-  if (method === "GET" && path === "/api/jendela-cmd") return send(res, 200, { on: jendelaCmdNyala(), windows: process.platform === "win32" });
-  if (method === "POST" && path === "/api/jendela-cmd") {
-    const b = JSON.parse((await readBody(req)) || "{}") as { on?: boolean };
-    saveAiConf({ jendelaCmd: !!b.on });
-    return send(res, 200, { on: jendelaCmdNyala() });
-  }
   if (method === "GET" && path === "/api/pustaka") return send(res, 200, bacaPustaka());
   // PRATINJAU TRANSISI (pemilik 2026-12-19): 👍 suka / 👎 tidak suka per jenis → aset-saya/transisi-pilihan.json
   if (method === "GET" && path === "/api/transisi") return send(res, 200, { ...bacaPilihanTransisi(), jenis: TRANSISI_MODERN.filter((j) => !TRANSISI_DILARANG.includes(j)), dihapus: TRANSISI_DILARANG });

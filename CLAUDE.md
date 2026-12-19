@@ -1,4 +1,4 @@
-# ainemo Studio 1.2.4 — pabrik video animasi 3D (Remotion + three.js)
+# ainemo Studio 1.2.5 — pabrik video animasi 3D (Remotion + three.js)
 
 Ini edisi jual ainemo Studio yang dipasang oleh pembeli. "Pemilik channel" / "pengguna" di bawah berarti pembeli ini.
 Baca seluruhnya sebelum bekerja di folder ini.
@@ -282,9 +282,12 @@ Gaya lama (hanya bila pemilik memintanya eksplisit): Gaya: `lowpoly` (flatShadin
 - **Pencatat waktu & perkiraan (pemilik 2026-12-19):** still/render/storyboard/tugas AI mencatat lama tiap tahap per studio di
   `aset-saya/riwayat-waktu.json` (milik pengguna, tidak ikut edisi jual); render menampilkan `⏱ perkiraan` di awal dan baris
   `Waktu` di kotak status; studio menampilkan perkiraan per tahap di kartu Render (`scripts/lib/waktu.ts`).
-- **Jendela pantau CMD (pemilik 2026-12-19):** setiap tombol kerja studio (tugas AI & perintah mesin) membuka satu jendela
-  PowerShell per proyek yang menampilkan `build/activity.log` secara langsung; pekerjaan tetap dikendalikan studio (menutup jendela
-  tidak menghentikan kerja). Sakelar di ⚙ Pengaturan → 🪟 Jendela CMD (bawaan: nyala di edisi pribadi, mati di edisi jual).
+- **Tampilan Studio v1.2.5 (pemilik 2026-12-20, permanen):** lebar body (`.view`) sejajar penuh dengan header (`.topbar`);
+  5 tema unik + warna tombol + pola latar per studio (`body[data-studio]`, `src/scene/studios.ts`) dan pratinjau visual 3D nyata
+  di `engine/ui/previews/<id>.jpg`; Beranda adaptif (proyek di atas + 4 stat filter interaktif + banner "Giliran kamu"), tombol
+  `❓ Panduan`, Studio Switcher + 3 chip contoh judul + opsi lanjutan lipat di Proyek Baru, Pengaturan ber-Tab dengan header/footer
+  sticky; Langkah 5 otomatis berstatus `done` (`✔ selesai`) begitu paket unggah selesai dibuat (pembersihan folder bersifat opsional).
+  Fitur lama *Jendela pantau CMD* dihapus permanen (log real-time cukup lewat panel Aktivitas di browser).
   Perkiraan waktu tampil di kartu Langkah 3 "Animasi & render" (bukan hanya di Detail teknis).
   Selama tugas berjalan, Langkah 3 menampilkan kartu progres nyata 5 tahap (`hitungProgres`, scripts/lib/waktu.ts); baris log
   `▶ [jam] still|storyboard|render`, `still frame N`, `render N% (frame`, `⏱ still selesai`, `VIDEO JADI`, `VIDEO DITERBITKAN`,
