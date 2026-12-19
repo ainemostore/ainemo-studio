@@ -105,6 +105,6 @@ sel darah merah, molekul O2/CO, rokok.
 - Tanpa saran dosis obat, diagnosis, atau janji kesembuhan; boleh "konsultasikan ke dokter" di narasi bila relevan.
 - Posisi & ukuran organ wajib benar secara anatomi (jantung sedikit ke kiri, hati di kanan atas, dsb.).
 
-## DNA sinematik modern (sama di keempat studio)
+## DNA sinematik modern (sama di kelima studio; pengecualian Explainer di CLAUDE.md)
 Latar gelap bergradien + bokeh/debu, kamera selalu bergerak + getar genggam, depth of field, bloom, vignette, bingkai HUD
 tipis tanpa tulisan, di layar HANYA logo + subtitle.

@@ -18,7 +18,7 @@ npm run ainemo -- status <slug>                 # selalu tahu langkah berikutnya
 
 Bahasa kerja: balas pengguna dalam bahasa Indonesia.
 
-> **Empat studio (2026-12-16; Anatomi 3D 2026-12-17):** baca dulu `- Style video:` di kepala script.md (kosong = `sinematik-manekin`), lalu baca dan
+> **Lima studio (2026-12-16; Anatomi 3D 2026-12-17; 3D Explainer Documentary 2026-12-18):** baca dulu `- Style video:` di kepala script.md (kosong = `sinematik-manekin`), lalu baca dan
 > ikuti `styles/<id>/STYLE.md`: `sinematik-manekin` (Sinematik), `bedah-mekanisme` (Bedah Mekanisme, tanpa tokoh, latar
 > `PanggungBengkel`), `geografi-3d` (Geografi 3D Maps, latar `PanggungAtlas`, panduan templat `references/geografi-3d.md`), `anatomi-3d`
 > (Anatomi 3D, tubuh anatomi asli + simulasi organ wajib, latar `PanggungLab`, pembuka tokoh kapsul → pindai; panduan adegan

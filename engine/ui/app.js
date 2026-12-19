@@ -919,6 +919,16 @@ const pendingBox = (d) => {
       : "Sisa pekerjaannya bisa dilanjutkan tanpa mengulang dari awal.";
   return `<div class="card working" style="border-color:#f0a020"><div style="font-size:22px">⏸</div><div style="flex:1"><b>${esc(PEND_TASK[p.task] ?? p.task)} terhenti · ${esc(PEND_WHY[p.reason] ?? p.reason)}</b><p class="hint" style="margin:4px 0 0">${auto}</p></div>${claudeBtn("lanjut", "▶ Lanjutkan")}</div>`;
 };
+/** kartu progres nyata 4 tahap (pemilik 2026-12-19): tahap aktif · persen · lama berjalan · sisa */
+const kartuProgres = (d) => {
+  const g = d.progres;
+  return `<div class="card prog-card">
+    <div class="prog-head"><b>${esc(g.label)}</b><span class="prog-angka">${g.persen}% · berjalan ${fmtLama(g.berjalanDtk)} · sisa ±${fmtLama(g.sisaDtk)}</span></div>
+    <div class="prog-bar"><div style="width:${g.persen}%"></div></div>
+    <div class="prog-tahap">${g.tahap.map((t, i) => `<div class="pt ${t.status}"><span>${t.status === "selesai" ? "✓" : t.status === "jalan" ? "◐" : "○"} ${i + 1}. ${esc(t.nama)}</span><span>${t.persen}%</span><div class="prog-bar mini"><div style="width:${t.persen}%"></div></div></div>`).join("")}</div>
+    <p class="hint" style="margin:8px 0 0">Persen dihitung dari proses nyata di log (render = persen asli mesin). Halaman diperbarui otomatis; boleh ditinggal.</p>
+  </div>`;
+};
 const working = (d, text) =>
   claudeRunning(d)
     ? `<div class="card working"><div class="spinner"></div><div><b>${esc(jobLabel(S.job))}…</b><p class="hint" style="margin:4px 0 0">${text} Pantau langkah-langkahnya di panel <b>Aktivitas</b>. Halaman ini diperbarui otomatis; boleh ditinggal.</p></div></div>`
@@ -1064,16 +1074,17 @@ const PANELS = {
       d.sumberSuara
         ? guide("Claude menentukan judul & kategori dari isi suaramu, memberi nama folder proyek, lalu membuat storyboard sinematik, adegan 3D, musik & SFX, memeriksa hasil, dan merender. Narasimu tidak diubah.", [
             "<b>Tidak perlu menekan apa pun</b> — langkah ini dimulai otomatis begitu transkripsi selesai.",
-            "Tunggu (biasanya 20–60 menit). Halaman boleh ditinggal; progres terlihat di panel Aktivitas.",
+            `Tunggu${d.perkiraan ? ` (perkiraan ±${fmtLama(d.perkiraan.ai.animasi + d.perkiraan.still + (d.perkiraan.storyboard ?? 0) + d.perkiraan.render)})` : ""}. Halaman boleh ditinggal; progres terlihat di panel Aktivitas${S.jendelaCmd ? " dan jendela CMD" : ""}.`,
             "Setelah MP4 jadi, buka <b>Langkah 4</b> untuk menonton dan merevisi.",
           ])
         : guide("Claude mengerjakan semuanya berurutan: transkripsi, storyboard sinematik, membangun adegan 3D yang tampak nyata, memilih musik & SFX, memeriksa hasil, lalu merender.", [
             d.voice.exists ? "Tekan <b>Buat animasi & render</b>." : "Unggah suara dulu di <b>Langkah 2</b>.",
-            "Tunggu (biasanya 20–60 menit). Halaman boleh ditinggal; progres terlihat di panel Aktivitas.",
+            `Tunggu${d.perkiraan ? ` (perkiraan ±${fmtLama(d.perkiraan.ai.animasi + d.perkiraan.still + (d.perkiraan.storyboard ?? 0) + d.perkiraan.render)})` : ""}. Halaman boleh ditinggal; progres terlihat di panel Aktivitas${S.jendelaCmd ? " dan jendela CMD" : ""}.`,
             "Setelah MP4 jadi, buka <b>Langkah 4</b> untuk menonton dan merevisi.",
           ])
     }
-    ${working(d, "Ini bagian terlama.")}
+    ${d.perkiraan ? `<div class="callout">⏱ <b>Perkiraan di komputer ini: ±${fmtLama(d.perkiraan.ai.animasi + d.perkiraan.still + (d.perkiraan.storyboard ?? 0) + d.perkiraan.render)}</b> — AI membangun adegan ±${fmtLama(d.perkiraan.ai.animasi)} · cek gambar diam ±${fmtLama(d.perkiraan.still)}${d.perkiraan.storyboard ? ` · storyboard ±${fmtLama(d.perkiraan.storyboard)}` : ""} · render MP4 ±${fmtLama(d.perkiraan.render)}. <span class="muted">${d.perkiraan.dariRiwayat ? `Dari rata-rata ${d.perkiraan.n} render studio ini.` : "Angka awal; makin tepat setelah beberapa video."} Revisi menambah waktu.</span></div>` : ""}
+    ${d.progres && claudeRunning(d) ? kartuProgres(d) : working(d, "Ini bagian terlama.")}
     ${geoSbCard(d)}
     <div class="card">
       <div class="card-head"><h2>Animasi & render</h2>
@@ -1640,6 +1651,28 @@ document.addEventListener("click", async (e) => {
   }
 });
 
+// ================================================================ 🪟 jendela CMD saat studio bekerja (pemilik 2026-12-19)
+const paintJendela = async () => {
+  const cb = $("#jendela-cmd");
+  if (!cb) return;
+  try {
+    const r = await api("/api/jendela-cmd");
+    cb.checked = r.on;
+    cb.disabled = !r.windows;
+    $("#jendela-msg").textContent = r.windows ? "" : "(hanya di Windows)";
+  } catch (err) {
+    $("#jendela-msg").textContent = err.message;
+  }
+};
+document.addEventListener("change", async (e) => {
+  if (e.target?.id !== "jendela-cmd") return;
+  try {
+    const r = await api("/api/jendela-cmd", { method: "POST", body: JSON.stringify({ on: e.target.checked }) });
+    toast(r.on ? "Jendela CMD akan terbuka setiap studio bekerja" : "Jendela CMD dimatikan");
+  } catch (err) {
+    toast(err.message, true);
+  }
+});
 // ================================================================ 🧹 kebersihan folder (aturan pemilik 2026-12-18)
 let bersihDaftar = [];
 const gambarBersih = (r) => {
@@ -1826,6 +1859,7 @@ const openSettings = async () => {
   paintPaket();
   paintUpdate();
   paintBersih();
+  paintJendela();
   if (!$("#dlg-settings").open) $("#dlg-settings").showModal();
 };
 $("#btn-settings").onclick = openSettings;

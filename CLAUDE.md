@@ -282,6 +282,14 @@ Gaya lama (hanya bila pemilik memintanya eksplisit): Gaya: `lowpoly` (flatShadin
 - **Pencatat waktu & perkiraan (pemilik 2026-12-19):** still/render/storyboard/tugas AI mencatat lama tiap tahap per studio di
   `aset-saya/riwayat-waktu.json` (milik pengguna, tidak ikut edisi jual); render menampilkan `⏱ perkiraan` di awal dan baris
   `Waktu` di kotak status; studio menampilkan perkiraan per tahap di kartu Render (`scripts/lib/waktu.ts`).
+- **Jendela pantau CMD (pemilik 2026-12-19):** setiap tombol kerja studio (tugas AI & perintah mesin) membuka satu jendela
+  PowerShell per proyek yang menampilkan `build/activity.log` secara langsung; pekerjaan tetap dikendalikan studio (menutup jendela
+  tidak menghentikan kerja). Sakelar di ⚙ Pengaturan → 🪟 Jendela CMD (bawaan: nyala di edisi pribadi, mati di edisi jual).
+  Perkiraan waktu tampil di kartu Langkah 3 "Animasi & render" (bukan hanya di Detail teknis).
+  Selama tugas berjalan, Langkah 3 menampilkan kartu progres nyata 4 tahap (`hitungProgres`, scripts/lib/waktu.ts); baris log
+  `▶ [jam] still|storyboard|render`, `still frame N`, `render N% (frame`, `⏱ still selesai`, `VIDEO JADI` WAJIB dipertahankan.
+  **PENANDA ADEGAN (pemilik 2026-12-19, wajib untuk AI di ketiga mesin):** setiap selesai membangun/memperbaiki satu adegan,
+  jalankan `npm run ainemo -- tandai <slug> <n>/<jumlah adegan>` → baris `▶ adegan n/m selesai` → persen tahap adegan 3D nyata.
 - **Versi cek & saran otomatis (pemilik 2026-12-19):** `npm run ainemo -- render-cek <slug>` / tombol "👀 Render versi cek (½ ukuran)"
   = video 540×960 cepat di `projects/<slug>/build/cek.mp4` (boleh tanpa rekaman suara: adegan dibagi rata) (bukan final, ikut terhapus saat clean). Bila render penuh diperkirakan
   > 10 menit, studio & CMD menyarankan versi cek dulu; bila angka Paralel terlalu besar untuk memori komputer (≤8 GB→2, ≤16→3,

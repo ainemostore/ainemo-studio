@@ -78,3 +78,77 @@ export const saranRender = (pk: Perkiraan, paralel: number, ramGb = Math.round(t
   if (paralel > aman) s.push(`Memori komputer ini ${ramGb} GB: angka "Paralel" ${paralel} bisa membuat render macet. Pakai ${aman} (kotak Paralel di studio, atau --concurrency ${aman}).`);
   return s;
 };
+
+/**
+ * PROGRES NYATA 4 TAHAP "Animasi & render" (pemilik 2026-12-19, kartu loading seperti contoh pemilik).
+ * Dihitung dari activity.log sejak tugas AI terakhir dimulai — bukan animasi pura-pura:
+ *  1 transkripsi  : selesai bila caption ada / baris "✔ transcribe"
+ *  2 adegan 3D    : penanda AI "▶ adegan n/m selesai" (perintah `tandai`); tanpa penanda: waktu ÷ perkiraan AI animasi (maks 95 %)
+ *  3 cek preview  : jumlah "still frame" ÷ jumlah adegan (+ cek kedip), selesai di "⏱ still selesai"
+ *  4 render       : persen asli "render N%" dari mesin, selesai di "VIDEO JADI"
+ * Persen total = tiap tahap dibobot dengan perkiraan lamanya; sisa waktu = bobot yang belum selesai.
+ */
+export type Progres = { tahap: { nama: string; persen: number; status: "selesai" | "jalan" | "antre" }[]; aktif: number; persen: number; label: string; berjalanDtk: number; sisaDtk: number };
+export const hitungProgres = (log: string, o: { mulaiMs: number; captions: boolean; nAdegan: number; pk: Perkiraan; sekarang?: number }): Progres => {
+  const baris = log.split(/\r?\n/);
+  // potongan sejak tugas AI terakhir dimulai ("▶ [jam] Claude …" / "▶ [jam] Antigravity …")
+  let i0 = 0;
+  for (let i = baris.length - 1; i >= 0; i--) if (/^▶ \[[^\]]+\] (Claude|Antigravity)/.test(baris[i])) { i0 = i; break; }
+  const seg = baris.slice(i0);
+  const idx = (re: RegExp) => { for (let i = seg.length - 1; i >= 0; i--) if (re.test(seg[i])) return i; return -1; };
+  const sekarang = o.sekarang ?? Date.now();
+  const jalanDtk = Math.max(0, (sekarang - o.mulaiMs) / 1000);
+  const iStill = idx(/^▶ \[[^\]]+\] (still|storyboard) /);
+  const iRender = idx(/^▶ \[[^\]]+\] render /);
+  const jadi = idx(/VIDEO JADI/) > iRender && iRender >= 0;
+  // 1 transkripsi
+  const t1 = o.captions || idx(/✔ transcribe|✔ transkripsi/) >= 0 ? 100 : 30;
+  // 2 adegan 3D
+  // penanda AI "▶ adegan n/m selesai" (perintah tandai) lebih diutamakan daripada tebakan waktu
+  const iTanda = idx(/^▶ adegan \d+\/\d+ selesai/);
+  const tanda = iTanda >= 0 ? /^▶ adegan (\d+)\/(\d+)/.exec(seg[iTanda]) : null;
+  const t2 =
+    iStill >= 0 || iRender >= 0
+      ? 100
+      : tanda
+        ? Math.min(95, Math.round((Number(tanda[1]) / Math.max(1, Number(tanda[2]))) * 95))
+        : Math.min(95, Math.round((jalanDtk / Math.max(60, o.pk.ai.animasi)) * 100));
+  // 3 cek preview
+  let t3 = 0;
+  if (iStill >= 0) {
+    const sesudah = seg.slice(iStill);
+    if (sesudah.some((l) => /⏱ still selesai|✔ storyboard/.test(l)) || iRender > iStill) t3 = 100;
+    else {
+      const n = sesudah.filter((l) => /still frame \d+/.test(l)).length;
+      const kedip = sesudah.some((l) => /cek kedip:/.test(l)) ? 10 : 0;
+      t3 = Math.min(95, Math.round((n / Math.max(1, o.nAdegan)) * 85) + kedip);
+    }
+  } else if (iRender >= 0) t3 = 100;
+  // 4 render
+  let t4 = 0;
+  if (iRender >= 0) {
+    const sesudah = seg.slice(iRender);
+    if (jadi) t4 = 100;
+    else {
+      const m = [...sesudah].reverse().map((l) => /render (\d+)% \(frame/.exec(l)).find(Boolean);
+      const pemeriksa = sesudah.some((l) => /penjaga frame|pemeriksa kedip/.test(l));
+      t4 = pemeriksa ? 97 : m ? Math.min(95, Math.round(Number(m[1]) * 0.92) + 3) : 2;
+    }
+  }
+  const persenTahap = [t1, t2, t3, t4];
+  const nama = ["Transkripsi per kata", "Storyboard & adegan 3D", "Cek preview", "Render MP4 + SRT"];
+  const label = ["Mencocokkan kata dengan suara…", "Claude membangun adegan 3D…", "Memeriksa gambar diam tiap adegan…", "Merender video…"];
+  const bobot = [20, o.pk.ai.animasi, o.pk.still, o.pk.render];
+  const aktif = persenTahap.findIndex((x) => x < 100);
+  const total = bobot.reduce((a, b) => a + b, 0);
+  const persen = Math.round(persenTahap.reduce((a, p, i) => a + (p / 100) * bobot[i], 0) / total * 100);
+  const sisa = persenTahap.reduce((a, p, i) => a + (1 - p / 100) * bobot[i], 0);
+  return {
+    tahap: persenTahap.map((p, i) => ({ nama: nama[i], persen: p, status: p >= 100 ? "selesai" : i === aktif ? "jalan" : "antre" })),
+    aktif: aktif < 0 ? 3 : aktif,
+    persen: Math.min(aktif < 0 ? 100 : 99, persen),
+    label: aktif < 0 ? "Selesai" : label[aktif],
+    berjalanDtk: jalanDtk,
+    sisaDtk: Math.max(0, sisa),
+  };
+};

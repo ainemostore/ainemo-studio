@@ -22,3 +22,5 @@ Batas tetap (sama dengan Claude Code di studio):
 - Perintah engine dijalankan dengan direktori kerja folder `engine` (isi parameter direktori kerja alat perintah),
   bukan dengan merangkai `cd ... &&`.
 - Balas pemilik dalam bahasa Indonesia.
+
+- Penanda progres (pemilik 2026-12-19): setiap selesai membangun/memperbaiki satu adegan, jalankan `npm run ainemo -- tandai <slug> <n>/<jumlah adegan>` (kartu progres studio).

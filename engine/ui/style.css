@@ -439,3 +439,18 @@ p.apip-saldo { background: none; border: 0; padding: 0; }
 .pus-row .pus-main .hint{margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pus-row select{max-width:190px}
 #pus-cari{min-width:260px}
+
+/* kartu progres nyata 4 tahap (pemilik 2026-12-19) */
+.prog-card { border: 1px solid #f0b23c; background: linear-gradient(180deg, #fff8e8, #fffdf7); }
+.prog-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; margin-bottom: 8px; }
+.prog-head b { color: #a86a00; }
+.prog-angka { font-weight: 700; color: #a86a00; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.prog-bar { height: 8px; border-radius: 99px; background: rgba(0, 0, 0, 0.08); overflow: hidden; }
+.prog-bar > div { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #f5a623, #2ecc8f); transition: width 0.8s ease; }
+.prog-bar.mini { height: 4px; grid-column: 1 / -1; margin-top: 4px; }
+.prog-tahap { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.prog-tahap .pt { display: grid; grid-template-columns: 1fr auto; font-size: 12px; padding: 8px; border-radius: 10px; background: rgba(0, 0, 0, 0.03); }
+.prog-tahap .pt.selesai { color: #1d8a5b; }
+.prog-tahap .pt.jalan { background: #fff1d2; font-weight: 700; color: #8a5800; }
+.prog-tahap .pt.antre { color: #999; }
+@media (max-width: 800px) { .prog-tahap { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

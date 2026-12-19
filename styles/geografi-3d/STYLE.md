@@ -135,7 +135,7 @@ Format HANYA mengubah susunan naskah; visual tetap dirakit dari adegan andalan B
 - `how-to`: jarang cocok untuk studio ini (rute perjalanan langkah demi langkah memakai `rute`).
 - `kisah`: kronologi di peta — wajar untuk kategori Sejarah di Peta.
 
-## DNA sinematik modern (sama di ketiga studio, pemilik 2026-12-16)
+## DNA sinematik modern (sama di kelima studio, pemilik 2026-12-16; pengecualian Explainer di CLAUDE.md)
 Latar gelap bergradien + bokeh/debu, kamera selalu bergerak + getar genggam, depth of field, bloom, vignette, bingkai HUD tipis
 tanpa tulisan, benda 3D realistis, di layar hanya logo + subtitle. Studio ini hanya berbeda di warna & elemen set berikut.
 

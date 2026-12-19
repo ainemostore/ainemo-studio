@@ -746,6 +746,15 @@ const main = async () => {
       spawn(`npx remotion studio --props="${props}"`, { cwd: ENGINE, stdio: "inherit", shell: true });
       break;
     }
+    case "tandai": {
+      // PENANDA PROGRES ADEGAN (pemilik 2026-12-19): AI menandai adegan yang selesai dibangun → kartu progres studio
+      need(pos[0], "slug");
+      const m = /^(\d+)\/(\d+)$/.exec(String(pos[1] ?? ""));
+      if (!m) die("format: npm run ainemo -- tandai <slug> <nomor>/<jumlah>   (mis. tandai judul-saya 5/22)");
+      const n = Math.min(Number(m![1]), Number(m![2]));
+      log(`▶ adegan ${n}/${m![2]} selesai`);
+      break;
+    }
     case "render-cek": {
       // VERSI CEK SETENGAH UKURAN (ide di-ACC pemilik 2026-12-19): 540×960, jauh lebih cepat, untuk memastikan isi video
       // sudah benar SEBELUM render penuh yang lama. Bukan video final: disimpan di projects/<slug>/build/cek.mp4 (ikut
@@ -1193,6 +1202,7 @@ const main = async () => {
   ambil-aset [<slug>] --pexels-key <key>   simpan API key Pexels
   klip <slug> <id-shot> [--mulai m:ss --selesai m:ss] [--suara]   potong klip → aset/.pakai/
   foto <slug> <kode> [--potong | --siluet] [--buram-wajah [--wajah 1,3]] [--kedalaman]   siapkan foto → aset/.pakai/
+  tandai <slug> <n>/<jumlah>     penanda progres: adegan ke-n selesai dibangun (dipakai AI untuk kartu progres studio)
   render-cek <slug>              versi cek ½ ukuran (540×960), cepat — pastikan isi benar sebelum render penuh
   pratinjau-transisi             klip ±1 dtk per jenis transisi → studio 🎧 Pustaka → 🎞 Transisi (tandai 👍 / 👎)
   uji-transisi [slug…]           render klip uji transisi modern proyek projects/uji-tr-* → output/uji/transisi-<studio>.mp4

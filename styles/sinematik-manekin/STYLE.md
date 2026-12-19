@@ -73,7 +73,7 @@ dipakai bila pengguna memintanya secara eksplisit.
 Kata "Karakter 3D" / "karakter" / "orang" di Catatan pemilik atau naskah = **TOKOH UTAMA KAPSUL** (`TokohUtama`).
 **Karakter (keputusan pemilik 2026-12-16, menggantikan manekin kayu): TOKOH UTAMA = karakter kartun 3D kapsul `TokohUtama` (`engine/src/cinematic/kapsul.tsx`)** — cowok ±24 tahun, rambut textured crop + fade samping warna hitam kecokelatan (rujukan foto pemilik), kaos hitam lengan pendek, celana levis, sepatu hitam; tampilannya dikunci di `TOKOH_UTAMA` dan sama di semua video. Manekin kayu TIDAK dipakai lagi kecuali pemilik memintanya. **Karakter tambahan/lain** (ibu-ibu, bapak-bapak, warga, penjual, pembeli, petugas, pejabat, presiden, kerumunan, dll.) wajib dipisahkan dari tokoh utama dan memakai `Kapsul` jenis `bapak` / `ibu` / `cowok` / `cewek` (wajah kartun, tubuh kapsul berbaju, tangan bulat, tanpa papan nama bertulisan) sesuai gender & umur. Rangka & gerak keduanya = pustaka gerak yang sudah di-ACC (`gerak/*.ts`, rangka `solveMannequin`).
 
-## Studio ini dalam tiga studio (keputusan pemilik 2026-12-16)
+## Studio ini dalam lima studio (keputusan pemilik 2026-12-16; jumlah studio kini 5)
 Studio Sinematik memegang 7 kategori (revisi 2026-12-17: Mitos vs Fakta & Simulasi "What If" jadi FORMAT): How to & Survival, Tubuh & Medis (X-Ray), Sains & Alam,
 Sejarah & Rekonstruksi, Psikologi & Kebiasaan, Makanan & Gizi, Uang & Ekonomi. Cara Kerja & Mekanisme + Teknologi & Inovasi
 pindah ke studio `bedah-mekanisme`; Geografi & Fakta Dunia pindah ke studio `geografi-3d` (di sana dipecah jadi 6 kategori, 2026-12-16). Templat `cutaway-model`, `model-showcase` dan semua

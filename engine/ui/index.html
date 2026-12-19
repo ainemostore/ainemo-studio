@@ -79,6 +79,11 @@
           <div id="settings-bersih"></div>
           <div class="inline" style="margin-top:10px"><button type="button" class="btn" id="bersih-cek">Periksa ulang</button><button type="button" class="btn primary" id="bersih-hapus" hidden>🧹 Bersihkan</button><span id="bersih-msg" class="muted"></span></div>
         </section>
+        <section class="set-sec" id="sec-jendela">
+          <h3>🪟 Jendela CMD saat studio bekerja</h3>
+          <p class="muted">Setiap kali kamu menekan tombol kerja (naskah, animasi &amp; render, revisi, still, render), studio membuka satu jendela PowerShell yang menampilkan prosesnya baris demi baris, sama seperti saat dijalankan dari CMD. Jendela ini hanya <b>memantau</b>: menutupnya tidak menghentikan pekerjaan (hentikan lewat tombol ■ di studio).</p>
+          <label class="inline"><input type="checkbox" id="jendela-cmd" /> Buka jendela CMD otomatis</label> <span id="jendela-msg" class="muted"></span>
+        </section>
         <section class="set-sec">
           <h3>🖥 Komputer ini</h3>
           <p class="muted">Memeriksa alat yang dibutuhkan, memilih mode GPU yang jalan, menguji render 3 detik untuk memperkirakan lama render, dan mengunduh model transkripsi suara. Hasilnya dipakai otomatis setiap render. Jalankan ulang setelah mengganti kartu grafis atau memperbarui driver.</p>

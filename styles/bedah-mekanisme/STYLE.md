@@ -31,7 +31,7 @@ Format berlaku di semua studio; di sini tetap TANPA tokoh dan hanya templat stud
 - `how-to`: perawatan/pemakaian benar → langkah pada komponen yang disorot (cara salah vs benar).
 - `kisah`: sejarah sebuah mesin/penemuan → model berevolusi dari versi awal ke versi kini.
 
-## DNA sinematik modern (sama di ketiga studio, pemilik 2026-12-16)
+## DNA sinematik modern (sama di kelima studio, pemilik 2026-12-16; pengecualian Explainer di CLAUDE.md)
 Latar gelap bergradien + bokeh/debu, kamera selalu bergerak + getar genggam, depth of field, bloom, vignette, bingkai HUD tipis
 tanpa tulisan, benda 3D realistis, di layar hanya logo + subtitle. Studio ini hanya berbeda di warna & elemen set berikut.
 

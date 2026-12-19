@@ -121,6 +121,48 @@ export const KEJADIAN_BUNYI: Record<string, AturanBunyi> = {
       { detik: k + F(8, fps), id: "w-writing-highlighter", vol: 0.4 },
     ];
   },
+  // ------------------------------------------------ 🎬 adegan pribadi "Cara Selamat Kalau Mobil Lo Tenggelam" (foley benda nyata)
+  "cs-hook": ({ beats }) => [
+    { detik: 0.5, id: "w-props-splash", vol: 0.8 },
+    { detik: 0.52, id: "w-impact-heavy-hard", vol: 0.6 },
+    { detik: b(beats, "cut", 2.9) + 0.3, id: "a-liquid", vol: 0.35 },
+  ],
+  "cs-uji": ({ beats }) => [{ detik: b(beats, "menit", 5.3) - 1.2, id: "a-liquid", vol: 0.3 }],
+  "cs-salah": ({ beats }) => [
+    { detik: 0.6, id: "w-phone-ring-modern", vol: 0.35 },
+    { detik: b(beats, "dorong", 3.7), id: "w-impact-medium-soft", vol: 0.5 },
+  ],
+  "cs-empat": TANPA("sorotan cahaya tanpa benda bergerak"),
+  "cs-sabuk": ({ beats }) => [{ detik: b(beats, "lepas", 2.9), id: "w-click-latch-firm", vol: 0.7 }],
+  "cs-hape": ({ beats }) => [{ detik: b(beats, "hape", 0.8) - 0.3, id: "w-phone-vibrate-table", vol: 0.45 }],
+  "cs-jendela": () => [{ detik: 0.3, id: "a-liquid", vol: 0.3 }],
+  "cs-tombol": ({ beats }) => [
+    { detik: b(beats, "pencet", 4.4), id: "w-click-rocker-medium", vol: 0.6 },
+    { detik: b(beats, "pencet", 4.4) + 0.1, id: "a-motor", vol: 0.45 },
+  ],
+  "cs-tekanan": ({ beats }) => [{ detik: b(beats, "mustahil", 6.2) - 0.4, id: "w-impact-medium-soft", vol: 0.5 }],
+  "cs-palu": ({ beats }) => [
+    { detik: b(beats, "pojok", 3.6) + 0.15, id: "k-impact-impact-glass-heavy-002", vol: 0.8 },
+    { detik: b(beats, "pojok", 3.6) + 0.45, id: "a-liquid", vol: 0.45 },
+  ],
+  "cs-kacadepan": ({ beats }) => [{ detik: b(beats, "pukul", 0.9) + 0.1, id: "k-impact-impact-glass-medium-001", vol: 0.7 }],
+  "cs-label": () => [{ detik: 0.4, id: "w-foley-glass-touch", vol: 0.4 }],
+  "cs-anak": ({ beats }) => [{ detik: b(beats, "jendela", 2.9), id: "a-motor", vol: 0.35 }],
+  "cs-sabukanak": ({ beats }) => [
+    { detik: b(beats, "besar", 2.6) - 0.3, id: "w-click-latch-medium", vol: 0.6 },
+    { detik: b(beats, "sendiri", 4.4) - 0.2, id: "w-click-latch-soft", vol: 0.5 },
+  ],
+  "cs-dorong": ({ beats }) => [{ detik: b(beats, "mendorong", 2.4) + 0.4, id: "w-props-splash", vol: 0.45 }],
+  "cs-atap": () => [{ detik: 0.4, id: "w-props-splash", vol: 0.4 }],
+  "cs-mitos": () => [{ detik: 0.3, id: "w-pop-large-bubble", vol: 0.4 }],
+  "cs-penuh": ({ beats }) => [{ detik: b(beats, "penuh", 1.6), id: "a-liquid", vol: 0.45 }],
+  "cs-fakta": ({ beats }) => [{ detik: b(beats, "total", 2.8) + 0.4, id: "w-impact-deep-soft", vol: 0.55 }],
+  "cs-napas": () => [{ detik: 0.8, id: "w-pop-medium-bubble", vol: 0.4 }],
+  "cs-urutan": ({ beats }) => [
+    { detik: b(beats, "sabuk", 1.3), id: "w-click-latch-firm", vol: 0.6 },
+    { detik: b(beats, "jendela", 2.0), id: "a-motor", vol: 0.35 },
+  ],
+  "cs-penutup": ({ dur }) => [{ detik: dur - 0.9, id: "w-whoosh-fast-medium", vol: 0.4 }],
 };
 
 /** id SFX yang dipakai peta bunyi (untuk uji keberadaan file di katalog) */

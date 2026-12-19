@@ -27,7 +27,7 @@ import { paketDir } from "./lib/paket.ts";
 import { BRAND, ENGINE, OUTPUT, PROJECTS, ROOT, findStrayVoice, findUserMusic, listOutput, proj } from "./lib/paths.ts";
 import { bacaPilihanTransisi, bacaPustaka, bacaSaya, DIR_SAYA, fileAman, pasangMusik, simpanPilihanTransisi, simpanSaya } from "./lib/pustaka.ts";
 import { aturPilihanTransisi, TRANSISI_DILARANG, TRANSISI_MODERN } from "../src/scene/sutradara-transisi.ts";
-import { BATAS_LAMA_DTK, catatWaktu, paralelAman, perkiraanWaktu } from "./lib/waktu.ts";
+import { BATAS_LAMA_DTK, catatWaktu, hitungProgres, paralelAman, perkiraanWaktu } from "./lib/waktu.ts";
 import { pindahProyekSuara, slugTerkini } from "./lib/pindah-suara.ts";
 import { edition, isKit, readConfig, writeConfig } from "./lib/edition.ts";
 import { hapusSampah, pindaiSampah, UMUR_JAM } from "./lib/bersih.ts";
@@ -339,6 +339,25 @@ const projectDetail = (slug: string) => {
       const ramGb = Math.round(totalmem() / 1024 ** 3);
       return { ...pk, lama: pk.render > BATAS_LAMA_DTK, ramGb, paralelAman: paralelAman(ramGb) };
     })(),
+    // progres nyata 4 tahap selama tugas berjalan (pemilik 2026-12-19)
+    progres:
+      job && job.slug === slug && job.endedAt === null
+        ? (() => {
+            let log = "";
+            try {
+              log = readFileSync(activityPath(slug), "utf8").slice(-400000);
+            } catch {
+              /* belum ada log */
+            }
+            let nAdegan = 8;
+            try {
+              nAdegan = (JSON.parse(readFileSync(p.scene, "utf8")) as { scenes?: unknown[] }).scenes?.length || 8;
+            } catch {
+              /* scene.json belum ada */
+            }
+            return hitungProgres(log, { mulaiMs: job.startedAt, captions: existsSync(p.captions), nAdegan, pk: perkiraanWaktu(studioDariNaskah(md), voiceSec ?? Number(summary.duration ?? 80)) });
+          })()
+        : null,
     cek: existsSync(join(p.build, "cek.mp4")) ? { url: `/media/${slug}/cek.mp4?v=${statSync(join(p.build, "cek.mp4")).mtimeMs | 0}`, lebihBaru: !existsSync(p.outMp4) || statSync(join(p.build, "cek.mp4")).mtimeMs > statSync(p.outMp4).mtimeMs } : null,
     voice: {
       exists: existsSync(p.voice),
@@ -423,6 +442,7 @@ const JOBS: Record<string, (body: Record<string, unknown>) => string[]> = {
 
 const startJob = (cmd: string, slug: string, extra: string[], script = "scripts/ainemo.ts", onClose?: (code: number) => void, envTambah: Record<string, string> = {}) => {
   const a = script === "scripts/ainemo.ts" ? [script, cmd, slug, ...extra] : [script, ...extra];
+  if (slug) bukaJendelaPantau(slug);
   const j: Job = { id: ++jobSeq, cmd, slug, args: extra, startedAt: Date.now(), endedAt: null, code: null, proc: null, tail: [] };
   const child = spawn(process.execPath, a, { cwd: ENGINE, env: { ...process.env, FORCE_COLOR: "0", ...envTambah } });
   j.proc = child;
@@ -440,6 +460,35 @@ const startJob = (cmd: string, slug: string, extra: string[], script = "scripts/
   });
   job = j;
   return j;
+};
+
+// ---------------------------------------------------------------- 🪟 JENDELA PANTAU CMD (pemilik 2026-12-19)
+// Tombol kerja di studio membuka satu jendela PowerShell yang menampilkan activity.log proyek secara langsung (seperti CMD).
+// Pekerjaan tetap dijalankan & dikendalikan studio (tombol ■, lanjut otomatis, status); jendela hanya memantau.
+// Bawaan: nyala di edisi pribadi, mati di edisi jual (pembeli menyalakannya di ⚙ Pengaturan).
+const jendelaCmdNyala = () => aiConf().jendelaCmd ?? edition().edition !== "kit";
+const jendelaPantau = new Map<string, ChildProcess>();
+const bukaJendelaPantau = (slug: string) => {
+  if (process.platform !== "win32" || !jendelaCmdNyala()) return;
+  const ada = jendelaPantau.get(slug);
+  if (ada && ada.exitCode === null && !ada.killed) return; // jendela proyek ini masih terbuka
+  try {
+    const f = activityPath(slug);
+    mkdirSync(join(f, ".."), { recursive: true });
+    if (!existsSync(f)) writeFileSync(f, "", "utf8");
+    const q = (x: string) => x.replace(/'/g, "''");
+    const ps = [
+      "[Console]::OutputEncoding=[Text.Encoding]::UTF8",
+      `$Host.UI.RawUI.WindowTitle='ainemo · ${q(slug)}'`,
+      `Write-Host 'ainemo studio · ${q(slug)} — jendela pantau (aman ditutup; pekerjaan tetap jalan di studio)' -ForegroundColor Cyan`,
+      `Get-Content -LiteralPath '${q(f)}' -Wait -Tail 40 -Encoding UTF8`,
+    ].join("; ");
+    const c = spawn("powershell.exe", ["-NoLogo", "-NoProfile", "-NoExit", "-Command", ps], { detached: true, stdio: "ignore", windowsHide: false });
+    c.unref();
+    jendelaPantau.set(slug, c);
+  } catch {
+    /* jendela pantau tidak boleh menggagalkan pekerjaan */
+  }
 };
 
 const stopJob = () => {
@@ -490,7 +539,7 @@ const AINEMO_BASE = /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.AINEMO_UJI_BA
 const AINEMO_LOLOS = ["ainemo/claude-sonnet-5.5", "ainemo/deepseek-v4-pro", "ainemo/gemini-4-neon", "ainemo/gpt-6.2-sol"];
 const AI_NAME: Record<Engine, string> = { claude: "Claude", agy: "Antigravity" };
 /** pilihan mesin (berlaku untuk semua proyek, bisa diganti kapan saja dari studio) + catatan kuota Claude */
-type AiConf = { mode: AiMode; claudeQuotaUntil: string | null; claudeQuotaMsg: string | null; models: Record<Engine, string>; efforts: Record<Engine, string>; api: ApiPribadi };
+type AiConf = { jendelaCmd?: boolean; mode: AiMode; claudeQuotaUntil: string | null; claudeQuotaMsg: string | null; models: Record<Engine, string>; efforts: Record<Engine, string>; api: ApiPribadi };
 const aiFile = join(ROOT, ".studio", "mesin-ai.json");
 const aiConf = (): AiConf => {
   const c = safeJson<Partial<AiConf>>(aiFile) ?? {};
@@ -926,7 +975,11 @@ const claudePrompt = (task: string, slug: string, b: Record<string, unknown>) =>
   const geoTugas = geo && (task === "video" || task === "ask" || task === "lanjut")
     ? "PENTING (studio Geografi): instruksi 'render MP4' / 'render ulang' di bawah DIGANTI menjadi: jalankan storyboard sampai bersih lalu berhenti (render dijalankan studio setelah pemilik menyetujui storyboard). Ikuti ATURAN STUDIO GEOGRAFI."
     : "";
-  return [ownerSettings(slug, b), geoTugas, claudePrompt0(task, slug, b)].filter(Boolean).join(" ");
+  // PENANDA PROGRES ADEGAN (pemilik 2026-12-19): persen tahap "Storyboard & adegan 3D" di kartu progres mengikuti adegan nyata
+  const penanda = ["video", "lanjut", "ask"].includes(task)
+    ? `PROGRES (wajib, untuk kartu progres studio): setiap kali selesai membangun/memperbaiki SATU adegan di scene.json atau file adegan, jalankan \`npm run ainemo -- tandai ${slug} <nomor>/<jumlah adegan>\` (mis. \`tandai ${slug} 5/22\`); nomor berurutan, jumlah = total adegan proyek.`
+    : "";
+  return [ownerSettings(slug, b), geoTugas, penanda, claudePrompt0(task, slug, b)].filter(Boolean).join(" ");
 };
 const claudePrompt0 = (task: string, slug: string, b: Record<string, unknown>) => {
   const p = proj(slug);
@@ -974,7 +1027,7 @@ const claudePrompt0 = (task: string, slug: string, b: Record<string, unknown>) =
       "Studio SUDAH mentranskripsi audio/voice.mp3 dengan Whisper (captions.json) dan menulis ## Narasi di script.md = transkrip apa adanya. Kerjakan semuanya dalam satu tugas ini:",
       "TAHAP A · KEPALA NASKAH: baca script.md. Tulis judul (# …) pendek yang memancing rasa penasaran sesuai ISI suara; \"- Kategori:\" + \"- Mood musik:\" memakai pedoman \"Kategori WAJIB cocok dengan judul\" HANYA dari kategori studio proyek; \"- Format:\" (penjelasan/mitos-fakta/what-if/how-to/kisah) sesuai cara bercerita di rekaman memakai pedoman \"Format cerita\" di CLAUDE.md; \"- Gaya bahasa:\" formal/informal/kasar sesuai cara bicara di rekaman; pertahankan \"- Durasi:\", \"- Style video:\", \"- Sumber naskah: suara pemilik\".",
       "## Narasi: JANGAN mengubah, menambah, atau membuang kata (boleh merapikan tanda baca & paragraf saja). Tulis ## Catatan visual per kalimat sesuai STYLE.md studio dan ## Sumber dari riset singkat fakta penting di rekaman; fakta keliru JANGAN diperbaiki di narasi — sebutkan di ringkasan.",
-      "Bila isi suara jelas milik studio lain (lihat \"Empat studio gaya\" di CLAUDE.md), BERHENTI di sini dan jelaskan studio yang cocok di ringkasan.",
+      "Bila isi suara jelas milik studio lain (lihat \"Lima studio gaya\" di CLAUDE.md), BERHENTI di sini dan jelaskan studio yang cocok di ringkasan.",
       `TAHAP B · NAMA FOLDER: jalankan \`npm run ainemo -- naskah ${slug}\` (aturan gaya bahasa hanya peringatan untuk suara pemilik), lalu \`npm run ainemo -- pindah-suara ${slug}\`. Perintah itu mengganti nama folder proyek dari judul dan mencetak \"SLUG BARU: <slug>\" — mulai saat itu WAJIB pakai slug & folder baru itu untuk semua perintah dan file (projects/<slug baru>, src/cinematic/pribadi/<slug baru>.tsx).`,
       "TAHAP C · ANIMASI & RENDER (dengan slug baru): captions.json sudah ada (jangan transkripsi ulang kecuali rusak). Susun storyboard sinematik dari timing kata yang sebenarnya, bangun adegan 3D realistis di engine/src/cinematic",
       "(adegan baru di src/cinematic/pribadi/<slug baru>.tsx dan daftarkan di src/cinematic/pribadi/index.tsx — PRIVATE_SCENES, bukan registry.tsx), musik & SFX dipilih otomatis sesuai isi,",
@@ -993,7 +1046,7 @@ const claudePrompt0 = (task: string, slug: string, b: Record<string, unknown>) =
       "Lalu susun storyboard sinematik dari timing kata yang sebenarnya, bangun adegan 3D realistis di engine/src/cinematic",
       `(adegan baru di src/cinematic/pribadi/${slug}.tsx dan daftarkan di src/cinematic/pribadi/index.tsx — PRIVATE_SCENES, bukan registry.tsx), musik & SFX dipilih otomatis sesuai isi,`,
       "untuk benda yang rumit cari dulu model CC0/CC BY (npm run ainemo -- asset-search / asset), hook detik 0 harus tajam, seri Membedah ditutup exploded view,",
-      "pakai sinar-X (luar ke dalam), minimal 2 match-cut, loop true dengan akhir menyambung ke awal, dan foley benda nyata (lihat checklist sinematik.md),",
+      "ikuti aturan no. 12 CLAUDE.md (pembuka di dunia nyata topik dengan benda & aksi yang disebut naskah; X-ray/bongkar/peta HANYA saat narasi masuk ke dalam tubuh/mesin/peta), minimal 2 match-cut, akhir narasi tuntas (loop visual opsional, narasi tidak menggantung), dan foley benda nyata (lihat checklist sinematik.md),",
       "periksa still per adegan dengan Read dan perbaiki sampai lolos cek layar penuh dan tampak nyata, lalu render MP4.",
       "Pastikan npx tsc --noEmit bersih dan puncak audio di bawah 0 dB.",
       "Akhiri ringkasan dengan dua pertanyaan wajib (CLAUDE.md, \"Penutup setiap proyek\"): 1) video sudah final dan proyek boleh dibersihkan",
@@ -1019,6 +1072,7 @@ const claudePrompt0 = (task: string, slug: string, b: Record<string, unknown>) =
 };
 
 const startClaude = (task: string, slug: string, b: Record<string, unknown>, forced?: Engine): Job => {
+  bukaJendelaPantau(slug);
   const eng = forced ?? pickEngine();
   if (!eng) throw new Error(noEngineMsg());
   const name = AI_NAME[eng];
@@ -1823,6 +1877,12 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
   if (method === "GET" && path === "/api/projects") return send(res, 200, listProjects());
   // --- galeri uji Buku Visual Geografi (pemilik 2026-12-17, nomor 4)
   // ------------------------------------------------ PUSTAKA ASET (SFX, musik, transisi; pemilik 2026-12-18)
+  if (method === "GET" && path === "/api/jendela-cmd") return send(res, 200, { on: jendelaCmdNyala(), windows: process.platform === "win32" });
+  if (method === "POST" && path === "/api/jendela-cmd") {
+    const b = JSON.parse((await readBody(req)) || "{}") as { on?: boolean };
+    saveAiConf({ jendelaCmd: !!b.on });
+    return send(res, 200, { on: jendelaCmdNyala() });
+  }
   if (method === "GET" && path === "/api/pustaka") return send(res, 200, bacaPustaka());
   // PRATINJAU TRANSISI (pemilik 2026-12-19): 👍 suka / 👎 tidak suka per jenis → aset-saya/transisi-pilihan.json
   if (method === "GET" && path === "/api/transisi") return send(res, 200, { ...bacaPilihanTransisi(), jenis: TRANSISI_MODERN.filter((j) => !TRANSISI_DILARANG.includes(j)), dihapus: TRANSISI_DILARANG });
