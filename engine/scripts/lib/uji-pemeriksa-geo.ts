@@ -206,6 +206,40 @@ export const KASUS: Kasus[] = [
     ],
     harap: /pembanding "burj" tidak disebut di narasi/,
   },
+  {
+    nama: "garis panjang terbang-bumi tanpa bahas jarak/rute/batas/jalur/terusan/jalan ditolak (deteksi naskah)",
+    kategori: "Rute & Jalur Dunia",
+    kalimat: [
+      "Lewat radar penembus es ilmuwan berhasil membuka wujud asli pegunungan batu di bawahnya.",
+      "Peta dunia menampilkan kawasan lautan lepas dengan sangat jelas.",
+      "Kawasan dingin itu tertutup es tebal sepanjang tahun.",
+      "Sebagian wilayahnya dikelilingi lautan biru luas.",
+    ],
+    adegan: [
+      { cinematic: "terbang-bumi", params: { andalan: "rt-terbang-rendah", fokus: { lon: 162.6, lat: -76.5 }, wilayah: { x0: 159.5, y0: -78.2, x1: 165.5, y1: -74.8 }, rute: [[162.9, -77.6], [162.3, -75.4]] } },
+      { cinematic: "peta-dunia", params: { andalan: "rt-negara-dilalui" } },
+      { cinematic: "rute", params: { andalan: "rt-rute-peta" } },
+      { cinematic: "peta-dunia", params: { andalan: "rt-negara-dilalui" } },
+    ],
+    harap: /garis panjang rute di "terbang-bumi".*tidak membahas jarak, rute, batas, jalur, terusan, atau jalan/,
+  },
+  {
+    nama: "garis panjang terbang-bumi lolos bila narasi membahas terusan/jalur pelayaran",
+    kategori: "Rute & Jalur Dunia",
+    kalimat: [
+      "Terusan Suez membuka jalur pelayaran pendek antara Eropa dan Asia.",
+      "Peta dunia menampilkan kawasan lautan lepas dengan sangat jelas.",
+      "Kapal dagang melintasi koridor strategis tiap hari.",
+      "Sebagian wilayahnya dikelilingi lautan biru luas.",
+    ],
+    adegan: [
+      { cinematic: "terbang-bumi", params: { andalan: "rt-terbang-rendah", fokus: { lon: 32.3, lat: 30.6 }, wilayah: { x0: 29.3, y0: 27.4, x1: 35.2, y1: 31.9 }, rute: [[32.3, 31.27], [32.55, 29.95]] } },
+      { cinematic: "peta-dunia", params: { andalan: "rt-negara-dilalui" } },
+      { cinematic: "rute", params: { andalan: "rt-rute-peta" } },
+      { cinematic: "peta-dunia", params: { andalan: "rt-negara-dilalui" } },
+    ],
+    harap: null,
+  },
 ];
 
 const ANGKA: [string, number][] = [

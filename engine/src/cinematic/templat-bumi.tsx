@@ -31,6 +31,7 @@ import type { CineProps } from "./templates.tsx";
 import { PengawasGeo } from "./panggung-bumi.tsx";
 import { useSutradara } from "./sutradara.tsx";
 import { temaById } from "../scene/buku-visual.ts";
+import { narasiButuhGarisRute } from "../scene/periksa-geo.ts";
 
 const EMAS = "#ffb347";
 
@@ -139,7 +140,7 @@ const Bintang: React.FC = () => (
   />
 );
 
-export const TerbangBumi: React.FC<CineProps> = ({ dur, params = {} }) => {
+export const TerbangBumi: React.FC<CineProps> = ({ dur, params = {}, say }) => {
   const t = useSec();
   const tex = useBumiTex();
   const fokus = useMemo(() => {
@@ -161,6 +162,21 @@ export const TerbangBumi: React.FC<CineProps> = ({ dur, params = {} }) => {
   const medan = useMedan(box, { ukuran: UK, zoomMaks: num(params.demZoom, 11), lebihkan: num(params.relief, 1), bioma: biomaMedan });
   const rute = useMemo(() => (Array.isArray(params.rute) ? (params.rute as number[][]).filter((p) => p.length >= 2) : []), [params.rute]);
   const titik = useMemo(() => titikDari(params.titik), [params.titik]);
+  // DETEKSI NASKAH + PEMISAHAN REL KAMERA vs GARIS RUTE (keputusan pemilik 2026-12-21):
+  // Garis panjang `RuteMenyala` HANYA boleh muncul jika kalimat narasi (`say`) benar-benar membahas
+  // jarak, rute, batas, jalur, terusan, jalan, lintasan, koridor, selat, sungai, atau pelayaran/penerbangan!
+  // Bila narasi tidak membahas itu, garis OTOMATIS MATI di mesin meskipun memakai `rt-terbang-rendah` atau `tampilRute: true`.
+  const andalanId = String(params.andalan ?? "");
+  const adaSay = typeof say === "string" && say.trim().length > 0;
+  const teksFallback = [hudGlobe?.kicker, hudGlobe?.teks, hudMedan?.kicker, hudMedan?.teks].filter(Boolean).join(" ");
+  const narasiCocokGaris = adaSay ? narasiButuhGarisRute(say) : narasiButuhGarisRute(teksFallback);
+  const tampilRute = adaSay
+    ? narasiCocokGaris && (typeof params.tampilRute === "boolean" ? params.tampilRute : andalanId !== "ek-flyover")
+    : typeof params.tampilRute === "boolean"
+      ? params.tampilRute
+      : andalanId === "ek-flyover"
+        ? false
+        : andalanId === "rt-terbang-rendah" || narasiCocokGaris;
 
   // waktu babak
   const cut = Math.min(dur * 0.35, num(params.potong, Math.min(3.0, dur * 0.22)));
@@ -172,13 +188,20 @@ export const TerbangBumi: React.FC<CineProps> = ({ dur, params = {} }) => {
   const reveal = ramp(t, r0, r1, (x) => x * x * (3 - 2 * x) * 0.35 + x * 0.65);
   const head = (((t - r0) * 0.8) % 1.0 + 1.0) % 1.0;
 
-  // rute & titik dalam koordinat medan
+  // rel kamera (& garis rute bila tampilRute=true) dalam koordinat medan — bila `rute` kosong, buat koridor flyover diagonal otomatis
   const geoRute = useMemo(() => {
     if (!medan) return null;
-    const pts = rute.map(([lon, lat]) => {
-      const [x, z] = medan.P(lon, lat);
-      return new THREE.Vector3(x, medan.tinggi(lon, lat) + 0.04, z);
-    });
+    const pts =
+      rute.length >= 2
+        ? rute.map(([lon, lat]) => {
+            const [x, z] = medan.P(lon, lat);
+            return new THREE.Vector3(x, medan.tinggi(lon, lat) + 0.04, z);
+          })
+        : [
+            new THREE.Vector3(-medan.W * 0.26, 0.08, medan.H * 0.24),
+            new THREE.Vector3(0, 0.1, 0),
+            new THREE.Vector3(medan.W * 0.26, 0.08, -medan.H * 0.24),
+          ];
     // haluskan + tambah titik antara agar lengkung tidak menembus medan
     const fine: THREE.Vector3[] = [];
     for (let i = 0; i < pts.length - 1; i++)
@@ -297,7 +320,7 @@ export const TerbangBumi: React.FC<CineProps> = ({ dur, params = {} }) => {
           <hemisphereLight args={[atmo.hemiAtas, atmo.hemiBawah, biomaMedan === "es" ? 0.55 : 0.65]} />
           <MatahariMedan span={span} color={atmo.sunColor} intensity={biomaMedan === "es" ? 1.65 : 2.35} />
           <MedanEmas data={medan} siang={tex.siang} />
-          {geoRute && geoRute.length > 1 ? <RuteMenyala pts={geoRute} color={TITIK} width={0.015 * (span / UK)} reveal={reveal} head={head} /> : null}
+          {tampilRute && geoRute && geoRute.length > 1 ? <RuteMenyala pts={geoRute} color={TITIK} width={0.015 * (span / UK)} reveal={reveal} head={head} /> : null}
           {titik.map((p, i) => {
             const [x, z] = medan.P(p.lon, p.lat);
             const y = medan.tinggi(p.lon, p.lat);
@@ -305,7 +328,7 @@ export const TerbangBumi: React.FC<CineProps> = ({ dur, params = {} }) => {
             const muncul = clamp01(ramp(t, r0 + (r1 - r0) * (i / Math.max(1, titik.length - 1)) - 0.4, r0 + (r1 - r0) * (i / Math.max(1, titik.length - 1)) + 0.4));
             return (
               <group key={i}>
-                <BerkasCahaya at={new THREE.Vector3(x, y, z)} tinggi={span * 0.06} k={muncul} t={t} size={0.03 * (span / UK)} color="#8ff4ff" />
+                <BerkasCahaya at={new THREE.Vector3(x, y, z)} tinggi={tampilRute ? span * 0.06 : span * 0.032} k={muncul} t={t} size={(tampilRute ? 0.03 : 0.024) * (span / UK)} color="#8ff4ff" />
                 <LabelLokasi at={new THREE.Vector3(x, y + span * 0.012, z)} nama={p.nama} sub={p.sub} accent={TITIK} k={muncul} tinggiPx={110} />
               </group>
             );

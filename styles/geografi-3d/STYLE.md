@@ -26,7 +26,7 @@ Latar: kotak diorama kecil di atas lantai grid neon, balok pink bernomor 1–14 
    - **2 Dimensi Dasar Peta:** `[LETAK]` dan `[DATA]`.
 3. **Polisi Logika Dimensi & Larangan Pembanding Liar (`periksa-geo.ts`):** validator menolak peta datar untuk kalimat pengukuran/dinamika, **DAN** menolak `params.pembanding` bila nama pembanding tidak diucapkan di narasi adegan itu.
 4. **Kamera Gimbal Pro, Medan Bioma Nyata Bebas Tepi Kotak, & HUD Editorial (disetujui pemilik 2026-12-21, berlaku di SEMUA 6 kategori):**
-   - `terbang-bumi` (`bumi.tsx` + `templat-bumi.tsx`) otomatis memakai **bioma alam asli** (`es`, `tropis`, `gunung`, `gurun`, `vulkanik`, `sejarah` via `deteksiBiomaMedan`, boleh diisi manual di `params.bioma`), melandaikan tepi medan & membentangkan laut penuh `14×` agar **garis potongan kotak persegi mustahil terlihat**, serta memakai kamera drone **Gimbal Pro** mengikuti arah rute tanpa putar balik 180°.
+   - `terbang-bumi` (`bumi.tsx` + `templat-bumi.tsx`) otomatis memakai **bioma alam asli** (`es`, `tropis`, `gunung`, `gurun`, `vulkanik`, `sejarah` via `deteksiBiomaMedan`, boleh diisi manual di `params.bioma`), melandaikan tepi medan & membentangkan laut penuh `14×` agar **garis potongan kotak persegi mustahil terlihat**, serta memakai kamera drone **Gimbal Pro** mengikuti koridor tanpa putar balik 180°. **Deteksi naskah garis panjang (`narasiButuhGarisRute` di `periksa-geo.ts` + `templat-bumi.tsx`):** garis cahaya `RuteMenyala` **DILARANG & OTOMATIS MATI** bila kalimat narasi adegan tidak membahas **jarak, rute, batas, jalur, terusan, jalan, lintasan, koridor, selat, sungai, atau pelayaran/penerbangan** (baik di `ek-flyover` yang selalu `tampilRute: false` maupun di `rt-terbang-rendah`).
    - `rute` (`templat-geo2.tsx`) otomatis **mengikuti pergerakan pesawat/ujung rute** secara mulus lalu *pull-out* menampilkan keseluruhan jalur.
    - `sutradara.tsx` & `panggung-bumi.tsx` memakai pustaka gerak **Gimbal Pro** (orbit lembut ±8°–12° terkunci di tengah subjek, tanpa `roll` miring/pusing & tanpa `whip` liar, ketajaman 4K-feel bebas `grain`/`dof` berlebih).
    - `HudData` (`hud-geo.tsx`) memakai **tipografi editorial proporsional** (`62–76 px` judul teks adaptif, `112–120 px` angka, margin aman kiri–kanan 72 px) dan dijaga otomatis oleh `QaLabels` (`HUD melampaui batas aman tepi layar`). Usahakan `hud.teks` ringkas (≤ 18 karakter).
@@ -99,7 +99,7 @@ berganti per adegan. Fase medan `terbang-bumi` (terbang rendah berkabut, disetuj
 
 | andalan (`params.andalan`) | templat | jenis | dikunci | wajib diisi | kapan dipakai |
 |---|---|---|---|---|---|
-| `rt-terbang-rendah` Terbang rendah menyusuri jalur | `terbang-bumi` | angkasa | `{}` | `fokus`, `wilayah`, `rute` | satu jalur (terusan, selat, sungai, jalan): globe → tembus awan → terbang rendah di atas medan mengikuti rute |
+| `rt-terbang-rendah` Terbang rendah menyusuri jalur | `terbang-bumi` | angkasa | `{}` | `fokus`, `wilayah`, `rute` | satu jalur (terusan, selat, sungai, jalan, rute, batas): globe → tembus awan → terbang rendah di atas medan; garis rute menyala HANYA bila narasi membahas jarak/rute/batas/jalur/terusan/jalan (ditolak validator & otomatis mati bila narasi bukan rute) |
 | `rt-rute-peta` Rute di peta | `rute` | peta | `{"tampilan":"peta"}` | — | jalur antar kota/negara dalam satu wilayah (pesawat atau putus-putus mengalir); tanpa titik = peta umum |
 | `rt-rute-globe` Rute melengkung di globe | `rute` | globe | `{"tampilan":"globe"}` | `titik` | jalur antarbenua yang terlalu lebar untuk peta datar (globe besar mengisi layar) |
 | `rt-negara-dilalui` Negara yang dilalui jalur | `peta-dunia` | peta | `{}` | — | negara/wilayah yang dilalui atau dihubungkan jalur disorot (keping 3D); tanpa sorot = peta umum |
@@ -117,7 +117,7 @@ berganti per adegan. Fase medan `terbang-bumi` (terbang rendah berkabut, disetuj
 
 | andalan (`params.andalan`) | templat | jenis | dikunci | wajib diisi | kapan dipakai |
 |---|---|---|---|---|---|
-| `ek-flyover` Flyover medan ekstrem | `terbang-bumi` | angkasa | `{"relief":1.4}` | `fokus`, `wilayah`, `rute` | terbang dari angkasa lalu meluncur rendah di atas tempat ekstrem (lembah, gurun, pegunungan) |
+| `ek-flyover` Flyover medan ekstrem | `terbang-bumi` | angkasa | `{"relief":1.4,"tampilRute":false}` | `fokus`, `wilayah` | terbang drone bersih dari angkasa lalu meluncur rendah di atas tempat ekstrem (lembah, gurun, pegunungan, pesisir es) TANPA garis laser rute (opsional `rute` sebagai rel arah kamera) |
 | `ek-menukik` Menukik ke tempat ekstrem | `zoom-angkasa` | angkasa | `{"relief":1,"lamaGlobe":1.6}` | `negara`, `titik` | pembuka: dari globe menukik ke negara tempat ekstrem berada, titik lokasinya menyala |
 | `ek-peta` Letak tempat ekstrem | `peta-dunia` | peta | `{}` | — | negara tempat ekstrem itu berada disorot di peta (keping 3D); tanpa sorot = peta umum |
 | `ek-jalur` Jalur menuju tempat ekstrem | `rute` | peta | `{"tampilan":"peta","gaya":"pesawat"}` | — | perjalanan/jalur menuju tempat ekstrem (titik ke titik); tanpa titik = peta umum |

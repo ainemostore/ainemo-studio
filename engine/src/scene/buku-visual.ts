@@ -239,7 +239,7 @@ export const BUKU_VISUAL: Record<string, BukuKategori> = {
         jenis: "angkasa",
         wajib: {},
         perlu: ["fokus", "wilayah", "rute"],
-        untuk: "satu jalur (terusan, selat, sungai, jalan): globe → tembus awan → terbang rendah di atas medan mengikuti rute",
+        untuk: "satu jalur (terusan, selat, sungai, jalan, rute, batas): globe → tembus awan → terbang rendah di atas medan; garis rute menyala HANYA bila narasi membahas jarak/rute/batas/jalur/terusan/jalan (otomatis mati bila narasi hanya pemandangan)",
         contoh: GIBRALTAR,
       },
       {
@@ -327,9 +327,9 @@ export const BUKU_VISUAL: Record<string, BukuKategori> = {
         nama: "Flyover medan ekstrem",
         templat: "terbang-bumi",
         jenis: "angkasa",
-        wajib: { relief: 1.4 },
-        perlu: ["fokus", "wilayah", "rute"],
-        untuk: "terbang dari angkasa lalu meluncur rendah di atas tempat ekstrem (lembah, gurun, pegunungan)",
+        wajib: { relief: 1.4, tampilRute: false },
+        perlu: ["fokus", "wilayah"],
+        untuk: "terbang drone bersih dari angkasa lalu meluncur rendah di atas tempat ekstrem (lembah, gurun, pegunungan, pesisir es) TANPA garis laser rute; opsional isi `rute` sebagai rel arah terbang kamera saja",
         contoh: GIBRALTAR,
       },
       {

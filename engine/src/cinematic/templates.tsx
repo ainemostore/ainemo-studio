@@ -11,7 +11,7 @@ import { Model } from "./model.tsx";
 import { Crowd, DotGlobe, Hourglass, MedCross, type PersonItem } from "./props2.tsx";
 import { Backdrop, Camera, CineCanvas, Glow, GridWall, useSec, type CamKey } from "./stage.tsx";
 
-export type CineProps = { beats: Record<string, number>; dur: number; params?: Record<string, unknown> };
+export type CineProps = { beats: Record<string, number>; dur: number; params?: Record<string, unknown>; say?: string };
 
 // ------------------------------------------------------------------ palet (satu rumah warna per video/adegan)
 export const PALETTES = {

@@ -46,6 +46,17 @@ type AturanDimensi = {
   cocok: (cinematic: string, params: Record<string, unknown>) => boolean;
 };
 
+export const POLA_GARIS_RUTE =
+  /\b(jarak\w*|rute\w*|batas|perbatasan|garis batas|jalur\w*|terusan|kanal|jalan|tol|lintasan|koridor|selat|pelayaran|penerbangan|ekspedisi|rel kereta|pipa|kabel bawah laut|sungai|sepanjang|menghubungkan|melintasi|menyeberangi)\b/i;
+
+/**
+ * DETEKTOR NASKAH GARIS PANJANG / RUTE (keputusan pemilik 2026-12-21):
+ * Garis cahaya panjang (`RuteMenyala` di `terbang-bumi`) HANYA boleh muncul jika kalimat narasi adegan
+ * benar-benar membahas jarak, rute, batas, jalur, terusan, jalan, lintasan, koridor, selat, sungai, atau pelayaran/penerbangan.
+ */
+export const narasiButuhGarisRute = (teks: string | null | undefined): boolean =>
+  typeof teks === "string" && teks.trim().length > 0 && POLA_GARIS_RUTE.test(teks);
+
 export const ATURAN_DIMENSI: AturanDimensi[] = [
   {
     dimensi: "JURANG",
@@ -402,6 +413,21 @@ export const periksaGeo = (o: { project: ProjectSpec; scenes: ResolvedScene[]; c
             `${id}: pembanding "${p.pembanding}" tidak disebut di narasi adegan ini («${teksKal.slice(0, 120)}${teksKal.length > 120 ? "…" : ""}») — hapus params.pembanding (Geografi v6: haram memunculkan Burj Khalifa/Eiffel/Monas/pesawat tanpa disebut naskah)`,
           );
         }
+      }
+    }
+
+    // 2h: DETEKSI NASKAH GARIS PANJANG / RUTE DI `terbang-bumi` (keputusan pemilik 2026-12-21):
+    // Bekerja dari caption Whisper MAUPUN `scene.say` (saat validate pra-suara): jika narasi TIDAK membahas
+    // jarak/rute/batas/jalur/terusan/jalan/lintasan/selat/sungai, garis panjang menyala DILARANG diaktifkan!
+    const teksRute = teksKal || (typeof s.say === "string" ? s.say : "");
+    if (s.cinematic === "terbang-bumi" && teksRute) {
+      const pFinal = paramsAndalan(kat, p);
+      const andalanTerbang = String(pFinal.andalan ?? "");
+      const inginGaris = typeof pFinal.tampilRute === "boolean" ? pFinal.tampilRute : andalanTerbang === "rt-terbang-rendah";
+      if (inginGaris && !narasiButuhGarisRute(teksRute)) {
+        errors.push(
+          `${id}: garis panjang rute di "terbang-bumi" (andalan "${andalanTerbang || "-"}") tidak nyambung dengan narasi («${teksRute.slice(0, 120)}${teksRute.length > 120 ? "…" : ""}») — narasi tidak membahas jarak, rute, batas, jalur, terusan, atau jalan; matikan dengan "tampilRute": false atau pakai andalan "ek-flyover"`,
+        );
       }
     }
 

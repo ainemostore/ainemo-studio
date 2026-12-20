@@ -139,6 +139,7 @@ export const SceneCanvas: React.FC<{ scene: ResolvedScene; slug?: string; katego
               beats={scene.spec.beats}
               dur={scene.durationInFrames / fps}
               params={scene.spec.params}
+              say={scene.spec.say}
             />
           </PramuatFoto>
         </SutradaraProvider>
