@@ -31,7 +31,7 @@ import { aturPilihanTransisi, TRANSISI_DILARANG, TRANSISI_MODERN } from "../src/
 import { BATAS_LAMA_DTK, catatWaktu, hitungProgres, paralelAman, perkiraanWaktu } from "./lib/waktu.ts";
 import { bacaKandidat, bacaRilis, kandidatJsonPath, kandidatMp4, rilisJsonPath, sudahTerbit } from "./lib/rilis-video.ts";
 import { ambilBerikutnya, antreanJeda, bacaAntrean, geserAntrean, hapusAntrean, hapusAntreanProyek, kosongkanAntrean, setAntreanJeda, tambahAntrean, type ItemAntrean } from "./lib/antrean.ts";
-import { pindahProyekSuara, slugTerkini } from "./lib/pindah-suara.ts";
+import { bersihkanJudulAi, judulCadanganDariNarasi, pindahProyekSuara, slugTerkini, TANDA_PINDAH } from "./lib/pindah-suara.ts";
 import { edition, isKit, readConfig, writeConfig } from "./lib/edition.ts";
 import { hapusSampah, pindaiSampah, UMUR_JAM } from "./lib/bersih.ts";
 import { activateLicense, licenseStatus, studioBerlisensi } from "./lib/license.ts";
@@ -335,7 +335,7 @@ const paketInfo = (slug: string) => {
 
 const listProjects = () => {
   const live = existsSync(PROJECTS)
-    ? readdirSync(PROJECTS).filter((d) => /^[a-z0-9-]+$/.test(d) && statSync(join(PROJECTS, d)).isDirectory())
+    ? readdirSync(PROJECTS).filter((d) => /^[a-z0-9-]+$/.test(d) && statSync(join(PROJECTS, d)).isDirectory() && !existsSync(join(PROJECTS, d, TANDA_PINDAH)))
     : [];
   const projects = live.map(projectSummary).sort((a, b) => b.updated - a.updated);
   // video final yang folder proyeknya sudah dibersihkan
@@ -992,7 +992,7 @@ const ATURAN_STORYBOARD =
   "ALUR SERAGAM SEMUA 5 STUDIO — GERBANG STORYBOARD (keputusan pemilik 2026-12-20, WAJIB di seluruh studio & ketiga mesin AI): setelah validate & still bersih, WAJIB jalankan `npm run ainemo -- storyboard <slug>` (3 gambar per adegan: awal · tengah · akhir) sampai bersih lalu BERHENTI — JANGAN menjalankan `render` penuh, `setujui-storyboard`, atau `galeri-setujui` sendiri. Pemilik meninjau storyboard di kartu Storyboard (Langkah 3) lalu menekan tombol 'Setujui storyboard & render' agar studio menjalankan render kandidat + QA otomatis (pengecualian tunggal: perintah `terbitkan <slug> --catatan \"...\"` bila pemilik khusus meminta menerbitkan kandidat QA tanpa mengubah adegan). Tulis di ringkasan bahwa storyboard siap dan menunggu persetujuan pemilik di Langkah 3.";
 const ATURAN_GEO = [
   "STUDIO GEOGRAFI 3D MAPS (v6 Perspektif Dunia Nyata 3D + Gimbal Pro & Bioma Nyata untuk SEMUA 6 kategori, keputusan pemilik 2026-12-21, WAJIB bila script.md berisi '- Style video: geografi-3d'):",
-  "(0) WAJIB baca & ikuti kitab khusus `.claude/skills/geografi-3d-nyata/SKILL.md` dan `styles/geografi-3d/STYLE.md` VERSI 6.1 sebelum menyusun Catatan visual / scene.json. HARAM mengisi `params.pembanding` (Burj Khalifa/Eiffel/Monas/Titanic/Pesawat) kecuali narasi adegan itu benar-benar menyebutnya secara eksplisit. Selalu isi `bioma` (`es`/`gunung`/`tropis`/`gurun`/`vulkanik`/`sejarah`/`laut`) sesuai lokasi asli (termasuk pada `terbang-bumi`), dan **HARAM menyalakan garis panjang rute (`tampilRute: true` / `rt-terbang-rendah`) bila narasi adegan tidak membahas jarak, rute, batas, jalur, terusan, atau jalan** (dijaga deteksi naskah otomatis `narasiButuhGarisRute` di validator & mesin render), jaga `hud.teks` ringkas (≤ 18 karakter agar tampil editorial lega), dan untuk `[LUAS]` wajib isi `negara` (poligon asli bumi di `banding-luas`, bukan balok angka).",
+  "(0) WAJIB baca & ikuti kitab khusus `.claude/skills/geografi-3d-nyata/SKILL.md` dan `styles/geografi-3d/STYLE.md` VERSI 6.1 sebelum menyusun Catatan visual / scene.json. HARAM mengisi `params.pembanding` (Burj Khalifa/Eiffel/Monas/Titanic/Pesawat) kecuali narasi adegan itu benar-benar menyebutnya secara eksplisit. Selalu isi `bioma` (`es`/`gunung`/`tropis`/`gurun`/`vulkanik`/`sejarah`/`laut`) sesuai lokasi asli (termasuk pada `terbang-bumi`), **HARAM menyalakan garis panjang rute (`tampilRute: true` / `rt-terbang-rendah`) bila narasi adegan tidak membahas jarak, rute, batas, jalur, terusan, atau jalan** (dijaga deteksi naskah otomatis `narasiButuhGarisRute` di validator & mesin render), **TANPA judul header overlay** (`HUD_HEADER = false` — di header atas layar HANYA logo brand; tampilkan angka/lokasi lewat label 3D mistar/pin/bendera di dalam adegan), dan untuk `[LUAS]` wajib isi `negara` (poligon asli bumi di `banding-luas`, bukan balok angka).",
   "(1) scene.json HANYA dirakit dari ADEGAN ANDALAN Buku Visual kategori proyek ATAU 10 ANDALAN DIMENSI SPASIAL lintas-kategori (dim-kedalaman, dim-jurang, dim-ketinggian, dim-lempeng, dim-lebar, dim-jarak, dim-luas, dim-arus, dim-iklim, dim-waktu di src/scene/buku-visual.ts; panduan .claude/skills/geografi-3d-nyata/SKILL.md, styles/geografi-3d/STYLE.md & .claude/skills/ainemo/references/geografi-3d.md): setiap adegan wajib params.andalan + templat andalan itu; isi params tampilan dikunci andalan. DILARANG menulis kode adegan (src/cinematic/pribadi/) untuk studio ini.",
   "(2) WAJIB LOGIKA DIMENSI SPASIAL (v6): di ## Catatan visual tiap kalimat diberi tag dimensi ([KEDALAMAN]/[JURANG]/[KETINGGIAN]/[LAPISAN_LEMPENG]/[LEBAR]/[JARAK]/[LUAS]/[ARUS_ALIRAN]/[IKLIM_SUHU]/[PERUBAHAN_WAKTU]/[LETAK]/[DATA]). DILARANG menempelkan peta datar (peta-dunia/globe/peta-negara) untuk kalimat yang membahas kedalaman, jurang, ketinggian gunung, lempeng, lebar, jarak, perbandingan luas, arus, suhu ekstrem, atau perubahan waktu — WAJIB pakai andalan dim-* (potongan-vertikal / ukur-bentang / banding-luas / dinamika-peta) yang sesuai.",
   "(3) Pemeriksa wajib (validate/still/storyboard/render menolak): logika dimensi narasi ↔ templat cocok; larangan pembanding asing tanpa disebut narasi; negara/wilayah yang tampil wajib disebut di narasi adegan itu; globe mengisi ≥ 80 % tinggi layar dan maks. 25 % durasi; templat sama maks. 2× berturut-turut; tepi peta/kutub/langit tidak boleh terlihat; angka HUD wajib sama dengan angka yang diucapkan; wilayah harus muat (globe besar / peta 9:16). Perbaiki scene.json sampai bersih; jangan diakali dan jangan memakai --force.",
@@ -1181,7 +1181,7 @@ const ownerSettings = (slug: string, b: Record<string, unknown>) => {
 const studioLine = (id: StudioId) => {
   const S = STUDIOS[id];
   const lain = (Object.values(STUDIOS) as (typeof S)[]).filter((x) => x.id !== id);
-  return `STUDIO ${S.nama.toUpperCase()} (id ${id}) — baca styles/${id}/STYLE.md sebelum naskah/adegan; kategori HANYA dari: ${S.kategori.join(" | ")}; templat scene.json milik studio ini: ${S.templat.join(", ")}; templat studio lain (${lain.map((x) => `${x.nama}: ${x.templat.join(", ")}`).join("; ")}) DILARANG dan ditolak validator;${id === "bedah-mekanisme" ? " TANPA tokoh/karakter (fokus mesin), latar PanggungBengkel dari src/cinematic/latar-studio.tsx untuk adegan kode baru;" : id === "geografi-3d" ? " GAYA WAJIB VERSI 6.1 \"Perspektif Dunia Nyata 3D & Gimbal Pro\" (disetujui pemilik 2026-12-21): baca kitab `.claude/skills/geografi-3d-nyata/SKILL.md` + `styles/geografi-3d/STYLE.md`; `terbang-bumi` memakai bioma alam asli tanpa tepi kotak & deteksi naskah garis panjang (garis rute menyala HANYA bila narasi membahas jarak/rute/batas/jalur/terusan/jalan; otomatis mati & ditolak validator bila tidak nyambung), dimensi kedalaman/ketinggian/jurang/luas/jarak/iklim/waktu WAJIB pakai andalan `dim-*` (poligon asli Bumi & lanskap penuh cakrawala, nol pembanding asing tanpa narasi); angka HUD wajib dari riset bersumber & ringkas (≤ 18 karakter); tokoh utama HANYA lewat templat manekin-skala (perbandingan skala); UJI PETA: topik hanya milik studio ini bila sebagian besar adegannya bisa diceritakan di atas peta/globe/rute/perbandingan skala — kalau intinya mekanisme, kimia, mikroba, tubuh, atau rekonstruksi bangunan, itu milik studio lain; pilih kategori memakai tabel 6 kategori di STYLE.md studio ini;" : id === "explainer-dokumenter" ? " DOKUMENTER GAYA VOX di dunia 3D Meja Investigasi: TANPA tokoh kapsul; semua adegan HANYA templat dok-* (panduan styles/explainer-dokumenter/PANDUAN-ADEGAN.md); foto/klip NYATA dari projects/<slug>/aset/ (indeks: `aset <slug>`, siapkan: `foto`/`klip`, dirujuk \"aset/<nama>\"); kartu berita WAJIB judul ASLI + media + tanggal dari ## Sumber; angka WAJIB bersumber (`cek-hukum <slug>` wajib lolos); pelaku/terduga yang belum terbukti atau wajah belum jelas WAJIB siluet hitam (`foto --siluet`), wajah anak WAJIB diburamkan; teks di layar boleh hanya lewat templat dok-*; bila folder aset kosong, ingatkan pemilik mengisinya;" : ""} bila judul/isi suara jelas milik studio lain, jangan memaksakan: sebutkan di ringkasan studio yang cocok.`;
+  return `STUDIO ${S.nama.toUpperCase()} (id ${id}) — baca styles/${id}/STYLE.md sebelum naskah/adegan; kategori HANYA dari: ${S.kategori.join(" | ")}; templat scene.json milik studio ini: ${S.templat.join(", ")}; templat studio lain (${lain.map((x) => `${x.nama}: ${x.templat.join(", ")}`).join("; ")}) DILARANG dan ditolak validator;${id === "bedah-mekanisme" ? " TANPA tokoh/karakter (fokus mesin), latar PanggungBengkel dari src/cinematic/latar-studio.tsx untuk adegan kode baru;" : id === "geografi-3d" ? " GAYA WAJIB VERSI 6.1 \"Perspektif Dunia Nyata 3D & Gimbal Pro\" (disetujui pemilik 2026-12-21): baca kitab `.claude/skills/geografi-3d-nyata/SKILL.md` + `styles/geografi-3d/STYLE.md`; `terbang-bumi` memakai bioma alam asli tanpa tepi kotak & deteksi naskah garis panjang (garis rute menyala HANYA bila narasi membahas jarak/rute/batas/jalur/terusan/jalan; otomatis mati & ditolak validator bila tidak nyambung), dimensi kedalaman/ketinggian/jurang/luas/jarak/iklim/waktu WAJIB pakai andalan `dim-*` (poligon asli Bumi & lanskap penuh cakrawala, nol pembanding asing tanpa narasi); TANPA judul header overlay di atas layar (`HUD_HEADER = false`, cukup logo brand di header; data tampil lewat label 3D/mistar/pin); tokoh utama HANYA lewat templat manekin-skala (perbandingan skala); UJI PETA: topik hanya milik studio ini bila sebagian besar adegannya bisa diceritakan di atas peta/globe/rute/perbandingan skala — kalau intinya mekanisme, kimia, mikroba, tubuh, atau rekonstruksi bangunan, itu milik studio lain; pilih kategori memakai tabel 6 kategori di STYLE.md studio ini;" : id === "explainer-dokumenter" ? " DOKUMENTER GAYA VOX di dunia 3D Meja Investigasi: TANPA tokoh kapsul; semua adegan HANYA templat dok-* (panduan styles/explainer-dokumenter/PANDUAN-ADEGAN.md); foto/klip NYATA dari projects/<slug>/aset/ (indeks: `aset <slug>`, siapkan: `foto`/`klip`, dirujuk \"aset/<nama>\"); kartu berita WAJIB judul ASLI + media + tanggal dari ## Sumber; angka WAJIB bersumber (`cek-hukum <slug>` wajib lolos); pelaku/terduga yang belum terbukti atau wajah belum jelas WAJIB siluet hitam (`foto --siluet`), wajah anak WAJIB diburamkan; teks di layar boleh hanya lewat templat dok-*; bila folder aset kosong, ingatkan pemilik mengisinya;" : ""} bila judul/isi suara jelas milik studio lain, jangan memaksakan: sebutkan di ringkasan studio yang cocok.`;
 };
 
 /** kerangka cerita dari "Catatan (opsional)" pemilik — KHUSUS alur absurd (disimpan saat proyek dibuat) */
@@ -1291,22 +1291,29 @@ const claudePrompt0 = (task: string, slug: string, b: Record<string, unknown>) =
       b.notes ? `Catatan pemilik (wajib diikuti selama tidak mengubah narasi): «${String(b.notes)}».` : "",
       "Sebutkan judul, kategori, dan gaya bahasa final di awal ringkasan.",
     ].join(" ");
-  if (task === "video" && b.dariSuara)
+  if (task === "video" && b.dariSuara) {
+    const sudahPindah = Boolean(b.sudahPindah) || !slug.startsWith("suara-");
     return [
       `Pakai skill ainemo. Proyek ${slug} (folder ${p.dir}) dibuat dari alur studio "Sudah punya MP3" (CLAUDE.md, Spesifikasi video → Alur "Sudah punya MP3").`,
-      "Studio SUDAH mentranskripsi audio/voice.mp3 dengan Whisper (captions.json) dan menulis ## Narasi di script.md = transkrip apa adanya. Kerjakan semuanya dalam satu tugas ini:",
-      "TAHAP A · KEPALA NASKAH: baca script.md. Tulis judul (# …) pendek yang memancing rasa penasaran sesuai ISI suara; \"- Kategori:\" + \"- Mood musik:\" memakai pedoman \"Kategori WAJIB cocok dengan judul\" HANYA dari kategori studio proyek; \"- Format:\" (penjelasan/mitos-fakta/what-if/how-to/kisah) sesuai cara bercerita di rekaman memakai pedoman \"Format cerita\" di CLAUDE.md; \"- Gaya bahasa:\" formal/informal/kasar sesuai cara bicara di rekaman; pertahankan \"- Durasi:\", \"- Style video:\", \"- Sumber naskah: suara pemilik\".",
-      "## Narasi: JANGAN mengubah, menambah, atau membuang kata (boleh merapikan tanda baca & paragraf saja). Tulis ## Catatan visual per kalimat sesuai STYLE.md studio dan ## Sumber dari riset singkat fakta penting di rekaman; fakta keliru JANGAN diperbaiki di narasi — sebutkan di ringkasan.",
+      sudahPindah
+        ? `Studio SUDAH mentranskripsi audio/voice.mp3 dengan Whisper (captions.json), merumuskan judul otomatis, dan membuat folder proyek final projects/${slug} — JANGAN menjalankan \`pindah-suara\`. Kerjakan semuanya dalam satu tugas ini:`
+        : "Studio SUDAH mentranskripsi audio/voice.mp3 dengan Whisper (captions.json) dan menulis ## Narasi di script.md = transkrip apa adanya. Kerjakan semuanya dalam satu tugas ini:",
+      `TAHAP A · KEPALA NASKAH & RAPIKAN TYPO WHISPER: baca script.md dan captions.json. ${sudahPindah ? "Pertahankan atau poles judul (# …) di script.md agar menarik tanpa mengganti nama folder;" : "Tulis judul (# …) pendek yang memancing rasa penasaran sesuai ISI suara;"} isi \"- Kategori:\" + \"- Mood musik:\" memakai pedoman \"Kategori WAJIB cocok dengan judul\" HANYA dari kategori studio proyek; \"- Format:\" (penjelasan/mitos-fakta/what-if/how-to/kisah; khusus Geografi 3D cukup penjelasan) sesuai cara bercerita di rekaman; \"- Gaya bahasa:\" formal/informal/kasar sesuai cara bicara di rekaman; pertahankan \"- Durasi:\", \"- Style video:\", \"- Sumber naskah: suara pemilik\".`,
+      "RAPIKAN TYPO EJAAN WHISPER (keputusan pemilik 2026-12-21, WAJIB untuk alur MP3): periksa typo salah dengar Whisper pada istilah ilmiah, nama tempat/tokoh, maupun kata bahasa Indonesia (mis. `nikir` → `mikir`, `badmap` → `BEDMAP`, `gambur tsev` → `Gamburtsev`, `antar tika` → `Antartika`). Perbaiki ejaan kata yang keliru di `captions.json` (UBAH field `text` saja, WAJIB pertahankan spasi awal, `startMs`, dan `endMs` tetap utuh agar sinkronisasi audio 100% akurat) dan selaraskan ejaannya di `## Narasi` script.md. DILARANG mengubah, menambah, atau menghapus kata/kalimat yang diucapkan pemilik.",
+      "Tulis ## Catatan visual per kalimat sesuai STYLE.md studio dan ## Sumber dari riset singkat fakta penting di rekaman; fakta keliru JANGAN diperbaiki di narasi — sebutkan di ringkasan.",
       "Bila isi suara jelas milik studio lain (lihat \"Lima studio gaya\" di CLAUDE.md), BERHENTI di sini dan jelaskan studio yang cocok di ringkasan.",
-      `TAHAP B · NAMA FOLDER: jalankan \`npm run ainemo -- naskah ${slug}\` (aturan gaya bahasa hanya peringatan untuk suara pemilik), lalu \`npm run ainemo -- pindah-suara ${slug}\`. Perintah itu mengganti nama folder proyek dari judul dan mencetak \"SLUG BARU: <slug>\" — mulai saat itu WAJIB pakai slug & folder baru itu untuk semua perintah dan file (projects/<slug baru>, src/cinematic/pribadi/<slug baru>.tsx).`,
-      "TAHAP C · ANIMASI & RENDER (dengan slug baru): captions.json sudah ada (jangan transkripsi ulang kecuali rusak). Susun storyboard sinematik dari timing kata yang sebenarnya, bangun adegan 3D realistis di engine/src/cinematic",
-      "(adegan baru di src/cinematic/pribadi/<slug baru>.tsx dan daftarkan di src/cinematic/pribadi/index.tsx — PRIVATE_SCENES, bukan registry.tsx), musik & SFX dipilih otomatis sesuai isi,",
+      sudahPindah
+        ? `Jalankan \`npm run ainemo -- naskah ${slug}\` (aturan gaya bahasa hanya peringatan untuk suara pemilik).`
+        : `TAHAP B · NAMA FOLDER: jalankan \`npm run ainemo -- naskah ${slug}\` (aturan gaya bahasa hanya peringatan untuk suara pemilik), lalu \`npm run ainemo -- pindah-suara ${slug}\`. Perintah itu mengganti nama folder proyek dari judul dan mencetak \"SLUG BARU: <slug>\" — mulai saat itu WAJIB pakai slug & folder baru itu untuk semua perintah dan file.`,
+      `TAHAP ${sudahPindah ? "B" : "C"} · ANIMASI & STORYBOARD (${sudahPindah ? `slug ${slug}` : "dengan slug baru"}): captions.json sudah ada (jangan transkripsi ulang kecuali rusak). Susun storyboard sinematik dari timing kata yang sebenarnya, bangun adegan 3D realistis di engine/src/cinematic`,
+      `(adegan baru khusus studio non-Geografi/non-Explainer di src/cinematic/pribadi/${sudahPindah ? slug : "<slug baru>"}.tsx dan daftarkan di src/cinematic/pribadi/index.tsx — PRIVATE_SCENES, bukan registry.tsx), musik & SFX dipilih otomatis sesuai isi,`,
       "untuk benda yang rumit cari dulu model CC0/CC BY (npm run ainemo -- asset-search / asset), hook detik 0 harus tajam, ikuti STYLE.md studio proyek dan checklist sinematik.md,",
-      "periksa still per adegan dengan Read dan perbaiki sampai lolos cek layar penuh dan tampak nyata, pastikan npx tsc --noEmit bersih, lalu jalankan `npm run ainemo -- storyboard <slug baru>` sampai bersih dan BERHENTI di situ (jangan render penuh sendiri; pemilik akan meninjau storyboard 3 gambar/adegan di Langkah 3 lalu menekan 'Setujui storyboard & render').",
+      `pastikan npx tsc --noEmit bersih, jalankan \`npm run ainemo -- validate ${sudahPindah ? slug : "<slug baru>"}\` lalu \`npm run ainemo -- storyboard ${sudahPindah ? slug : "<slug baru>"}\` sampai bersih (0 masalah & 0 kedip) dan BERHENTI di situ (jangan render penuh sendiri; pemilik/Auto-Pilot akan melanjutkan dari kartu Storyboard).`,
       b.notes ? `Catatan pemilik (wajib diikuti selama tidak mengubah narasi): «${String(b.notes)}».` : "",
-      "Awali ringkasan dengan judul, kategori, dan gaya bahasa final (serta fakta keliru di rekaman bila ada).",
+      "Awali ringkasan dengan judul, kategori, gaya bahasa final, dan daftar typo Whisper yang dirapikan (bila ada).",
       "Akhiri ringkasan dengan pemberitahuan bahwa storyboard siap ditinjau di kartu Storyboard (Langkah 3) dan menunggu klik tombol 'Setujui storyboard & render'.",
     ].join(" ");
+  }
   if (task === "video")
     return [
       b.renamedFrom ? `Catatan: proyek ini baru dipindah dari folder projects/${String(b.renamedFrom)} ke ${p.dir} (nama diambil dari judul); pakai slug ${slug} dan path baru mulai sekarang. Narasi berasal dari suara pemilik (alur "Sudah punya MP3"), jangan ubah naskahnya.` : "",
@@ -1664,28 +1671,154 @@ const uniqueSlug = (title: string) => {
 
 /** proyek yang dipindah (alur MP3): slug lama → slug baru, agar halaman yang masih terbuka ikut pindah */
 const MOVED = new Map<string, string>();
-/** alur "Sudah punya MP3" (pemilik 2026-12-16): transkripsi + ## Narasi ditulis KODE (tanpa AI), lalu SATU tugas AI:
- *  judul → nama folder dari judul → animasi & render. Dipakai saat unggah MP3 dan tombol "Ulangi transkripsi". */
+/**
+ * Panggilan AI ringan 1× cepat (±2–5 dtk, berlaku di ketiga mesin AI: API KEY pribadi / Claude / Antigravity)
+ * untuk merumuskan judul video pendek dari transkrip Whisper SEBELUM folder final dibuat & sebelum AI animasi mulai
+ * (Pilihan A pemilik 2026-12-21 — menghilangkan 100% error EPERM `pindah-suara` di Windows).
+ */
+const jalankanCliRingan = (bin: string, args: string[], env: NodeJS.ProcessEnv, timeoutMs = 25000): Promise<string> =>
+  new Promise((ok) => {
+    let out = "";
+    const ch = spawn(bin, args, { cwd: ROOT, env, shell: /\.cmd$/i.test(bin), stdio: ["ignore", "pipe", "ignore"] });
+    const tm = setTimeout(() => {
+      try {
+        process.platform === "win32" ? spawnSync("taskkill", ["/pid", String(ch.pid), "/T", "/F"]) : ch.kill("SIGTERM");
+      } catch {
+        /* abaikan */
+      }
+      ok(out);
+    }, timeoutMs);
+    ch.stdout?.on("data", (d: Buffer) => {
+      out += d.toString("utf8");
+    });
+    ch.on("close", () => {
+      clearTimeout(tm);
+      ok(out);
+    });
+    ch.on("error", () => {
+      clearTimeout(tm);
+      ok("");
+    });
+  });
+
+const ekstrakTeksStreamJson = (raw: string) => {
+  const parts: string[] = [];
+  for (const l of raw.split("\n")) {
+    const t = l.trim();
+    if (!t.startsWith("{")) continue;
+    try {
+      const ev = JSON.parse(t) as { type?: string; result?: string; text?: string; message?: { content?: { type?: string; text?: string }[] } };
+      if (typeof ev.result === "string" && ev.result.trim()) parts.push(ev.result);
+      else if (typeof ev.text === "string" && ev.text.trim()) parts.push(ev.text);
+      else if (Array.isArray(ev.message?.content)) {
+        for (const c of ev.message.content) if (c.type === "text" && c.text) parts.push(c.text);
+      }
+    } catch {
+      /* abaikan baris bukan JSON */
+    }
+  }
+  return parts.length ? parts[parts.length - 1] : raw;
+};
+
+const rumuskanJudulDariTranskrip = async (narasi: string, style: StudioId, namaFile: string, log: (l: string) => void): Promise<string> => {
+  const cadangan = judulCadanganDariNarasi(narasi, namaFile);
+  if (!narasi.trim()) return cadangan;
+  const eng = pickEngine();
+  if (!eng) return cadangan;
+  const prompt = [
+    `Buat SATU judul video pendek bahasa Indonesia (4–8 kata, menarik, langsung merangkum topik utama) untuk Studio ${STUDIOS[style].nama} dari transkrip suara berikut.`,
+    `Aturan keras: balas HANYA 1 baris teks judulnya saja tanpa tanda kutip, tanpa pagar (#), tanpa emoji, tanpa kata "Judul:", dan tanpa penjelasan tambahan.`,
+    `Transkrip:\n${narasi.slice(0, 1400)}`,
+  ].join("\n");
+  try {
+    let raw = "";
+    if (eng === "claude" && aiConf().mode === "api") {
+      const a = aiConf().api;
+      const key = apiKeyPribadi(a.penyedia);
+      if (key) {
+        const endpoint = a.penyedia === "ainemo" ? `${AINEMO_BASE}/v1/messages` : "https://api.anthropic.com/v1/messages";
+        const model = a.penyedia === "ainemo" ? modelApiUntuk("naskah") || a.modelNaskah || a.modelAnimasi : "claude-3-5-haiku-latest";
+        const r = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-api-key": key,
+            Authorization: `Bearer ${key}`,
+            "anthropic-version": "2023-06-01",
+          },
+          body: JSON.stringify({ model, max_tokens: 64, messages: [{ role: "user", content: prompt }] }),
+          signal: AbortSignal.timeout(20000),
+        }).catch(() => null);
+        if (r?.ok) {
+          const j = (await r.json().catch(() => null)) as { content?: { text?: string }[]; choices?: { message?: { content?: string } }[] } | null;
+          raw = j?.content?.map((c) => c.text ?? "").join(" ") || j?.choices?.[0]?.message?.content || "";
+        }
+      }
+    } else if (eng === "claude" && CLAUDE_BIN) {
+      const env: NodeJS.ProcessEnv = { FORCE_COLOR: "0" };
+      for (const [k, v] of Object.entries(process.env)) if (!/^CLAUDE/.test(k) || k === "CLAUDE_CONFIG_DIR") env[k] = v;
+      raw = await jalankanCliRingan(CLAUDE_BIN, ["-p", prompt, "--output-format", "text"], env, 25000);
+    } else if (eng === "agy" && AGY_BIN) {
+      const env: NodeJS.ProcessEnv = { ...process.env, FORCE_COLOR: "0" };
+      const out = await jalankanCliRingan(AGY_BIN, ["-p", prompt, "--output-format", "stream-json"], env, 25000);
+      raw = ekstrakTeksStreamJson(out);
+    }
+    const bersih = bersihkanJudulAi(raw);
+    const mencurigakan = /\b(error|unauthorized|quota|rate limit|forbidden|invalid|tidak dapat|maaf)\b/i.test(bersih);
+    if (bersih.length >= 4 && !mencurigakan) return bersih;
+  } catch (e) {
+    log(`  ℹ judul AI ringan melewati batas waktu (${(e as Error).message}) — memakai judul otomatis dari transkrip`);
+  }
+  return cadangan;
+};
+
+/** alur "Sudah punya MP3" (pemilik 2026-12-16; dirombak 2026-12-21 Pilihan A):
+ *  transkripsi Whisper → 1× AI ringan rumuskan judul → langsung buat folder proyek final (0× pindah-suara oleh AI, 0× EPERM) → AI animasi & storyboard. */
 const mulaiDariSuara = (slug: string) => {
   const p = proj(slug);
   const md = existsSync(p.script) ? readFileSync(p.script, "utf8") : "";
   const style = studioDariNaskah(md);
   const nf = join(p.dir, "catatan-pemilik.txt");
   const notes = existsSync(nf) ? readFileSync(nf, "utf8").trim().slice(0, 600) : "";
+  const asalFile = existsSync(join(p.build, "asal-audio.txt")) ? readFileSync(join(p.build, "asal-audio.txt"), "utf8").trim() : "";
   return startJob("transcribe", slug, ["--narasi-dari-suara"], "scripts/ainemo.ts", (code) => {
-    const log = (l: string) => {
+    const logKe = (targetSlug: string, l: string) => {
       try {
-        appendFileSync(activityPath(slug), `${l}\n`, "utf8");
+        mkdirSync(proj(targetSlug).build, { recursive: true });
+        appendFileSync(activityPath(targetSlug), `${l}\n`, "utf8");
       } catch {
         /* abaikan */
       }
     };
-    if (code !== 0) return log("✖ Transkripsi gagal — lihat pesan di atas, lalu tekan Ulangi transkripsi di Langkah 2.");
-    try {
-      startClaude("video", slug, { dariSuara: true, style, notes });
-    } catch (e) {
-      log(`✖ Gagal memulai animasi & render otomatis: ${(e as Error).message} — tekan Buat animasi & render di Langkah 3.`);
-    }
+    if (code !== 0) return logKe(slug, "✖ Transkripsi gagal — lihat pesan di atas, lalu tekan Ulangi transkripsi di Langkah 2.");
+    // kunci `job` selama langkah cepat perumusan judul & pemindahan folder agar antrean multi-MP3 tidak menyalip!
+    const jJudul: Job = { id: ++jobSeq, cmd: "judul-suara", slug, args: [], startedAt: Date.now(), endedAt: null, code: null, proc: null, tail: ["• Merumuskan judul & folder proyek dari isi suara…"] };
+    job = jJudul;
+    void (async () => {
+      let aktifSlug = slug;
+      try {
+        const curMd = existsSync(proj(slug).script) ? readFileSync(proj(slug).script, "utf8") : "";
+        const narasi = (/^##\s*Narasi\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/im.exec(curMd)?.[1] ?? "").trim();
+        if (slug.startsWith("suara-")) {
+          logKe(slug, "• Merumuskan judul & menyiapkan folder proyek final dari isi suara…");
+          const judul = await rumuskanJudulDariTranskrip(narasi, style, asalFile, (l) => logKe(slug, l));
+          const mdBaru = /^#\s+.+$/m.test(curMd) ? curMd.replace(/^#\s+.+$/m, `# ${judul}`) : `# ${judul}\n\n${curMd}`;
+          writeFileSync(proj(slug).script, mdBaru, "utf8");
+          writeFileSync(join(proj(slug).build, "judul.json"), JSON.stringify({ title: judul }, null, 2), "utf8");
+          aktifSlug = finishAudio(slug);
+          jJudul.slug = aktifSlug;
+          logKe(aktifSlug, `✔ Judul otomatis: «${judul}» → folder proyek projects/${aktifSlug} (0× pindah-suara, bebas EPERM)`);
+        }
+        jJudul.code = 0;
+        jJudul.endedAt = Date.now();
+        startClaude("video", aktifSlug, { dariSuara: true, sudahPindah: !aktifSlug.startsWith("suara-"), style, notes });
+      } catch (e) {
+        jJudul.code = 1;
+        jJudul.endedAt = Date.now();
+        logKe(aktifSlug, `✖ Gagal memulai animasi & storyboard otomatis: ${(e as Error).message} — tekan Mulai animasi & storyboard di Langkah 3.`);
+        jadwalkanAntrean();
+      }
+    })();
   });
 };
 const finishAudio = (slug: string) => {
@@ -1725,7 +1858,7 @@ const sse = (req: IncomingMessage, res: ServerResponse, slug: string | null) => 
           offset = size;
         }
       }
-      const s = existsSync(proj(slug).dir) ? stateStamp(slug) : "";
+      const s = existsSync(proj(slug).dir) && !existsSync(join(proj(slug).dir, TANDA_PINDAH)) ? stateStamp(slug) : `moved:${MOVED.get(slug) ?? slugTerkini(slug)}`;
       if (s !== lastStamp) {
         if (lastStamp) emit("changed", { slug });
         lastStamp = s;
@@ -2644,6 +2777,8 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
     );
     const notes = (url.searchParams.get("notes") ?? "").trim().slice(0, 600);
     if (notes) appendFileSync(join(p.dir, "catatan-pemilik.txt"), `${notes}\n`, "utf8");
+    mkdirSync(p.build, { recursive: true });
+    writeFileSync(join(p.build, "asal-audio.txt"), basename(name), "utf8");
     if (harusAntre()) {
       const q = antrekan({ jenis: "dari-suara", slug, judul: `MP3 (${basename(name)})` });
       return send(res, 200, { slug, seconds: sec, duration: dur, antre: true, posisi: q.posisi, item: q.item });
@@ -2654,7 +2789,9 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
 
   if (seg[1] === "projects" && seg[2]) {
     const slug = seg[2];
-    if (method === "GET" && seg.length === 3 && !existsSync(proj(slug).dir)) {
+    const pDir = proj(slug).dir;
+    const sudahPindah = !existsSync(pDir) || existsSync(join(pDir, TANDA_PINDAH));
+    if (method === "GET" && seg.length === 3 && sudahPindah) {
       const to = MOVED.get(slug) ?? slugTerkini(slug);
       if (to !== slug && existsSync(proj(to).dir)) return send(res, 200, { movedTo: to });
     }
@@ -2875,7 +3012,7 @@ const autoResume = () => {
     void prosesAntreanBerikutnya();
     return;
   }
-  const live = existsSync(PROJECTS) ? readdirSync(PROJECTS).filter((d) => /^[a-z0-9-]+$/.test(d) && existsSync(proj(d).dir)) : [];
+  const live = existsSync(PROJECTS) ? readdirSync(PROJECTS).filter((d) => /^[a-z0-9-]+$/.test(d) && existsSync(proj(d).dir) && !existsSync(join(PROJECTS, d, TANDA_PINDAH))) : [];
   const cands = live
     .map((slug) => ({ slug, pend: pendingOf(slug) }))
     .filter((c): c is { slug: string; pend: Pending } => !!c.pend && c.pend.reason === "limit" && c.pend.auto < AUTO_MAX && Date.now() - Date.parse(c.pend.at) < 24 * 3600000)

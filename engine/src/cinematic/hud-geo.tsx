@@ -28,9 +28,18 @@ export type HudIsi = {
   bar?: { kiri: string; kanan: string };
 };
 
+/**
+ * KEPUTUSAN PEMILIK 2026-12-21 (permanen, berlaku di SEMUA 5 studio):
+ * Judul header overlay kiri-atas (`HudData`) DIMATIKAN TOTAL karena mengganggu visual 3D — di area header atas
+ * layar HANYA logo brand `ainemo.store` (selaras dengan `TEKS_LAYAR = false` di `labels.tsx`).
+ * Label 3D yang menempel di dunia 3D (mistar kedalaman/ketinggian `-1.500 M`, nama lokasi peta, bendera negara,
+ * dan garis bentang geodesik) tetap tampil alami.
+ */
+export const HUD_HEADER = false;
+
 /** `muncul` 0..1 (masuk/keluar), `hitung` 0..1 (angka naik & isi bar) */
 export const HudData: React.FC<{ isi: HudIsi; muncul: number; hitung: number; accent?: string }> = ({ isi, muncul, hitung, accent = "#ffb347" }) => {
-  if (muncul <= 0.001) return null;
+  if (!HUD_HEADER || muncul <= 0.001) return null;
   const m = easeInOut(clamp01(muncul));
   const slide = (1 - m) * -40;
   // kuantisasi hitungan ke 10 langkah rapi (~4-6 frame per langkah) agar digit tidak bergetar kacau 30 fps / memicu kedip QA (2026-12-20)

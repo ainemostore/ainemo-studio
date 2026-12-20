@@ -47,7 +47,7 @@ const alurOf = (md) => (/^-\s*Alur cerita:\s*absurd/im.test(md ?? "") ? "absurd"
 const ALUR_TXT = { absurd: "🎭 Cerita absurd", beneran: "📖 Cerita beneran" };
 const ABSURD_KATA = { 60: "130–140", 80: "175–185", 100: "220–230", 120: "265–275" };
 const cleanBtn = (slug, title, cls = "sm") => `<button class="btn ${cls} danger-ghost" data-clean="${esc(slug)}" data-title="${esc(title)}" ${running() ? "disabled" : ""}>🧹 Bersihkan</button>`;
-const TASK_LABEL = { transcribe: "Mentranskripsi suaramu", storyboard: "Menyusun storyboard", "setujui-storyboard": "Menyetujui storyboard", terbitkan: "Menerbitkan video kandidat", "claude:audio": "Claude menyiapkan naskah dari suaramu", "claude:paket": "Claude menyiapkan paket unggah", "claude:naskah": "Claude menulis naskah", "claude:video": "Claude membuat animasi & storyboard", "claude:ask": "Claude mengerjakan pesanmu", "claude:lanjut": "Claude melanjutkan pekerjaan yang terhenti" };
+const TASK_LABEL = { transcribe: "Mentranskripsi suaramu", "judul-suara": "Merumuskan judul & folder proyek", storyboard: "Menyusun storyboard", "setujui-storyboard": "Menyetujui storyboard", terbitkan: "Menerbitkan video kandidat", "claude:audio": "Claude menyiapkan naskah dari suaramu", "claude:paket": "Claude menyiapkan paket unggah", "claude:naskah": "Claude menulis naskah", "claude:video": "Claude membuat animasi & storyboard", "claude:ask": "Claude mengerjakan pesanmu", "claude:lanjut": "Claude melanjutkan pekerjaan yang terhenti" };
 const jobLabel = (j) => (TASK_LABEL[j.cmd] ?? j.cmd).replace(/^Claude\b/, j.engine ?? "Claude");
 // mesin AI: Claude Code (akun Claude) atau Antigravity CLI (akun Google)
 const AI_MODES = [
@@ -1491,23 +1491,28 @@ const PANELS = {
     const sudahSiap = !!d.output.mp4 && !d.produksiJalan;
     const sb = sbOf(d);
     const sbMenunggu = !!(sb?.ada && !sb.disetujui);
+    // 5 tahap berurutan seragam di semua 5 studio (keputusan pemilik 2026-12-21):
+    // Preview still dihapus; HANYA 1 tahap pertama yang belum selesai yang tampil biru ⏳, tahap sesudahnya menunggu (abu-abu ·)!
     const sub = [
       d.sumberSuara
-        ? ["Judul, kategori & nama folder", !d.slug.startsWith("suara-"), "Claude menentukannya dari isi suaramu (narasi tidak diubah)"]
+        ? ["Transkripsi & nama proyek", !!d.captions && !d.slug.startsWith("suara-"), "Suara ditranskripsi Whisper, judul & folder proyek dibuat otomatis (bebas rename)"]
         : ["Transkripsi per kata", !!d.captions, "Whisper mencocokkan tiap kata dengan suaramu (untuk subtitle & timing adegan)"],
-      ["Adegan 3D & musik/SFX", !!(d.storyboard && d.storyboard.scenes?.length), "Claude merancang dan membangun adegan 3D realistis per kalimat"],
-      ["Cek preview (still)", d.stills.items.length > 0, "Still tiap adegan diperiksa: layar penuh, tampak nyata, QA bersih"],
-      ["Storyboard & persetujuanmu", !!sb?.disetujui, sb?.disetujui ? "Storyboard 3 gambar/adegan sudah kamu setujui" : sb?.ada ? "Storyboard siap ditinjau — tekan Setujui storyboard & render" : "3 gambar per adegan (awal · tengah · akhir) untuk kamu tinjau sebelum render penuh"],
+      ["Adegan 3D & musik/SFX", !!(d.storyboard && d.storyboard.scenes?.length), "Claude merancang dan membangun adegan 3D realistis per kalimat (+ rapikan typo Whisper)"],
+      ["Storyboard Visual & persetujuan", !!sb?.disetujui, sb?.disetujui ? "Storyboard 3 gambar/adegan sudah disetujui" : sb?.ada ? "Storyboard siap ditinjau — tekan Setujui storyboard & render" : "3 gambar per adegan (awal · tengah · akhir) + cek kedip otomatis sebelum render penuh"],
       ["Render kandidat MP4", sudahSiap || !!d.kandidat, "Berjalan otomatis sesudah storyboard disetujui; masuk staging (build/render-kandidat.mp4)"],
-      ["QA otomatis & publish", sudahSiap, "Penjaga frame + pemeriksa kedip; baru diterbitkan ke Langkah 4 setelah bersih & tuntas"],
+      ["QA otomatis & publish", sudahSiap, "Penjaga frame + pemeriksa kedip + Self-Healing; baru diterbitkan ke Langkah 4 setelah bersih & tuntas"],
     ];
     const busy = claudeRunning(d) || d.produksiJalan;
+    const aktifIdx = sub.findIndex(([, ok]) => !ok);
     const animCard = `
     <div class="card">
       <div class="card-head"><h2>Animasi &amp; render</h2>
         <div class="inline">${sudahSiap ? nextBtn(d, "review", "Tonton hasilnya") : d.sumberSuara && (running() || !d.captions || d.claude?.pending) ? "" : claudeBtn("video", d.sumberSuara ? "🎬 Mulai animasi & storyboard" : "🎬 Buat animasi & storyboard", "primary", d.voice.exists ? "" : "disabled")}</div></div>
       <ol class="substeps">${sub
-        .map(([t, ok, desc]) => `<li class="${ok ? "ok" : busy ? "run" : ""}"><span class="ic">${ok ? "✔" : busy ? "⏳" : "·"}</span><div><b>${t}</b><small>${desc}</small></div></li>`)
+        .map(([t, ok, desc], i) => {
+          const aktif = !ok && busy && i === aktifIdx;
+          return `<li class="${ok ? "ok" : aktif ? "run" : ""}"><span class="ic">${ok ? "✔" : aktif ? "⏳" : "·"}</span><div><b>${t}${aktif ? ' <span class="chip" style="margin-left:6px;font-size:11px">Sedang berjalan…</span>' : ""}</b><small>${desc}</small></div></li>`;
+        })
         .join("")}</ol>
       ${sudahSiap ? `<p class="hint">Ingin membangun ulang dari awal? ${claudeBtn("video", "Bangun ulang", "sm ghost")} · Untuk perubahan kecil, pakai kotak pesan di Langkah 4.</p>` : ""}
     </div>`;
@@ -1564,8 +1569,11 @@ const PANELS = {
     ${d.progres && busy ? kartuProgres(d) : working(d, "Halaman diperbarui otomatis; boleh ditinggal sambil memantau di panel Aktivitas.")}
     ${sbMenunggu ? `${storyboardCard}${animCard}` : `${animCard}${storyboardCard}`}
     ${estCard(d)}
-    <details class="card tech"><summary>Detail teknis (transkripsi, storyboard, preview, tombol manual)</summary>
-      ${TECH.captions(d)}${TECH.scene(d)}${TECH.stills(d)}${TECH.render(d)}
+    <details class="card tech"><summary>Daftar adegan, timeline &amp; transkripsi per kata</summary>
+      ${TECH.scene(d)}${TECH.captions(d)}
+    </details>
+    <details class="card tech tech-manual"><summary>🔧 Alat manual &amp; cadangan (Paralel, versi cek ½ ukuran, render ulang — jarang perlu)</summary>
+      ${TECH.render(d)}
     </details>
     </div>`;
   },
@@ -1672,17 +1680,18 @@ const TECH = {
     </div>`,
   scene: (d) => {
     const sb = d.storyboard;
-    if (!sb) return `<div class="card"><h2>Storyboard</h2><p class="hint">Belum ada. Disusun Claude dari timing suara.</p></div>`;
+    if (!sb) return `<div class="card"><h2>Daftar Adegan &amp; Timeline</h2><p class="hint">Belum ada. Disusun Claude dari timing suara.</p></div>`;
     const total = sb.totalSec || sb.scenes.reduce((a, s) => Math.max(a, s.end), 0) || 1;
     return `
     <div class="card">
-      <div class="card-head"><h2>Storyboard · ${sb.scenes.length} adegan</h2>${runBtn("validate", "Validasi", "")}</div>
+      <div class="card-head"><h2>Daftar Adegan &amp; Timeline · ${sb.scenes.length} adegan</h2>${runBtn("validate", "Validasi", "")}</div>
+      <p class="hint" style="margin:0 0 10px">Pecahan adegan dari timing suara (<code>scene.json</code>). Untuk melihat pratinjau gambar 3-frame tiap adegan, buka kartu <b>Storyboard</b> di bagian atas.</p>
       ${sb.error?.length ? `<div class="callout" style="margin-bottom:10px"><b>Perlu dicek</b><ul style="margin:6px 0 0;padding-left:18px">${sb.error.map((e) => `<li>${esc(e)}</li>`).join("")}</ul></div>` : ""}
       <div class="timeline">${sb.scenes.map((s, i) => `<div class="tl-motion" style="width:${((s.end - s.start) / total) * 100}%" title="${esc(s.id)}" data-jump="${i}">${i + 1}</div>`).join("")}</div>
       <div class="scenes">${sb.scenes
         .map(
           (s, i) => `<div class="scene" id="sc-${i}"><div class="no">${i + 1}</div><div>
-          <div class="inline" style="justify-content:space-between"><b>${esc(s.id)}</b><span class="time">${fmtSec(s.start)}–${fmtSec(s.end)} · ${(s.end - s.start).toFixed(1)} dtk</span></div>
+          <div class="inline" style="justify-content:space-between"><b>${esc(s.id)}${s.cinematic ? ` <span class="chip" style="margin-left:6px;font-size:11px">${esc(s.cinematic)}</span>` : ""}</b><span class="time">${fmtSec(s.start)}–${fmtSec(s.end)} · ${(s.end - s.start).toFixed(1)} dtk</span></div>
           <div class="say">${esc(s.say ?? s.cue ?? "")}</div></div></div>`,
         )
         .join("")}</div>

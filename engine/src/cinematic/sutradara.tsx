@@ -10,6 +10,7 @@
 import React, { createContext, useContext, useMemo } from "react";
 import * as THREE from "three";
 import type { GerakGeo, RencanaAdegan, TransisiGeo } from "../scene/rencana-geo.ts";
+import { HUD_HEADER } from "./hud-geo.tsx";
 
 export type Pose = { pos: THREE.Vector3; look: THREE.Vector3; fov: number; roll: number; up: THREE.Vector3 };
 export type ArahanFn = (t: number) => Pose;
@@ -437,7 +438,8 @@ export const useArahan = (subjek: THREE.Vector3[] | null, opsi: OpsiArahan): Ara
     if (!subjek || !subjek.length) return null;
     const gerak: GerakGeo = opsi.gerak ?? rencana?.gerak ?? (globe ? "globe-dorong" : "dorong");
     const az0 = globe ? (rencana?.az0 ?? 0) * 0.4 : (rencana?.az0 ?? 0);
-    const aman = opsi.hud ? AMAN_HUD : AMAN;
+    const pakaiHud = HUD_HEADER && !!opsi.hud;
+    const aman = pakaiHud ? AMAN_HUD : AMAN;
     const total = dur + ekor;
     const cache = new Map<number, Pose>();
     const fn: ArahanFn = (t) => {
@@ -450,7 +452,7 @@ export const useArahan = (subjek: THREE.Vector3[] | null, opsi: OpsiArahan): Ara
       o = { ...o, isi: o.isi * (opsi.isiKali ?? 1) };
       if (t < MASUK_DTK && !m0) o = ubahTransisi(o, rencana?.masuk ?? null, t / MASUK_DTK, false, globe);
       if (t > dur && ekor > 0) o = ubahTransisi(o, rencana?.keluar ?? null, c01((t - dur) / ekor), true, globe);
-      let b = globe ? bingkaiGlobe(subjek, o, !!opsi.hud) : bingkaiPeta(subjek, o, aman, opsi.minTinggi ?? 0.04, opsi.batas);
+      let b = globe ? bingkaiGlobe(subjek, o, pakaiHud) : bingkaiPeta(subjek, o, aman, opsi.minTinggi ?? 0.04, opsi.batas);
       if (!globe && opsi.subjekPada) {
         const mul = opsi.pindahMulai ?? dur * 0.4;
         const sel = opsi.pindahSelesai ?? dur * 0.9;

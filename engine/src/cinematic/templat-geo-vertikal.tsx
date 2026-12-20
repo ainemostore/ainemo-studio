@@ -748,14 +748,14 @@ const AlamLempeng: React.FC<{
           <planeGeometry args={[56, 20]} />
           <meshBasicMaterial map={texAwan} color="#d6f0ff" transparent opacity={0.38} depthWrite={false} />
         </mesh>
-        <mesh position={[0, 1.35, -18]} rotation={[-Math.PI / 2, 0, 0]} material={mats.laut}>
+        <mesh position={[0, 1.35, -42.6]} rotation={[-Math.PI / 2, 0, 0]} material={mats.laut}>
           <planeGeometry args={[120, 95]} />
         </mesh>
 
         <group position={[0, ambles, 0]}>
           <mesh geometry={geoBatuanEs} material={mats.batu} position={[0, 0.2, -22]} receiveShadow />
-          <mesh position={[0, -0.85, zDepan - 0.08]} material={mats.kerakPotong}>
-            <boxGeometry args={[68, 6.2, 0.35]} />
+          <mesh position={[0, -2.3, zDepan - 0.25]} material={mats.kerakPotong}>
+            <boxGeometry args={[68, 9.0, 0.35]} />
           </mesh>
           {isDanau ? (
             <mesh position={[0, 0.75, -2.5]} rotation={[-Math.PI / 2, 0, 0]}>
@@ -768,8 +768,8 @@ const AlamLempeng: React.FC<{
         <group position={[0, yAtasEs, -22]}>
           <mesh geometry={geoAtasEs} material={mats.esPermukaan} renderOrder={4} />
         </group>
-        <mesh position={[0, yDasarEs + tebalEs / 2, zDepan]} material={mats.esPotong} renderOrder={5}>
-          <planeGeometry args={[68, tebalEs]} />
+        <mesh position={[0, yDasarEs + tebalEs / 2, zDepan + 0.02]} scale={[1, tebalEs, 1]} material={mats.esPotong} renderOrder={5}>
+          <planeGeometry args={[68, 1]} />
         </mesh>
 
         {isBeban
