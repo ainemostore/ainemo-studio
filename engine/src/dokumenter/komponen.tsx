@@ -7,18 +7,17 @@
  *  - <PetaPolaroid> tempat → peta kertas tua di polaroid, wilayah disorot spidol merah + catatan tangan
  *  - <FotoHidup>    foto diam + peta kedalaman → bidang 3D bergeser (parallax) seperti adegan film
  */
-import { loadFont as loadCaveat } from "@remotion/google-fonts/Caveat";
-import { loadFont as loadElite } from "@remotion/google-fonts/SpecialElite";
 import { ThreeCanvas } from "@remotion/three";
 import { useThree } from "@react-three/fiber";
 import React, { useLayoutEffect, useMemo, useState } from "react";
 import { AbsoluteFill, continueRender, delayRender, Easing, interpolate, random, staticFile, useCurrentFrame } from "remotion";
 import * as THREE from "three";
+import { FONT_CAVEAT, FONT_ELITE } from "../fonts.ts";
 import { useGeo, type Negara } from "../cinematic/geo.tsx";
 import { SANS } from "../kolase/komponen.tsx";
 
-export const { fontFamily: TANGAN } = loadCaveat("normal", { weights: ["400", "700"], subsets: ["latin"] });
-export const { fontFamily: KETIK } = loadElite("normal", { weights: ["400"], subsets: ["latin"] });
+export const TANGAN = FONT_CAVEAT();
+export const KETIK = FONT_ELITE();
 
 const W = 1080;
 const H = 1920;

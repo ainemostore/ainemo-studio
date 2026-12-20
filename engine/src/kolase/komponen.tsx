@@ -4,13 +4,12 @@
  * yang muncul per huruf, kartu bukti (berita / hitungan / kutipan / data / komentar), kursor yang "mengklik", transisi cepat.
  * Semua 2D (HTML/SVG), semua animasi diturunkan dari frame. Komponen di sini dipakai templat & klip uji.
  */
-import { loadFont as loadInter } from "@remotion/google-fonts/Inter";
-import { loadFont as loadPlayfair } from "@remotion/google-fonts/PlayfairDisplay";
 import React, { useMemo } from "react";
 import { AbsoluteFill, Easing, Img, interpolate, random, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { FONT_INTER, FONT_PLAYFAIR } from "../fonts.ts";
 
-export const { fontFamily: SANS } = loadInter("normal", { weights: ["600", "700", "800", "900"], subsets: ["latin"] });
-export const { fontFamily: SERIF } = loadPlayfair("italic", { weights: ["400", "500"], subsets: ["latin"] });
+export const SANS = FONT_INTER();
+export const SERIF = FONT_PLAYFAIR();
 
 const W = 1080;
 const H = 1920;

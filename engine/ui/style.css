@@ -698,19 +698,52 @@ p.apip-saldo { background: none; border: 0; padding: 0; }
 .pus-row select{max-width:190px}
 #pus-cari{min-width:260px}
 
-/* kartu progres nyata 5 tahap (pemilik 2026-12-19, Dapur Tertutup → Atomic Publish) */
-.prog-card { border: 1px solid #f0b23c; background: linear-gradient(180deg, #fff8e8, #fffdf7); }
-.prog-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; margin-bottom: 8px; }
-.prog-head b { color: #a86a00; }
-.prog-angka { font-weight: 700; color: #a86a00; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.prog-bar { height: 8px; border-radius: 99px; background: rgba(0, 0, 0, 0.08); overflow: hidden; }
-.prog-bar > div { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #f5a623, #2ecc8f); transition: width 0.8s ease; }
-.prog-bar.mini { height: 4px; grid-column: 1 / -1; margin-top: 4px; }
-.prog-tahap { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
-.prog-tahap .pt { display: grid; grid-template-columns: 1fr auto; font-size: 11.5px; padding: 8px; border-radius: 10px; background: rgba(0, 0, 0, 0.03); }
-.prog-tahap .pt.selesai { color: #1d8a5b; }
-.prog-tahap .pt.jalan { background: #fff1d2; font-weight: 700; color: #8a5800; }
-.prog-tahap .pt.antre { color: #999; }
+/* tata letak vertikal Langkah 3: jarak antar kartu lega & konsisten, tidak ada kartu dempet (pemilik 2026-12-20) */
+.step-flow { display: flex; flex-direction: column; gap: 18px; }
+.step-flow > .guide,
+.step-flow > .card,
+.step-flow > .callout,
+.step-flow > .working,
+.step-flow > details.tech { margin: 0 !important; }
+
+/* kartu perkiraan waktu (dipisah & didesain ulang, seragam di semua 5 studio — pemilik 2026-12-20) */
+.est-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); padding: 18px 22px; }
+.est-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.est-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.est-ic { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; font-size: 16px; background: var(--acc-bg); color: var(--acc-d); border: 1px solid color-mix(in srgb, var(--acc) 28%, transparent); flex: none; }
+.est-title b { display: block; font: 700 15px var(--head); color: var(--ink); line-height: 1.25; }
+.est-title small { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.est-total { display: inline-flex; align-items: center; gap: 6px; padding: 6px 13px; border-radius: 99px; font: 800 14px var(--head); font-variant-numeric: tabular-nums; background: var(--acc-bg); color: var(--acc-d); border: 1px solid color-mix(in srgb, var(--acc) 32%, transparent); white-space: nowrap; }
+.est-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.est-item { padding: 11px 13px; border-radius: 13px; background: var(--surface2); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 3px; }
+.est-item span { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.est-item b { font: 700 15px var(--head); color: var(--ink); font-variant-numeric: tabular-nums; }
+.est-foot { margin: 11px 0 0; font-size: 12px; color: var(--muted); }
+
+/* kartu Storyboard seragam semua 5 studio (pemilik 2026-12-20) */
+.sb-card.sb-wait { border-color: color-mix(in srgb, var(--acc) 55%, var(--line)); box-shadow: var(--shadow), 0 0 0 3px color-mix(in srgb, var(--acc) 12%, transparent); }
+.sb-img { display: block; width: 100%; border-radius: 12px; margin-top: 12px; border: 1px solid var(--line); cursor: zoom-in; }
+.sb-rev { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--line2); }
+.sb-rev summary { cursor: pointer; font: 700 13px var(--body); color: var(--ink2); list-style: none; display: inline-flex; align-items: center; gap: 6px; }
+.sb-rev summary::-webkit-details-marker { display: none; }
+.sb-rev-box { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+
+/* kartu progres nyata 6 tahap seragam semua 5 studio (pemilik 2026-12-19; didesain ulang 2026-12-20) */
+.prog-card { background: var(--surface); border: 1px solid color-mix(in srgb, var(--acc) 36%, var(--line)); border-top: 3.5px solid var(--acc); }
+.prog-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.prog-title { display: inline-flex; align-items: center; gap: 9px; min-width: 0; }
+.prog-title b { font: 700 15.5px var(--head); color: var(--ink); }
+.prog-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--acc); flex: none; animation: pulse 1.5s infinite; }
+.prog-angka { display: inline-flex; align-items: center; padding: 4px 11px; border-radius: 99px; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; background: var(--acc-bg); color: var(--acc-d); border: 1px solid color-mix(in srgb, var(--acc) 28%, transparent); white-space: nowrap; }
+.prog-bar { height: 9px; border-radius: 99px; background: var(--bg2); overflow: hidden; }
+.prog-bar > div { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--acc), var(--green)); transition: width 0.8s ease; }
+.prog-bar.mini { height: 4px; grid-column: 1 / -1; margin-top: 6px; }
+.prog-tahap { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+.prog-tahap .pt { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 8px; font-size: 12px; padding: 10px 12px; border-radius: 12px; background: var(--surface2); border: 1px solid var(--line); }
+.prog-tahap .pt.selesai { background: var(--green-bg); border-color: #b6e3cd; color: var(--green); font-weight: 600; }
+.prog-tahap .pt.jalan { background: var(--acc-bg); border-color: color-mix(in srgb, var(--acc) 45%, transparent); font-weight: 700; color: var(--acc-d); }
+.prog-tahap .pt.antre { color: var(--dim); }
+.prog-foot { margin: 14px 0 0; padding-top: 11px; border-top: 1px dashed var(--line2); font-size: 12.5px; color: var(--muted); }
 .player-old { opacity: 0.62; filter: grayscale(0.22); transition: opacity 0.2s, filter 0.2s; }
 .qa-note { margin: 0 0 14px; padding: 10px 13px; border-radius: 12px; background: var(--amber-bg); border: 1px solid #f2d699; font-size: 13px; color: #7a4f00; }
 .kand-box { border-color: #f0b23c; background: #fff9ec; }
@@ -730,4 +763,25 @@ p.apip-saldo { background: none; border: 0; padding: 0; }
 .picked-list { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
 .picked-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface2); }
 .picked-row .btn { margin-left: auto; }
-@media (max-width: 960px) { .prog-tahap { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* banner server lawas, sakelar Auto-Pilot Langkah 3, & Preflight 3 detik (pemilik 2026-12-20) */
+.stale-banner { max-width: 1260px; margin: 12px auto 0; padding: 11px 18px; border-radius: 14px; background: #fff7e0; border: 1px solid #f0b23c; color: #7a4f00; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13.5px; box-shadow: var(--shadow); }
+.stale-banner[hidden] { display: none; }
+.autopilot-bar { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 13px 18px; border-radius: var(--r); background: var(--surface); border: 1px solid color-mix(in srgb, var(--acc) 32%, var(--line)); box-shadow: var(--shadow); }
+.autopilot-bar .ap-info { flex: 1; min-width: 240px; }
+.autopilot-bar .ap-info b { display: block; font: 700 14px var(--head); color: var(--ink); }
+.autopilot-bar .ap-info small { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.ap-toggle { display: inline-flex; align-items: center; gap: 9px; cursor: pointer; user-select: none; font: 700 13px var(--body); color: var(--ink); }
+.ap-toggle input { width: 18px; height: 18px; accent-color: var(--acc); cursor: pointer; }
+.pf-list { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+.pf-item { display: flex; align-items: flex-start; gap: 9px; padding: 9px 12px; border-radius: 11px; background: var(--surface2); border: 1px solid var(--line); font-size: 13px; }
+.pf-item.ok { background: var(--green-bg); border-color: #b6e3cd; }
+.pf-item.warn { background: var(--amber-bg); border-color: #f2d699; }
+.pf-item.bad { background: #fff0f0; border-color: #f2b4b4; }
+.pf-item b { display: block; font-size: 13px; color: var(--ink); }
+.pf-item small { display: block; font-size: 12px; color: var(--muted); margin-top: 1px; }
+@media (max-width: 960px) {
+  .prog-tahap, .est-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .prog-tahap, .est-grid { grid-template-columns: 1fr; }
+}

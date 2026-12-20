@@ -21,15 +21,12 @@ tanpa disebut, atas/bawah layar kosong, adegan kode khusus `pd-proyeksi` rusak. 
    - **angka HUD wajib sama dengan angka yang diucapkan** di adegan itu; mesin membuat hitungannya penuh TEPAT saat diucapkan.
    Kasus uji tetap: `npm run ainemo -- uji-pemeriksa` (wajib lulus setelah pemeriksa diubah).
 3. **Kode adegan khusus DILARANG** di studio ini (`src/cinematic/pribadi/` tidak boleh dipakai video Geografi).
-4. **Galeri uji tetap** (`docs/galeri-geo`, `npm run ainemo -- galeri [--video]`; TIDAK ada di Pengaturan — berjalan di dalam sistem,
-   halaman tinjau `#/galeri` dibuka lewat pemberitahuan "🧪 N tampilan perlu ditinjau" di header):
-   satu klip per andalan, disetujui pemilik sekali; setiap kali mesin (`engine/src`) berubah, galeri dirender ulang dan
-   dibandingkan (SSIM ≥ 0,985 = sama). OTOMATIS: saat render video Geografi dan mesin berubah, galeri dirender ulang &
-   dibandingkan dulu tanpa tombol; hanya bila ada tampilan berubah/baru/bermasalah render berhenti dan studio menampilkan
-   "🧪 N tampilan perlu ditinjau". Persetujuan tetap hanya oleh pemilik. Tokoh skala hanya untuk wilayah ≥ ±15 km.
-5. **Storyboard wajib disetujui pemilik** di studio (Langkah 3 → "Setujui storyboard & render") sebelum render penuh. Hanya
-   tombol studio yang bisa menyetujui (token pemilik); AI berhenti setelah storyboard bersih. Scene/caption berubah sesudah
-   disetujui → storyboard harus disetujui ulang.
+4. **Galeri uji manual** (`docs/galeri-geo`, `npm run ainemo -- galeri [--video]`, halaman `#/galeri`): alat uji regresi opsional
+   (sejak 2026-12-20 Opsi 1 **dilepas dari gerbang `render`** agar alur render Geografi 100% seragam dengan 4 studio lainnya).
+   Tokoh skala tetap hanya untuk wilayah ≥ ±15 km.
+5. **Storyboard wajib disetujui pemilik** di studio (Langkah 3 → "Setujui storyboard & render", sejak 2026-12-20 berlaku
+   seragam di semua 5 studio) sebelum render penuh. Hanya tombol studio yang bisa menyetujui (token pemilik); AI berhenti
+   setelah storyboard bersih. Scene/kode adegan/caption berubah sesudah disetujui → storyboard harus disetujui ulang.
 
 Catatan teknis: label pusat globe = tengah kotak negara (`pusatNegara`); pulau kecil jauh (mis. Kep. Prince Edward) tidak
 ikut dibingkai (`intiNegara`); peta Mercator `ukuran-asli` sampai ±88° dan kamera mengikuti siluet (asal → tujuan);

@@ -4,12 +4,12 @@
  * profil Instagram/Facebook memotong sampul menjadi persegi, dan UI TikTok menutup bagian bawah.
  * Dibuat oleh `npm run ainemo -- paket <slug>`.
  */
-import { loadFont as loadJakarta } from "@remotion/google-fonts/PlusJakartaSans";
 import React from "react";
 import { AbsoluteFill, Img, staticFile } from "remotion";
 import { z } from "zod";
+import { FONT_JAKARTA } from "../fonts.ts";
 
-const { fontFamily: jakarta } = loadJakarta("normal", { weights: ["700", "800"], subsets: ["latin"] });
+const jakarta = FONT_JAKARTA();
 
 export const coverSchema = z.object({
   bg: z.string(),

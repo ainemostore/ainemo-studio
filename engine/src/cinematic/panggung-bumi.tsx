@@ -82,10 +82,12 @@ export const PanggungBumi: React.FC<{
 }> = ({ shots, children, floor, extra, hud, dur = 6, lamaHitung = 2.2, arahan = null, radiusBola = 2.1, batasLihat = null }) => {
   const t = useSec();
   // BUKU VISUAL: tema tampilan kategori (pewarnaan, laut, aksen HUD) + hitungan HUD penuh saat angkanya diucapkan
-  const { rencana } = useSutradara();
+  const { rencana, renderAman } = useSutradara();
   const tema = temaById(rencana?.tema);
   const penuh = rencana?.hudPenuh ?? null;
-  const hitung = penuh === null ? ramp(t, 0.35, 0.35 + lamaHitung) : penuh < 0.6 ? 1 : ramp(t, Math.max(0.3, penuh - lamaHitung), penuh);
+  // mulai hitung sejak HUD muncul agar tidak diam di angka "0" berdetik-detik, lalu penuh tepat saat angka diucapkan
+  const selesaiHitung = penuh === null ? 0.35 + lamaHitung : Math.max(1.0, penuh);
+  const hitung = penuh !== null && penuh < 0.6 ? 1 : ramp(t, 0.35, selesaiHitung);
   // citra Bumi dimuat SEBELUM kanvas dipasang (komponen di dalam kanvas memakainya langsung tanpa render ulang)
   const tex = useBumiTex();
   const siang = useSiangImg();
@@ -99,12 +101,15 @@ export const PanggungBumi: React.FC<{
     [tema?.laut],
   );
   if (!tex || !siang) return null;
+  const fxOpts = renderAman
+    ? { dof: globe ? 0.14 : 0.18, bloom: 0.36, ao: 0, grain: 0, grade: 1, blur: 0, tema: tema?.grade ?? null }
+    : { dof: globe ? 0.25 : 0.3, bloom: 0.48, ao: globe ? 0 : 0.45, grain: 0.12, grade: 1, blur: arahan ? 0.32 : 0, tema: tema?.grade ?? null };
   return (
     <CineCanvas
       bg="#010205"
       exposure={(globe ? 0.95 : 1.18) * (tema?.eksposur ?? 1)}
       env={0.3}
-      fx={{ dof: globe ? 0.3 : 0.45, bloom: 0.55, ao: globe ? 0 : 0.55, grain: 1, grade: 1, blur: arahan ? 1 : 0, tema: tema?.grade ?? null }}
+      fx={fxOpts}
       overlay={
         <>
           {extra}
@@ -112,7 +117,7 @@ export const PanggungBumi: React.FC<{
         </>
       }
     >
-      <Camera shots={shots} shake={0.3} halus arahan={arahan} />
+      <Camera shots={shots} shake={renderAman ? 0.1 : 0.3} halus arahan={arahan} />
       <PengawasGeo globe={globe} r={radiusBola} batas={batasLihat} />
       <Bidang mode={globe ? 1 : 0} r={radiusBola} />
       <ambientLight intensity={globe ? 0.05 : 0.18} />

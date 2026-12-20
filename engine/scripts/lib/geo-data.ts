@@ -4,9 +4,12 @@
  * Diunduh SEKALI oleh `npm run ainemo -- geo-data` (atau otomatis saat proyek memakai templat geografi),
  * dirampingkan (properti seperlunya, koordinat dibulatkan) lalu disimpan di engine/public/geo/.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PUBLIC } from "./paths.ts";
+import { fetchTahanBanting, tulisAtomik } from "./net.ts";
+
+const fileSehat = (f: string, minBytes = 100) => existsSync(f) && statSync(f).size >= minBytes;
 
 export const GEO_DIR = join(PUBLIC, "geo");
 const BASE = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson";
@@ -57,20 +60,20 @@ const slim = (name: keyof typeof FILES, gj: GJ, d: number) => {
     .filter((k) => k.cap || k.pop >= 1e6);
 };
 
-export const geoReady = () => Object.keys(FILES).every((k) => existsSync(join(GEO_DIR, k)));
+export const geoReady = () => Object.keys(FILES).every((k) => fileSehat(join(GEO_DIR, k), 1000));
 
 export const ensureGeoData = async (log: (s: string) => void, force = false) => {
   if (!force && geoReady()) return;
   mkdirSync(GEO_DIR, { recursive: true });
   log("• data peta Natural Earth (domain publik) belum ada → mengunduh sekali (±40 MB)…");
   for (const [out, src] of Object.entries(FILES) as [keyof typeof FILES, string][]) {
-    if (!force && existsSync(join(GEO_DIR, out))) continue;
-    const r = await fetch(`${BASE}/${src}`);
+    if (!force && fileSehat(join(GEO_DIR, out), 1000)) continue;
+    const r = await fetchTahanBanting(`${BASE}/${src}`, { label: `peta ${out}`, log, timeoutMs: 45000 });
     if (!r.ok) throw new Error(`gagal mengunduh ${src}: HTTP ${r.status}`);
     const gj = (await r.json()) as GJ;
     if (!Array.isArray(gj.features) || gj.features.length < 10) throw new Error(`isi ${src} tidak wajar`);
     const data = slim(out, gj, out.includes("10m") ? 3 : 3);
-    writeFileSync(join(GEO_DIR, out), JSON.stringify({ sumber: `Natural Earth ${src} (domain publik)`, f: data }));
+    tulisAtomik(join(GEO_DIR, out), JSON.stringify({ sumber: `Natural Earth ${src} (domain publik)`, f: data }));
     log(`  ✔ ${out} (${data.length} fitur)`);
   }
   writeFileSync(
@@ -94,14 +97,14 @@ const BUMI = {
 } as const;
 export const ensureBumi = async (log: (s: string) => void) => {
   const dir = join(GEO_DIR, "bumi");
-  const kurang = (Object.keys(BUMI) as (keyof typeof BUMI)[]).filter((f) => !existsSync(join(dir, f)));
+  const kurang = (Object.keys(BUMI) as (keyof typeof BUMI)[]).filter((f) => !fileSehat(join(dir, f), 10000));
   if (!kurang.length) return;
   log("• mengunduh citra Bumi (NASA Blue Marble & Black Marble, domain publik) — sekali saja…");
   mkdirSync(dir, { recursive: true });
   for (const f of kurang) {
-    const r = await fetch(BUMI[f]);
+    const r = await fetchTahanBanting(BUMI[f], { label: `citra Bumi ${f}`, log, timeoutMs: 45000 });
     if (!r.ok) throw new Error(`gagal mengunduh citra Bumi ${f}: HTTP ${r.status}`);
-    writeFileSync(join(dir, f), Buffer.from(await r.arrayBuffer()));
+    tulisAtomik(join(dir, f), Buffer.from(await r.arrayBuffer()));
     log(`  ✔ ${f}`);
   }
   writeFileSync(
@@ -127,14 +130,18 @@ export const ensureBendera = async (log: (s: string) => void) => {
   for (let i = 0; i < kurang.length; i += 8) {
     await Promise.all(
       kurang.slice(i, i + 8).map(async (k) => {
-        const r = await fetch(`${BENDERA_URL}/${k}.svg`);
-        if (r.status === 404) {
-          tidak.add(k);
-          return;
+        try {
+          const r = await fetchTahanBanting(`${BENDERA_URL}/${k}.svg`, { label: `bendera ${k}`, timeoutMs: 15000, percobaan: 3 });
+          if (r.status === 404) {
+            tidak.add(k);
+            return;
+          }
+          if (!r.ok) return;
+          tulisAtomik(join(dir, `${k}.svg`), Buffer.from(await r.arrayBuffer()));
+          ada.add(k);
+        } catch {
+          /* satu bendera gagal sementara: lewati tanpa menggagalkan render; akan dicoba lagi pada run berikutnya */
         }
-        if (!r.ok) throw new Error(`gagal mengunduh bendera ${k}: HTTP ${r.status}`);
-        writeFileSync(join(dir, `${k}.svg`), Buffer.from(await r.arrayBuffer()));
-        ada.add(k);
       }),
     );
   }
@@ -157,6 +164,7 @@ export const ensureDem = async (sceneJson: string, log: (s: string) => void) => 
   if (!wanted.length) return;
   const list = (JSON.parse(readFileSync(join(GEO_DIR, "negara-10m.json"), "utf8")) as { f: Parameters<typeof cariNegara>[0] }).f;
   let got = 0;
+  let gagal = 0;
   for (const key of new Set(wanted)) {
     const q = key.slice(2);
     const x = cariNegara(list, q);
@@ -164,16 +172,20 @@ export const ensureDem = async (sceneJson: string, log: (s: string) => void) => 
     const t = demTiles(viewBox(x, key.startsWith("S|") ? SKALA_SPAN : undefined).view);
     for (const [tx, ty] of t.tiles) {
       const f = join(PUBLIC, demPath(t.z, tx, ty));
-      if (existsSync(f)) continue;
-      if (!got) log("• mengunduh data ketinggian (Terrain Tiles, AWS Open Data)…");
-      const r = await fetch(`${DEM_URL}/${t.z}/${tx}/${ty}.png`);
-      if (!r.ok) throw new Error(`gagal mengunduh tile ketinggian ${t.z}/${tx}/${ty}: HTTP ${r.status}`);
-      mkdirSync(join(f, ".."), { recursive: true });
-      writeFileSync(f, Buffer.from(await r.arrayBuffer()));
-      got++;
+      if (fileSehat(f, 200)) continue;
+      if (!got && !gagal) log("• mengunduh data ketinggian (Terrain Tiles, AWS Open Data)…");
+      try {
+        const r = await fetchTahanBanting(`${DEM_URL}/${t.z}/${tx}/${ty}.png`, { label: `tile ketinggian ${t.z}/${tx}/${ty}`, log: gagal ? undefined : log, timeoutMs: 20000, percobaan: 4 });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        tulisAtomik(f, Buffer.from(await r.arrayBuffer()));
+        got++;
+      } catch {
+        gagal++;
+      }
     }
   }
   if (got) log(`  ✔ ${got} tile ketinggian`);
+  if (gagal) log(`  ⚠ ${gagal} tile ketinggian gagal diunduh setelah 4× coba — otomatis memakai fallback datar agar render tetap jalan`);
 };
 
 /**
@@ -191,41 +203,51 @@ export const ensureSat = async (sceneJson: string, log: (s: string) => void) => 
   if (!wanted.length) return;
   const list = (JSON.parse(readFileSync(join(GEO_DIR, "negara-10m.json"), "utf8")) as { f: Parameters<typeof cariNegara>[0] }).f;
   let got = 0;
+  let gagal = 0;
   for (const key of new Set(wanted)) {
     const x = cariNegara(list, key.slice(2));
     if (!x) throw new Error(`negara "${key.slice(2)}" tidak ditemukan di data peta`);
     const t = satTiles(satBox(viewBox(x, key.startsWith("S|") ? SKALA_SPAN_SAT : undefined).view));
     for (const [tx, ty] of t.tiles) {
       const f = join(PUBLIC, satPath(t.z, tx, ty));
-      if (existsSync(f)) continue;
-      if (!got) log("• mengunduh citra satelit Sentinel-2 cloudless 2016 (EOX, CC BY 4.0)…");
-      const r = await fetch(`${SAT_URL}/${t.z}/${ty}/${tx}.jpg`, { headers: { "User-Agent": "ainemo-studio" } });
-      if (!r.ok) throw new Error(`gagal mengunduh citra satelit ${t.z}/${ty}/${tx}: HTTP ${r.status}`);
-      mkdirSync(join(f, ".."), { recursive: true });
-      writeFileSync(f, Buffer.from(await r.arrayBuffer()));
-      got++;
+      if (fileSehat(f, 200)) continue;
+      if (!got && !gagal) log("• mengunduh citra satelit Sentinel-2 cloudless 2016 (EOX, CC BY 4.0)…");
+      try {
+        const r = await fetchTahanBanting(`${SAT_URL}/${t.z}/${ty}/${tx}.jpg`, { headers: { "User-Agent": "ainemo-studio" }, label: `citra satelit ${t.z}/${ty}/${tx}`, log: gagal ? undefined : log, timeoutMs: 20000, percobaan: 4 });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        tulisAtomik(f, Buffer.from(await r.arrayBuffer()));
+        got++;
+      } catch {
+        gagal++;
+      }
     }
   }
   if (got) log(`  ✔ ${got} ubin citra satelit`);
+  if (gagal) log(`  ⚠ ${gagal} ubin citra satelit gagal diunduh setelah 4× coba — otomatis memakai citra Blue Marble lokal di area itu`);
 };
 
 /** tile ketinggian untuk medan templat terbang-bumi (kotak wilayah, zoom sama dengan adegan: demTilesKotak) */
 export const ensureDemKotak = async (paramsList: (Record<string, unknown> | undefined)[], log: (s: string) => void) => {
   const { demPath, demTilesKotak, kotakTerbang, DEM_URL } = await import("../../src/cinematic/geo-core.ts");
   let got = 0;
+  let gagal = 0;
   for (const params of paramsList) {
     const zm = Number.isFinite(Number(params?.demZoom)) ? Number(params?.demZoom) : 11;
     const t = demTilesKotak(kotakTerbang(params), 120, zm);
     for (const [tx, ty] of t.tiles) {
       const f = join(PUBLIC, demPath(t.z, tx, ty));
-      if (existsSync(f)) continue;
-      if (!got) log(`• mengunduh data ketinggian detail (Terrain Tiles, AWS Open Data, zoom ${t.z})…`);
-      const r = await fetch(`${DEM_URL}/${t.z}/${tx}/${ty}.png`);
-      if (!r.ok) throw new Error(`gagal mengunduh tile ketinggian ${t.z}/${tx}/${ty}: HTTP ${r.status}`);
-      mkdirSync(join(f, ".."), { recursive: true });
-      writeFileSync(f, Buffer.from(await r.arrayBuffer()));
-      got++;
+      if (fileSehat(f, 200)) continue;
+      if (!got && !gagal) log(`• mengunduh data ketinggian detail (Terrain Tiles, AWS Open Data, zoom ${t.z})…`);
+      try {
+        const r = await fetchTahanBanting(`${DEM_URL}/${t.z}/${tx}/${ty}.png`, { label: `tile ketinggian ${t.z}/${tx}/${ty}`, log: gagal ? undefined : log, timeoutMs: 20000, percobaan: 4 });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        tulisAtomik(f, Buffer.from(await r.arrayBuffer()));
+        got++;
+      } catch {
+        gagal++;
+      }
     }
   }
   if (got) log(`  ✔ ${got} tile ketinggian`);
+  if (gagal) log(`  ⚠ ${gagal} tile ketinggian detail gagal diunduh — otomatis memakai fallback datar agar render tetap jalan`);
 };

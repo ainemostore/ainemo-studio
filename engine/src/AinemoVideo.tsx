@@ -59,17 +59,20 @@ export const AinemoVideo: React.FC<AinemoProps> = ({ slug, style, project, capti
 
   return (
     <AbsoluteFill style={{ backgroundColor: "#0e1018" }}>
-      {resolved.scenes.map((s) => (
-        <Sequence key={s.spec.id} from={s.from} durationInFrames={s.durationInFrames + s.ekor} premountFor={45} name={`Adegan ${s.index + 1} · ${s.spec.id} · ${s.style}`}>
-          {s.modernIn || s.modernOut ? (
-            <AdeganBertransisi scene={s}>
-              <SceneCanvas scene={s} slug={slug} kategori={project.category} />
-            </AdeganBertransisi>
-          ) : (
-            <SceneCanvas scene={s} slug={slug} kategori={project.category} />
-          )}
-        </Sequence>
-      ))}
+      {resolved.scenes.map((s) => {
+        const aman = manifest?.renderAman?.includes(s.spec.id) ?? false;
+        return (
+          <Sequence key={s.spec.id} from={s.from} durationInFrames={s.durationInFrames + s.ekor} premountFor={45} name={`Adegan ${s.index + 1} · ${s.spec.id} · ${s.style}`}>
+            {s.modernIn || s.modernOut ? (
+              <AdeganBertransisi scene={s}>
+                <SceneCanvas scene={s} slug={slug} kategori={project.category} renderAman={aman} />
+              </AdeganBertransisi>
+            ) : (
+              <SceneCanvas scene={s} slug={slug} kategori={project.category} renderAman={aman} />
+            )}
+          </Sequence>
+        );
+      })}
       {/* SFX transisi modern dari pustaka (titik sinkron di puncak gerak) */}
       {resolved.scenes.map((s) => (s.modernIn ? <SfxTransisi key={`sfx-${s.spec.id}`} jenis={s.modernIn.jenis} puncak={s.from + s.modernIn.T / 2} kunci={`${slug}${s.index}`} /> : null))}
       <Logo />

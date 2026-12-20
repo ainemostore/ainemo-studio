@@ -246,6 +246,28 @@ const PetaMercatorUmum: React.FC<CineProps> = ({ dur, params = {} }) => {
     </GeoPanggung>
   );
 };
+/** basis ortonormal permukaan bola di (lon, lat) dengan utara tetap menghadap atas → rotasi kaku anti-miring & presisi */
+const basisBola = (p: LL) => {
+  const la = (p.lat * Math.PI) / 180;
+  const lo = (p.lon * Math.PI) / 180;
+  const u = new THREE.Vector3(Math.cos(la) * Math.cos(lo), Math.sin(la), Math.cos(la) * Math.sin(lo));
+  const east = new THREE.Vector3(-Math.sin(lo), 0, Math.cos(lo));
+  const north = new THREE.Vector3(-Math.sin(la) * Math.cos(lo), Math.cos(la), -Math.sin(la) * Math.sin(lo));
+  return { u, east, north };
+};
+const geserBola = (v: THREE.Vector3, b0: { u: THREE.Vector3; east: THREE.Vector3; north: THREE.Vector3 }, b1: { u: THREE.Vector3; east: THREE.Vector3; north: THREE.Vector3 }) => {
+  const de = v.dot(b0.east);
+  const dn = v.dot(b0.north);
+  const du = v.dot(b0.u);
+  return new THREE.Vector3(
+    b1.east.x * de + b1.north.x * dn + b1.u.x * du,
+    b1.east.y * de + b1.north.y * dn + b1.u.y * du,
+    b1.east.z * de + b1.north.z * dn + b1.u.z * du,
+  );
+};
+const mercLat = (my: number) => (Math.atan(Math.sinh((my * Math.PI) / 180)) * 180) / Math.PI;
+const mercYDeg = (lat: number) => (Math.log(Math.tan(Math.PI / 4 + (Math.max(-88, Math.min(88, lat)) * Math.PI) / 360)) * 180) / Math.PI;
+
 const UkuranAsliNegara: React.FC<CineProps> = ({ dur, params = {} }) => {
   const t = useSec();
   const pal = palOf(params.palet);
@@ -260,25 +282,46 @@ const UkuranAsliNegara: React.FC<CineProps> = ({ dur, params = {} }) => {
     const B = typeof params.ke === "string" && !BENUA[nrm(params.ke)] ? cariNegara(negara, params.ke) : null;
     const ghost = borderGeo([A.g], merc, 0.02);
     const bOutline = B ? borderGeo([B.g], merc, 0.02) : null;
-    const vA = unit({ lat: A.ly, lon: A.lx });
-    const vB = unit(tB);
-    const q = new THREE.Quaternion().setFromUnitVectors(vA, vB);
-    const [ax, ay] = merc(A.lx, A.ly);
+    const cA = tengahNegara(A.g);
+    const b0 = basisBola(cA);
+    const b1 = basisBola(tB);
+    // selisih bujur terpendek (−180..+180)
+    let dLon = tB.lon - cA.lon;
+    if (dLon > 180) dLon -= 360;
+    if (dLon < -180) dLon += 360;
+    const [ax, ay] = merc(cA.lon, cA.lat);
     const [bx, by] = merc(tB.lon, tB.lat);
     const bFill = B ? extrude(shapesOf(B.g, merc), 0.012) : null;
-    return { negara, A, B, tB, ghost, bOutline, bFill, q, a: [ax, -ay], b: [bx, -by] };
+    // sampel ~90 titik bola dari poligon inti negara asal untuk pelacakan kamera mid-flight yang ringan & presisi
+    const semuaInti: number[][] = [];
+    for (const poly of intiNegara(A)) for (const p of poly[0]) semuaInti.push(p);
+    const stepInti = Math.max(1, Math.floor(semuaInti.length / 84));
+    const intiUnit: THREE.Vector3[] = [];
+    for (let i = 0; i < semuaInti.length; i += stepInti) intiUnit.push(unit({ lon: semuaInti[i][0], lat: semuaInti[i][1] }));
+    for (const ax of [0, 1]) {
+      const lo = semuaInti.reduce((a, b) => (b[ax] < a[ax] ? b : a));
+      const hi = semuaInti.reduce((a, b) => (b[ax] > a[ax] ? b : a));
+      intiUnit.push(unit({ lon: lo[0], lat: lo[1] }), unit({ lon: hi[0], lat: hi[1] }));
+    }
+    return { negara, A, B, cA, tB, dLon, my0: mercYDeg(cA.lat), my1: mercYDeg(tB.lat), ghost, bOutline, bFill, b0, b1, intiUnit, a: [ax, -ay], b: [bx, -by] };
   }, [st, params.negara, params.ke]);
   const warna = useWarnaNegara((st?.d[0] ?? []) as Negara[], base ? [base.A.a3, base.B?.a3 ?? "~ke"] : [], params.warna);
   const benderaSiap = useBendera(base ? [base.A.a3, base.B?.a3 ?? ""].filter(Boolean) : [], !!base);
   const tTiba = Math.max(1.6, dur * 0.72);
-  const k = ease(ramp(t, 0.9, tTiba));
+  // satu smoothstep identik dengan `halus()` di sutradara.tsx (tanpa double-easing!) → kamera & siluet 100% sinkron
+  const k = ease(Math.min(1, Math.max(0, (t - 0.9) / Math.max(0.2, tTiba - 0.9))));
   const moving = useMemo(() => {
     if (!base) return null;
-    const qk = new THREE.Quaternion().slerp(base.q, k);
+    // lintasan lurus di peta Mercator sambil menjaga bentuk/luas asli di bola (utara tetap atas, siluet selalu tepat di tengah kamera!)
+    let lonK = base.cA.lon + base.dLon * k;
+    if (lonK > 180) lonK -= 360;
+    if (lonK < -180) lonK += 360;
+    const latK = mercLat(base.my0 + (base.my1 - base.my0) * k);
+    const bk = basisBola({ lat: latK, lon: lonK });
     const g = base.A.g.map((poly) =>
       poly.map((ring) =>
         ring.map(([lon, lat]) => {
-          const ll = toLL(unit({ lat, lon }).applyQuaternion(qk));
+          const ll = toLL(geserBola(unit({ lat, lon }), base.b0, bk));
           return [ll.lon, ll.lat];
         }),
       ),
@@ -291,17 +334,31 @@ const UkuranAsliNegara: React.FC<CineProps> = ({ dur, params = {} }) => {
       }),
       merc,
     );
-    const cA = tengahNegara(base.A.g);
-    const tengah = toLL(unit({ lat: cA.lat, lon: cA.lon }).applyQuaternion(qk));
-    return { fill: extrude(shapes, 0.03), line: borderGeo([g], merc, 0.035), tengah };
+    return { fill: extrude(shapes, 0.03), line: borderGeo([g], merc, 0.052), tengah: { lat: latK, lon: lonK } };
   }, [base, k]);
   const mats = useMemo(
     () => ({
-      ghost: new THREE.LineBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.55 }),
-      target: new THREE.LineBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.85 }),
-      fill: new THREE.MeshStandardMaterial({ color: warna[base?.A.a3 ?? ""] ?? PALET_NEGARA[0], emissive: warna[base?.A.a3 ?? ""] ?? PALET_NEGARA[0], emissiveIntensity: 0.35, transparent: true, opacity: 0.9, roughness: 0.5 }),
-      bFill: new THREE.MeshStandardMaterial({ color: warna[base?.B?.a3 ?? "~ke"] ?? PALET_NEGARA[1], emissive: warna[base?.B?.a3 ?? "~ke"] ?? PALET_NEGARA[1], emissiveIntensity: 0.3, transparent: true, opacity: 0.45, roughness: 0.6, depthWrite: false }),
-      line: new THREE.LineBasicMaterial({ color: "#ffffff" }),
+      ghost: new THREE.LineBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.55, depthWrite: false }),
+      target: new THREE.LineBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.85, depthWrite: false }),
+      fill: new THREE.MeshStandardMaterial({
+        color: warna[base?.A.a3 ?? ""] ?? PALET_NEGARA[0],
+        emissive: warna[base?.A.a3 ?? ""] ?? PALET_NEGARA[0],
+        emissiveIntensity: 0.35,
+        roughness: 0.5,
+        polygonOffset: true,
+        polygonOffsetFactor: 1,
+        polygonOffsetUnits: 1,
+      }),
+      bFill: new THREE.MeshStandardMaterial({
+        color: warna[base?.B?.a3 ?? "~ke"] ?? PALET_NEGARA[1],
+        emissive: warna[base?.B?.a3 ?? "~ke"] ?? PALET_NEGARA[1],
+        emissiveIntensity: 0.3,
+        transparent: true,
+        opacity: 0.45,
+        roughness: 0.6,
+        depthWrite: false,
+      }),
+      line: new THREE.LineBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.9, depthWrite: false }),
     }),
     [accent, warna, base],
   );
@@ -335,7 +392,7 @@ const UkuranAsliNegara: React.FC<CineProps> = ({ dur, params = {} }) => {
       return new THREE.Vector3(x, 0.05, -y);
     };
     const geser = intiNegara(base.A).map((poly) => poly.map((ring) => ring.map(([lon, lat]) => {
-      const ll = toLL(unit({ lat, lon }).applyQuaternion(base.q));
+      const ll = toLL(geserBola(unit({ lat, lon }), base.b0, base.b1));
       return [ll.lon, ll.lat];
     })));
     const pts = titikSubjek(geser, ke, 220);
@@ -348,7 +405,29 @@ const UkuranAsliNegara: React.FC<CineProps> = ({ dur, params = {} }) => {
     return pts;
   }, [base]);
   const tTibaCam = Math.max(1.6, dur * 0.72);
-  const arahan = useArahan(subjek, { jenis: "peta", hud: !!params.hud, isiKali: 0.95, batas: BATAS_MERCATOR, subjekAkhir: subjekTujuan, pindahMulai: 0.9, pindahSelesai: tTibaCam });
+  const subjekPada = useMemo(() => {
+    if (!base) return null;
+    return (tt: number) => {
+      const kk = ease(Math.min(1, Math.max(0, (tt - 0.9) / Math.max(0.2, tTibaCam - 0.9))));
+      let lonK = base.cA.lon + base.dLon * kk;
+      if (lonK > 180) lonK -= 360;
+      if (lonK < -180) lonK += 360;
+      const latK = mercLat(base.my0 + (base.my1 - base.my0) * kk);
+      const bk = basisBola({ lat: latK, lon: lonK });
+      const pts = base.intiUnit.map((u) => {
+        const ll = toLL(geserBola(u, base.b0, bk));
+        const [x, y] = merc(ll.lon, ll.lat);
+        return new THREE.Vector3(x, 0.05, -y);
+      });
+      if (!base.B && kk >= 0.999) pts.push(new THREE.Vector3(base.b[0], 0.05, base.b[1]));
+      return pts;
+    };
+  }, [base, tTibaCam]);
+  // lintas benua untuk negara kecil (mis. Inggris → Kalimantan): kamera sedikit menjauh secara sinematik di puncak terbang
+  // agar konteks benua terlihat jelas & laju geser peta tetap mulus di 30 fps (anti-strobing / anti-kedip)
+  const jarakTerbang = base ? Math.hypot(base.dLon, base.my1 - base.my0) : 0;
+  const isiTerbang = Math.min(0.62, 0.24 + Math.max(0, jarakTerbang - 30) * 0.0045);
+  const arahan = useArahan(subjek, { jenis: "peta", hud: !!params.hud, isiKali: 0.95, batas: BATAS_MERCATOR, subjekPada, isiTerbang, subjekAkhir: base?.B ? subjekTujuan : null, pindahMulai: 0.9, pindahSelesai: tTibaCam });
   if (!base || !moving || !benderaSiap) return null;
   const lift = 0.02 + 0.12 * Math.sin(Math.PI * k);
   const [mx, my] = merc(moving.tengah.lon, moving.tengah.lat);
@@ -366,8 +445,8 @@ const UkuranAsliNegara: React.FC<CineProps> = ({ dur, params = {} }) => {
       {lab && namaB ? <LabelNegara at={[bx, 0.05, -by]} nama={namaB} warna={warna[base.B?.a3 ?? "~ke"]} a3={base.B?.a3 ?? null} k={ramp(t, 0.2, 0.6) * (1 - ramp(t, tTiba - 0.25, tTiba))} /> : null}
       {lab ? <LabelNegara at={[mx, lift + 0.06, -my]} nama={base.A.id ?? base.A.n} warna={warna[base.A.a3]} a3={base.A.a3} k={k <= 0.0001 ? ramp(t, 0.15, 0.45) * (1 - ramp(t, 0.6, 0.85)) : k >= 0.9999 ? ramp(t, tTiba + 0.05, tTiba + 0.4) : 0} /> : null}
       <lineSegments geometry={base.ghost} material={mats.ghost} />
-      <mesh geometry={moving.fill} material={mats.fill} position={[0, 0.02 + 0.12 * Math.sin(Math.PI * k), 0]} castShadow />
-      <lineSegments geometry={moving.line} material={mats.line} position={[0, 0.02 + 0.12 * Math.sin(Math.PI * k), 0]} />
+      <mesh geometry={moving.fill} material={mats.fill} position={[0, 0.03 + 0.12 * Math.sin(Math.PI * k), 0]} />
+      <lineSegments geometry={moving.line} material={mats.line} position={[0, 0.03 + 0.12 * Math.sin(Math.PI * k), 0]} />
     </GeoPanggung>
   );
 };

@@ -28,6 +28,7 @@
         <button class="btn primary" id="btn-new">＋ Buat proyek baru</button>
       </div>
     </header>
+    <div id="stale-banner" class="stale-banner" hidden></div>
     <main id="view" class="view"></main>
 
     <!-- popup pertama saat "Buat proyek baru" ditekan -->
@@ -64,7 +65,7 @@
         <ol class="help-steps">
           <li><b>1 · Naskah (AI)</b><span>Kamu cukup tulis judul. AI meriset fakta dan menyusun naskah beserta arahan visual 3D (±2–5 menit).</span></li>
           <li><b>2 · Suara (Kamu)</b><span>Salin teks narasi, lalu rekam suaramu sendiri atau buat lewat aplikasi suara/TTS favoritmu (seperti ElevenLabs atau layanan TTS lainnya), lalu unggah file MP3-nya. <i>Punya MP3 siap pakai? Langsung pilih jalur "Sudah punya file suara MP3" agar lebih cepat!</i></span></li>
-          <li><b>3 · Animasi &amp; Render (AI)</b><span>AI menyalin suara jadi subtitle per kata, membangun seluruh adegan 3D, memilih musik &amp; SFX, lalu merender video 9:16 otomatis (±20–60 menit).</span></li>
+          <li><b>3 · Animasi &amp; Render (AI + Tinjau Storyboard)</b><span>AI menyalin suara jadi subtitle per kata, membangun seluruh adegan 3D, memilih musik &amp; SFX, lalu membuat <b>Storyboard</b> (3 gambar/adegan) untuk kamu setujui sebelum mesin merender video 9:16 otomatis.</span></li>
           <li><b>4 · Tinjau &amp; Revisi (Kamu + AI)</b><span>Tonton videonya langsung di studio. Kalau ada adegan yang ingin diubah, cukup ketik revisinya dalam bahasa sehari-hari.</span></li>
           <li><b>5 · Final &amp; Siap Unggah (Kamu)</b><span>Setujui hasil akhir. Video MP4, subtitle SRT, cover, serta teks judul &amp; caption siap unggah tersimpan rapi di folder <code>output</code>.</span></li>
         </ol>
@@ -118,6 +119,16 @@
           <p class="muted">Memeriksa file sisa uji coba yang sudah tidak terpakai (lebih dari 24 jam). Video final, proyek aktif, pustaka suara, dan model 3D <b>tidak pernah disentuh</b>.</p>
           <div id="settings-bersih"></div>
           <div class="inline mt-10"><button type="button" class="btn" id="bersih-cek">Periksa ulang</button><button type="button" class="btn primary" id="bersih-hapus" hidden>🧹 Bersihkan</button><span id="bersih-msg" class="muted"></span></div>
+        </section>
+        <section class="set-sec set-tab-off" id="sec-autopilot" data-set-panel="sistem">
+          <h3>⚡ Otomatisasi Langkah 3 (Auto-Pilot)</h3>
+          <p class="muted">Saat aktif, begitu Storyboard lolos 100% bersih (0 masalah, 0 kedip), studio otomatis melanjutkan ke render penuh, Self-Healing QA, sampai video terbit di Langkah 4 tanpa berhenti menunggu klik manual.</p>
+          <div id="settings-autopilot"></div>
+        </section>
+        <section class="set-sec set-tab-off" id="sec-preflight" data-set-panel="sistem">
+          <h3>🩺 Preflight kesiapan render (3 detik)</h3>
+          <p class="muted">Memeriksa cepat font lokal offline, aset Bumi, kunci proses render, RAM/paralel aman, dan ruang disk sebelum Langkah 3 berjalan.</p>
+          <div id="settings-preflight"></div>
         </section>
         <section class="set-sec set-tab-off" id="sec-mesin" data-set-panel="sistem">
           <h3>🖥 Kesiapan komputer &amp; GPU</h3>

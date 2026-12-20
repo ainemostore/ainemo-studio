@@ -38,11 +38,27 @@ const selFootage = (k: number) => {
   return r >= 1 && r <= 11 && c >= 1 && c <= 8;
 };
 
-/** Vektor gerak kasar integer ±3 px (tanpa diam) untuk mendeteksi gerak searah halus (riak air, panah, teks geser). */
+/** Zona kotak subtitle (centerY=1560 px ≈ baris 11–14, kolom 1–7): hanya dilewati pada ±1 frame tepat saat pergantian
+ *  kata/halaman subtitle agar kilasan outline teks putih/kuning di atas latar 3D bergerak tidak memicu false positive. */
+const selSubtitle = (k: number) => {
+  const r = Math.floor(k / KOLOM);
+  const c = k % KOLOM;
+  return r >= 11 && r <= 14 && c >= 1 && c <= 7;
+};
+
+/** Vektor gerak dekat integer ±3 px (tanpa diam) untuk gerak halus (riak air, panah, teks geser). */
 const VEK_KASAR: [number, number][] = [];
 for (let dy = -3; dy <= 3; dy++)
   for (let dx = -3; dx <= 3; dx++)
     if (dx !== 0 || dy !== 0) VEK_KASAR.push([dx, dy]);
+/** Vektor gerak pan cepat ±24 px (langkah 2 hingga ±16, langkah 4 untuk ±20..±24) untuk pan kamera mulus lintas benua/panggung. */
+const VEK_PAN: [number, number][] = [];
+for (let dy = -16; dy <= 16; dy += 2)
+  for (let dx = -16; dx <= 16; dx += 2)
+    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) VEK_PAN.push([dx, dy]);
+for (let dy = -24; dy <= 24; dy += 4)
+  for (let dx = -24; dx <= 24; dx += 4)
+    if (Math.abs(dx) > 16 || Math.abs(dy) > 16) VEK_PAN.push([dx, dy]);
 
 /** Baca kecerahan piksel dengan interpolasi bilinear (mendukung kecepatan pecahan mis. 0,5 atau 1,5 px/frame). */
 const sampleBilinear = (buf: Uint8Array, base: number, fx: number, fy: number): number => {
@@ -94,14 +110,58 @@ const patchErrSub = (buf: Uint8Array, p: number, c: number, q: number, cx: numbe
   return cnt >= 9 ? e / (2 * cnt) : 999;
 };
 
+type HasilSel = { asli: number; vx: number; vy: number; cocok: boolean; pts: [number, number][] };
+
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+/** Apakah posisi (fx, fy) merupakan lapisan statis (teks HUD / subtitle / logo) yang diam di ketiga frame p, c, q? */
+const statisDi = (buf: Uint8Array, p: number, c: number, q: number, fx: number, fy: number) => {
+  const vp = sampleBilinear(buf, p, fx, fy);
+  const vc = sampleBilinear(buf, c, fx, fy);
+  const vq = sampleBilinear(buf, q, fx, fy);
+  return Math.abs(vp - vc) <= SAMA && Math.abs(vc - vq) <= SAMA;
+};
+
+/** Hitung piksel kedip asli memakai vektor pan (vx, vy); pada mode konsensus global (`modeGlobal`), piksel di batas oklusi
+ *  (masuk/keluar balik teks HUD/subtitle/tepi layar) diakui halus bila sisi lain cocok atau satu-satunya sisi tertutup statis. */
+const hitungDenganVektor = (buf: Uint8Array, p: number, c: number, q: number, pts: [number, number][], vx: number, vy: number, modeGlobal: boolean) => {
+  let asli = 0;
+  for (const [x, y] of pts) {
+    const px = x - vx;
+    const py = y - vy;
+    const nx = x + vx;
+    const ny = y + vy;
+    const inP = px >= 0 && px <= W - 1 && py >= 0 && py <= H - 1;
+    const inN = nx >= 0 && nx <= W - 1 && ny >= 0 && ny <= H - 1;
+    if (!inP && !inN) continue;
+    const vc = buf[c + y * W + x];
+    const dp = inP ? jarakSubPiksel(buf, p, px, py, vc) : 0;
+    const dq = inN ? jarakSubPiksel(buf, q, nx, ny, vc) : 0;
+    if (inP && inN) {
+      // mode lokal: wajib cocok dua arah; mode pan global terkonfirmasi: kedip asli gagal di KEDUA arah (dp > BEDA && dq > BEDA)
+      if (modeGlobal ? dp > BEDA && dq > BEDA : dp > BEDA || dq > BEDA) asli++;
+    } else if (modeGlobal) {
+      // tepi layar: satu sisi sudah keluar layar; hanya hitung kedip bila sisi dalam layar tidak tertutup HUD statis dan tetap meleset
+      const fx = inP ? px : nx;
+      const fy = inP ? py : ny;
+      if ((inP ? dp : dq) > BEDA && !statisDi(buf, p, c, q, fx, fy)) asli++;
+    }
+  }
+  return asli;
+};
+
 /**
- * PEREDAM FALSE POSITIVE GERAK SEARAH HALUS (keputusan pemilik 2026-12-19):
+ * PEREDAM FALSE POSITIVE GERAK SEARAH HALUS (keputusan pemilik 2026-12-19; diperluas pan cepat & oklusi HUD 2026-12-20):
  * hanya dijalankan pada sel yang lolos ambang awal (overhead sangat kecil). Mencari vektor geser searah (vx, vy)
  * sub-piksel di sekitar pusat massa piksel pemicu. Syarat asimetri keras: arah maju (+v) wajib jauh lebih cocok
  * daripada diam (0,0) MAUPUN arah balik (-v) — sehingga kedip asli (z-fighting diam/bergerak, shadow acne bergaris)
  * yang simetris/berlawanan TIDAK PERNAH diredam.
  */
-const hitungKedipAsliDiSel = (buf: Uint8Array, p: number, c: number, q: number, x0: number, y0: number): number => {
+const analisaSel = (buf: Uint8Array, p: number, c: number, q: number, x0: number, y0: number): HasilSel => {
   const pts: [number, number][] = [];
   for (let y = y0; y < y0 + CH; y++) {
     for (let x = x0; x < x0 + CW; x++) {
@@ -112,7 +172,7 @@ const hitungKedipAsliDiSel = (buf: Uint8Array, p: number, c: number, q: number, 
       if (Math.abs(vp - vq) <= SAMA && Math.min(Math.abs(vc - vp), Math.abs(vc - vq)) > BEDA) pts.push([x, y]);
     }
   }
-  if (!pts.length) return 0;
+  if (!pts.length) return { asli: 0, vx: 0, vy: 0, cocok: false, pts };
   let sx = 0;
   let sy = 0;
   for (const [x, y] of pts) {
@@ -121,6 +181,9 @@ const hitungKedipAsliDiSel = (buf: Uint8Array, p: number, c: number, q: number, 
   }
   const mx = Math.round(sx / pts.length);
   const my = Math.round(sy / pts.length);
+  // pastikan pusat patch tetap di dalam sel sekaligus cukup jauh dari tepi untuk pan besar
+  const pcx = Math.max(x0 + 4, Math.min(x0 + CW - 5, mx));
+  const pcy = Math.max(y0 + 4, Math.min(y0 + CH - 5, my));
   const R = 3;
   const m0 = patchErrSub(buf, p, c, q, mx, my, R, 0, 0);
   let bestVx = 0;
@@ -134,6 +197,39 @@ const hitungKedipAsliDiSel = (buf: Uint8Array, p: number, c: number, q: number, 
       bestVy = dy;
     }
   }
+  // tahap 2 (pan cepat ±10 px, mis. kamera geser lintas benua): hanya bila tahap 1 belum ketemu kecocokan sangat erat
+  if (bestErr > m0 * 0.45) {
+    let panVx = 0;
+    let panVy = 0;
+    let panErr = bestErr;
+    for (const [dx, dy] of VEK_PAN) {
+      const e = patchErrSub(buf, p, c, q, pcx, pcy, 4, dx, dy);
+      if (e < panErr) {
+        panErr = e;
+        panVx = dx;
+        panVy = dy;
+      }
+    }
+    if (panVx !== 0 || panVy !== 0) {
+      // haluskan ±1 px di sekitar pemenang pan kasar
+      for (const dy of [-1, 0, 1]) {
+        for (const dx of [-1, 0, 1]) {
+          const vx = panVx + dx;
+          const vy = panVy + dy;
+          const e = patchErrSub(buf, p, c, q, pcx, pcy, 4, vx, vy);
+          if (e < bestErr) {
+            bestErr = e;
+            bestVx = vx;
+            bestVy = vy;
+          }
+        }
+      }
+    }
+  }
+  const panBesar = Math.abs(bestVx) > 3 || Math.abs(bestVy) > 3;
+  const cxR = panBesar ? pcx : mx;
+  const cyR = panBesar ? pcy : my;
+  const RR = panBesar ? 4 : R;
   const candBase: [number, number][] = bestVx === 0 && bestVy === 0 ? [[0, 0]] : [[bestVx, bestVy], [0, 0]];
   for (const [bx, by] of candBase) {
     for (const dy of [-0.5, 0, 0.5]) {
@@ -141,7 +237,7 @@ const hitungKedipAsliDiSel = (buf: Uint8Array, p: number, c: number, q: number, 
         const vx = bx + dx;
         const vy = by + dy;
         if (vx === 0 && vy === 0) continue;
-        const e = patchErrSub(buf, p, c, q, mx, my, R, vx, vy);
+        const e = patchErrSub(buf, p, c, q, cxR, cyR, RR, vx, vy);
         if (e < bestErr) {
           bestErr = e;
           bestVx = vx;
@@ -150,58 +246,92 @@ const hitungKedipAsliDiSel = (buf: Uint8Array, p: number, c: number, q: number, 
       }
     }
   }
-  if (bestVx === 0 && bestVy === 0) return pts.length;
-  const oppErr = patchErrSub(buf, p, c, q, mx, my, R, -bestVx, -bestVy);
-  if (!(bestErr < m0 * 0.65 && bestErr < oppErr * 0.65)) return pts.length;
-  let asli = 0;
-  for (const [x, y] of pts) {
-    const px = x - bestVx;
-    const py = y - bestVy;
-    const nx = x + bestVx;
-    const ny = y + bestVy;
-    if (px < 0 || px > W - 1 || py < 0 || py > H - 1 || nx < 0 || nx > W - 1 || ny < 0 || ny > H - 1) continue;
-    const vc = buf[c + y * W + x];
-    if (Math.max(jarakSubPiksel(buf, p, px, py, vc), jarakSubPiksel(buf, q, nx, ny, vc)) > BEDA) asli++;
+  if (bestVx === 0 && bestVy === 0) return { asli: pts.length, vx: 0, vy: 0, cocok: false, pts };
+  const m0Ref = panBesar ? patchErrSub(buf, p, c, q, cxR, cyR, RR, 0, 0) : m0;
+  const oppErr = patchErrSub(buf, p, c, q, cxR, cyR, RR, -bestVx, -bestVy);
+  if (!(bestErr < m0Ref * 0.65 && bestErr < oppErr * 0.65)) return { asli: pts.length, vx: 0, vy: 0, cocok: false, pts };
+  const asli = hitungDenganVektor(buf, p, c, q, pts, bestVx, bestVy, false);
+  return { asli, vx: bestVx, vy: bestVy, cocok: true, pts };
+};
+
+/**
+ * Periksa satu frame (p, c, q) 2-tahap (dipakai bersama oleh `cariKedipBuf` & `kedipDariGambar`):
+ *  1) Analisa vektor gerak searah per sel (`analisaSel`).
+ *  2) Bila ≥ 3 sel di frame ini mengonfirmasi pan kamera global yang seragam (mis. geser peta lintas benua), sel tersisa
+ *     yang tertutup HUD/subtitle statis atau di tepi layar dicek ulang memakai vektor pan konsensus + aturan oklusi statis.
+ *     Kedip asli (z-fighting / shadow acne, diam maupun ikut bergerak) tetap gagal mencocokkan piksel → 100 % tertangkap.
+ */
+const periksaFrame = (buf: Uint8Array, p: number, c: number, q: number, out: Uint8Array, hit: Float32Array, lewatiSel?: (s: number) => boolean) => {
+  const per = CW * CH;
+  hit.fill(0);
+  for (let y = 0; y < H; y++) {
+    const r = Math.floor(y / CH) * KOLOM;
+    for (let x = 0; x < W; x++) {
+      const k = y * W + x;
+      const vp = buf[p + k];
+      const vc = buf[c + k];
+      const vq = buf[q + k];
+      if (Math.abs(vp - vq) <= SAMA && Math.min(Math.abs(vc - vp), Math.abs(vc - vq)) > BEDA) hit[r + Math.floor(x / CW)]++;
+    }
   }
-  return asli;
+  const hasil = new Map<number, HasilSel>();
+  const konfirm: { r: number; vx: number; vy: number }[] = [];
+  for (let s = 0; s < out.length; s++) {
+    if (hit[s] / per <= SEL || lewatiSel?.(s)) continue;
+    const h = analisaSel(buf, p, c, q, (s % KOLOM) * CW, Math.floor(s / KOLOM) * CH);
+    hasil.set(s, h);
+    if (h.cocok) konfirm.push({ r: Math.floor(s / KOLOM), vx: h.vx, vy: h.vy });
+    out[s] = h.asli / per > SEL ? 1 : 0;
+  }
+  if (konfirm.length >= 3) {
+    const mvx = median(konfirm.map((x) => x.vx));
+    const mvy = median(konfirm.map((x) => x.vy));
+    const sepakat = konfirm.filter((x) => Math.hypot(x.vx - mvx, x.vy - mvy) <= 2.5);
+    if (sepakat.length >= 3 && sepakat.length >= konfirm.length * 0.6) {
+      const atas = sepakat.filter((x) => x.r < BARIS / 2);
+      const bawah = sepakat.filter((x) => x.r >= BARIS / 2);
+      const vAtas: [number, number] = atas.length >= 2 ? [median(atas.map((x) => x.vx)), median(atas.map((x) => x.vy))] : [mvx, mvy];
+      const vBawah: [number, number] = bawah.length >= 2 ? [median(bawah.map((x) => x.vx)), median(bawah.map((x) => x.vy))] : [mvx, mvy];
+      for (const [s, h] of hasil) {
+        if (!out[s]) continue;
+        const [gvx, gvy] = Math.floor(s / KOLOM) < BARIS / 2 ? vAtas : vBawah;
+        const asli = hitungDenganVektor(buf, p, c, q, h.pts, gvx, gvy, true);
+        if (asli / per <= SEL) out[s] = 0;
+      }
+    }
+  }
 };
 
 /** Inti pemindai kedip pada buffer abu-abu mentah 135×240 (dipakai `cariKedip` & uji otomatis tanpa perlu ffmpeg). */
-export const cariKedipBuf = (buf: Uint8Array, fps: number, kecuali: [number, number][] = [], footage: [number, number][] = []): Kedip[] => {
+export const cariKedipBuf = (
+  buf: Uint8Array,
+  fps: number,
+  kecuali: [number, number][] = [],
+  footage: [number, number][] = [],
+  gantiSubtitle: [number, number][] = [],
+): Kedip[] => {
   const N = W * H;
   const n = Math.floor(buf.length / N);
   const dilewati = new Uint8Array(n);
   for (const [a, b] of kecuali) for (let i = Math.max(0, a); i <= Math.min(n - 1, b); i++) dilewati[i] = 1;
   const adaFootage = new Uint8Array(n);
   for (const [a, b] of footage) for (let i = Math.max(0, a); i <= Math.min(n - 1, b); i++) adaFootage[i] = 1;
+  const adaSub = new Uint8Array(n);
+  for (const [a, b] of gantiSubtitle) for (let i = Math.max(0, a); i <= Math.min(n - 1, b); i++) adaSub[i] = 1;
   // flag[i][sel] = sel berkedip di frame i
   const flag: Uint8Array[] = [];
   const hit = new Float32Array(KOLOM * BARIS);
-  const per = CW * CH;
   for (let i = 1; i < n - 1; i++) {
     const f = new Uint8Array(KOLOM * BARIS);
-    if (!dilewati[i]) {
-      hit.fill(0);
-      const p = (i - 1) * N;
-      const c = i * N;
-      const q = (i + 1) * N;
-      for (let y = 0; y < H; y++) {
-        const r = Math.floor(y / CH) * KOLOM;
-        for (let x = 0; x < W; x++) {
-          const k = y * W + x;
-          const vp = buf[p + k];
-          const vc = buf[c + k];
-          const vq = buf[q + k];
-          if (Math.abs(vp - vq) <= SAMA && Math.min(Math.abs(vc - vp), Math.abs(vc - vq)) > BEDA) hit[r + Math.floor(x / CW)]++;
-        }
-      }
-      for (let s = 0; s < f.length; s++) {
-        if (hit[s] / per <= SEL || (adaFootage[i] && selFootage(s))) continue;
-        // verifikasi gerak searah halus (riak air, panah, teks geser) agar tidak salah dianggap kedip
-        const asli = hitungKedipAsliDiSel(buf, p, c, q, (s % KOLOM) * CW, Math.floor(s / KOLOM) * CH);
-        f[s] = asli / per > SEL ? 1 : 0;
-      }
-    }
+    const skip =
+      adaFootage[i] && adaSub[i]
+        ? (s: number) => selFootage(s) || selSubtitle(s)
+        : adaFootage[i]
+          ? selFootage
+          : adaSub[i]
+            ? selSubtitle
+            : undefined;
+    if (!dilewati[i]) periksaFrame(buf, (i - 1) * N, i * N, (i + 1) * N, f, hit, skip);
     flag.push(f);
   }
   // jendela 1 detik bergeser ½ detik; jendela yang bersambung digabung jadi satu temuan
@@ -230,18 +360,26 @@ export const cariKedipBuf = (buf: Uint8Array, fps: number, kecuali: [number, num
   return temuan;
 };
 
-/** `kecuali` = rentang frame [a, b] yang tidak diperiksa (transisi adegan); `footage` = rentang adegan berklip video */
-export const cariKedip = (mp4: string, fps: number, kecuali: [number, number][] = [], footage: [number, number][] = []): Kedip[] => {
+/** `kecuali` = rentang frame [a, b] yang tidak diperiksa (transisi adegan); `footage` = rentang adegan berklip video; `gantiSubtitle` = ±1 frame pergantian kata/halaman subtitle */
+export const cariKedip = (mp4: string, fps: number, kecuali: [number, number][] = [], footage: [number, number][] = [], gantiSubtitle: [number, number][] = []): Kedip[] => {
   const buf = execFileSync("ffmpeg", ["-v", "error", "-i", mp4, "-vf", `scale=${W}:${H}:flags=area,format=gray`, "-f", "rawvideo", "-"], { maxBuffer: 1 << 30 });
-  return cariKedipBuf(buf, fps, kecuali, footage);
+  return cariKedipBuf(buf, fps, kecuali, footage, gantiSubtitle);
 };
 
 const dtk = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
 
 /** jalankan pemeriksa, tulis laporan JSON, cetak ✖ per temuan; kembalikan jumlah temuan */
-export const periksaKedip = (mp4: string, fps: number, kecuali: [number, number][], laporan: string, log: (s: string) => void, footage: [number, number][] = []) => {
+export const periksaKedip = (
+  mp4: string,
+  fps: number,
+  kecuali: [number, number][],
+  laporan: string,
+  log: (s: string) => void,
+  footage: [number, number][] = [],
+  gantiSubtitle: [number, number][] = [],
+) => {
   log("• pemeriksa kedip: memindai bagian yang berkedip…");
-  const t = cariKedip(mp4, fps, kecuali, footage);
+  const t = cariKedip(mp4, fps, kecuali, footage, gantiSubtitle);
   writeFileSync(laporan, JSON.stringify({ at: new Date().toISOString(), video: mp4, jumlah: t.length, temuan: t }, null, 2), "utf8");
   if (!t.length) {
     log("✔ pemeriksa kedip: tidak ada bagian yang berkedip");
@@ -254,20 +392,24 @@ export const periksaKedip = (mp4: string, fps: number, kecuali: [number, number]
 };
 
 /**
- * KEDIP DARI 3 GAMBAR DIAM BERURUTAN (ide di-ACC pemilik 2026-12-19): dipakai `still` — tiap adegan dirender 3 frame
- * berurutan (f, f+1, f+2), lalu dihitung sel yang bolak-balik dengan aturan yang sama seperti pemindai video. Kedip
- * ketahuan dalam ±1 menit sebelum render penuh. Dilaporkan bila ≥ 2 sel berkedip (satu sel bisa kebetulan).
+ * KEDIP DARI 3 GAMBAR DIAM BERURUTAN (ide di-ACC pemilik 2026-12-19; diperkuat peredam gerak searah + area scale 2026-12-20):
+ * dipakai `still` & `storyboard` — tiap adegan dirender 3 frame berurutan (f, f+1, f+2), lalu dihitung sel yang bolak-balik
+ * dengan logika & peredam gerak searah yang SAMA PERSIS dengan pemindai video (`hitungKedipAsliDiSel`).
+ * Dilaporkan bila ≥ 2 sel berkedip (satu sel bisa kebetulan).
  */
-const abuDariPng = (f: string) => execFileSync("ffmpeg", ["-v", "error", "-i", f, "-vf", `scale=${W}:${H},format=gray`, "-f", "rawvideo", "-"], { maxBuffer: W * H * 4 });
+const abuDariPng = (f: string) => execFileSync("ffmpeg", ["-v", "error", "-i", f, "-vf", `scale=${W}:${H}:flags=area,format=gray`, "-f", "rawvideo", "-"], { maxBuffer: W * H * 4 });
 export const kedipDariGambar = (a: string, b: string, c: string): string[] => {
   const [A, B, C] = [abuDariPng(a), abuDariPng(b), abuDariPng(c)];
-  const hit = new Array<number>(KOLOM * BARIS).fill(0);
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) {
-      const i = y * W + x;
-      if (Math.abs(B[i] - A[i]) > BEDA && Math.abs(C[i] - A[i]) < SAMA) hit[Math.min(BARIS - 1, Math.floor(y / CH)) * KOLOM + Math.min(KOLOM - 1, Math.floor(x / CW))]++;
-    }
-  const sel = hit.map((n, k) => ({ k, kedip: n / (CW * CH) > SEL })).filter((x) => x.kedip);
+  const N = W * H;
+  const buf = new Uint8Array(N * 3);
+  buf.set(A, 0);
+  buf.set(B, N);
+  buf.set(C, N * 2);
+  const out = new Uint8Array(KOLOM * BARIS);
+  const hit = new Float32Array(KOLOM * BARIS);
+  periksaFrame(buf, 0, N, N * 2, out, hit);
+  const sel: number[] = [];
+  for (let s = 0; s < out.length; s++) if (out[s]) sel.push(s);
   if (sel.length < 2) return [];
-  return [...new Set(sel.map(({ k }) => namaPosisi(Math.floor(k / KOLOM), k % KOLOM)))];
+  return [...new Set(sel.map((k) => namaPosisi(Math.floor(k / KOLOM), k % KOLOM)))];
 };

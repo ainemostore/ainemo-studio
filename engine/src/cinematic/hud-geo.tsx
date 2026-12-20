@@ -5,26 +5,13 @@
  * teks liar, tetapi tetap ikut cek tabrakan dengan subtitle (`data-qa-label`).
  * Plus <TembusAwan>: kamera menembus lapisan awan (transisi dari angkasa ke medan tanpa potongan terlihat).
  */
-import { loadFont as loadJakarta } from "@remotion/google-fonts/PlusJakartaSans";
-import { loadFont as loadMono } from "@remotion/google-fonts/JetBrainsMono";
 import React from "react";
 import { AbsoluteFill } from "remotion";
+import { FONT_JAKARTA, FONT_MONO } from "../fonts.ts";
 import { clamp01, easeInOut, rnd } from "./look.ts";
 
-const jakarta = (() => {
-  try {
-    return loadJakarta("normal", { weights: ["600", "800"], subsets: ["latin"] }).fontFamily;
-  } catch {
-    return "Plus Jakarta Sans";
-  }
-})();
-const mono = (() => {
-  try {
-    return loadMono("normal", { weights: ["500", "700"], subsets: ["latin"] }).fontFamily;
-  } catch {
-    return "JetBrains Mono";
-  }
-})();
+const jakarta = FONT_JAKARTA();
+const mono = FONT_MONO();
 
 /** 193 → "193", 12262 → "12.262", 3.5 → "3,5" (format Indonesia) */
 export const angkaID = (v: number, desimal = 0) =>
@@ -46,7 +33,20 @@ export const HudData: React.FC<{ isi: HudIsi; muncul: number; hitung: number; ac
   if (muncul <= 0.001) return null;
   const m = easeInOut(clamp01(muncul));
   const slide = (1 - m) * -40;
-  const nilai = isi.angka !== undefined ? isi.angka * easeInOut(clamp01(hitung)) : null;
+  // kuantisasi hitungan ke 10 langkah rapi (~4-6 frame per langkah) agar digit tidak bergetar kacau 30 fps / memicu kedip QA (2026-12-20)
+  const pRaw = easeInOut(clamp01(hitung));
+  const pStep = pRaw >= 0.99 ? 1 : Math.max(0.08, Math.floor(pRaw * 10) / 10);
+  const nilai = (() => {
+    if (isi.angka === undefined) return null;
+    if (pStep >= 1) return isi.angka;
+    const raw = isi.angka * pStep;
+    const des = isi.desimal ?? 0;
+    if (des > 0) return raw;
+    // bulatkan angka besar ke kelipatan rapi selama naik agar digit belakang tidak berkedip liar
+    const abs = Math.abs(isi.angka);
+    const bulat = abs >= 100000 ? 10000 : abs >= 10000 ? 1000 : abs >= 1000 ? 100 : abs >= 100 ? 10 : 1;
+    return Math.round(raw / bulat) * bulat;
+  })();
   const besar = isi.teks ?? (nilai !== null ? angkaID(nilai, isi.desimal ?? 0) : "");
   return (
     <AbsoluteFill style={{ pointerEvents: "none" }}>

@@ -218,4 +218,6 @@ export type Manifest = {
   transisi?: { tolak?: string[]; suka?: string[] };
   /** SFX aksi otomatis (gerak tokoh + benda → bunyi pustaka di detik sentuhan; scripts/lib/sfx-aksi.ts, 2026-12-19) */
   sfxAksi?: { frame: number; file: string; volume: number; id: string }[];
+  /** Self-Healing Lapis 2 (2026-12-20): daftar id adegan yang dirender dengan Mode Render Aman (tanpa blur/grain/ao berlebih) */
+  renderAman?: string[];
 };

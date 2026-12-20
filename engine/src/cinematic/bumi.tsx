@@ -11,7 +11,7 @@ import { useThree } from "@react-three/fiber";
 import React, { useEffect, useMemo, useState } from "react";
 import { cancelRender, continueRender, delayRender, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import * as THREE from "three";
-import { bboxOf, DEM_URL, demPath, demTilesKotak, lat2ty, lon2tx, tengahNegara, type Box, type Negara } from "./geo-core.ts";
+import { bboxOf, demPath, demTilesKotak, lat2ty, lon2tx, tengahNegara, type Box, type Negara } from "./geo-core.ts";
 import { borderGeo, extrude, load, lonLatVec, shapesOf, worldProj, type Proj } from "./geo.tsx";
 import { glowTex } from "./look.ts";
 import { BUMI_FILES, GURUN, rampWarna, riakTex, satSampler, warnaLaut, teksturLaut } from "./citra-bumi.ts";
@@ -30,23 +30,38 @@ const loadBumiTex = () => {
   if (!texPromise) {
     const loader = new THREE.TextureLoader();
     const one = (k: keyof typeof BUMI_FILES) =>
-      new Promise<[string, THREE.Texture]>((ok, bad) =>
-        loader.load(
-          staticFile(BUMI_FILES[k]),
-          (t) => {
-            t.colorSpace = k === "siang" || k === "malam" ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-            t.anisotropy = 8;
-            t.wrapS = THREE.RepeatWrapping;
-            ok([k, t]);
-          },
-          undefined,
-          () => bad(new Error(`citra Bumi ${BUMI_FILES[k]} belum ada — jalankan still/render lewat studio agar terunduh otomatis`)),
-        ),
-      );
-    texPromise = Promise.all((Object.keys(BUMI_FILES) as (keyof typeof BUMI_FILES)[]).map(one)).then((xs) => {
-      texSiap = Object.fromEntries(xs) as BumiTex;
-      return texSiap;
-    });
+      new Promise<[string, THREE.Texture]>((ok, bad) => {
+        let n = 0;
+        const base = staticFile(BUMI_FILES[k]);
+        const coba = () => {
+          n++;
+          loader.load(
+            n === 1 ? base : `${base}${base.includes("?") ? "&" : "?"}r=${n}`,
+            (t) => {
+              t.colorSpace = k === "siang" || k === "malam" ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+              t.anisotropy = 8;
+              t.wrapS = THREE.RepeatWrapping;
+              ok([k, t]);
+            },
+            undefined,
+            () => {
+              if (n < 3) setTimeout(coba, 280 * n);
+              else bad(new Error(`citra Bumi ${BUMI_FILES[k]} belum ada — jalankan still/render lewat studio agar terunduh otomatis`));
+            },
+          );
+        };
+        coba();
+      });
+    texPromise = Promise.all((Object.keys(BUMI_FILES) as (keyof typeof BUMI_FILES)[]).map(one))
+      .then((xs) => {
+        texSiap = Object.fromEntries(xs) as BumiTex;
+        return texSiap;
+      })
+      .catch((e) => {
+        // jangan mengunci error sementara di cache
+        texPromise = null;
+        throw e;
+      });
   }
   return texPromise;
 };
@@ -252,15 +267,29 @@ export const loadDemBox = (box: Box, zoomMaks = 11): Promise<DemBox> => {
   for (let x = t.tx0; x <= t.tx1; x++)
     for (let y = t.ty0; y <= t.ty1; y++)
       jobs.push(
-        new Promise((ok, bad) => {
-          const img = new Image();
+        new Promise((ok) => {
           const wx = ((x % 2 ** t.z) + 2 ** t.z) % 2 ** t.z;
-          img.onload = () => {
-            ctx.drawImage(img, (x - t.tx0) * 256, (y - t.ty0) * 256);
-            ok();
+          const base = staticFile(demPath(t.z, wx, y));
+          let n = 0;
+          const coba = () => {
+            n++;
+            const img = new Image();
+            img.onload = () => {
+              ctx.drawImage(img, (x - t.tx0) * 256, (y - t.ty0) * 256);
+              ok();
+            };
+            img.onerror = () => {
+              if (n < 3) setTimeout(coba, 200 * n);
+              else {
+                // fallback Terrarium elevasi 0 m (R=128, G=0, B=0) bila 1 ubin gagal unduh → render tidak crash
+                ctx.fillStyle = "rgb(128,0,0)";
+                ctx.fillRect((x - t.tx0) * 256, (y - t.ty0) * 256, 256, 256);
+                ok();
+              }
+            };
+            img.src = n === 1 ? base : `${base}${base.includes("?") ? "&" : "?"}r=${n}`;
           };
-          img.onerror = () => bad(new Error(`tile ketinggian ${demPath(t.z, wx, y)} belum ada — jalankan still/render lewat studio agar terunduh otomatis (${DEM_URL})`));
-          img.src = staticFile(demPath(t.z, wx, y));
+          coba();
         }),
       );
   return Promise.all(jobs).then(() => ({ z: t.z, tx0: t.tx0, ty0: t.ty0, w: cv.width, h: cv.height, px: ctx.getImageData(0, 0, cv.width, cv.height).data }));
@@ -799,8 +828,8 @@ export const PetaSatelit: React.FC<{ negara: NegaraG[]; sorot: NegaraG[]; naik: 
   }
   const mats = useMemo(
     () => ({
-      peta: peta ? teksturLaut(new THREE.MeshStandardMaterial({ map: peta.map, bumpMap: peta.bump, bumpScale: 3, roughness: 0.9, metalness: 0, color: warnaPeta }), { skala: 6, cerah: 0.8 }) : null,
-      batas: new THREE.LineBasicMaterial({ color: "#fff4e0", transparent: true, opacity: 0.22 }),
+      peta: peta ? teksturLaut(new THREE.MeshStandardMaterial({ map: peta.map, bumpMap: peta.bump, bumpScale: 1.0, roughness: 0.92, metalness: 0, color: warnaPeta }), { skala: 6, cerah: 0.8 }) : null,
+      batas: new THREE.LineBasicMaterial({ color: "#fff4e0", transparent: true, opacity: 0.22, depthWrite: false }),
       // Atlas 3D modern (2026-12-17): negara terangkat padat seperti keping 3D, sisi sedikit gelap, tepi atas putih bercahaya
       hi: new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 0.32, roughness: 0.38, metalness: 0.05 }),
       hiPer: Object.fromEntries(Object.entries(warnaSorot ?? {}).map(([a3, w]) => [a3, new THREE.MeshStandardMaterial({ color: w, emissive: w, emissiveIntensity: 0.32, roughness: 0.38, metalness: 0.05 })])) as Record<string, THREE.MeshStandardMaterial>,
@@ -808,7 +837,7 @@ export const PetaSatelit: React.FC<{ negara: NegaraG[]; sorot: NegaraG[]; naik: 
     }),
     [peta, accent, warnaSorot, warnaPeta],
   );
-  const borders = useMemo(() => borderGeo(negara.map((x) => x.g), proj, 0.004), [negara, proj]);
+  const borders = useMemo(() => borderGeo(negara.map((x) => x.g), proj, 0.008), [negara, proj]);
   const hi = useMemo(() => negara.filter((x) => set.has(x.a3 + x.n)).map((x) => ({ x, fill: extrude(shapesOf(x.g, proj), 0.07), line: borderGeo([x.g], proj, 0.072) })), [negara, sorot, proj]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!peta || !mats.peta) return null;
   return (

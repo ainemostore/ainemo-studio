@@ -123,7 +123,7 @@ const SceneContent: React.FC<{ scene: ResolvedScene }> = ({ scene }) => {
   );
 };
 
-export const SceneCanvas: React.FC<{ scene: ResolvedScene; slug?: string; kategori?: string }> = ({ scene, slug, kategori }) => {
+export const SceneCanvas: React.FC<{ scene: ResolvedScene; slug?: string; kategori?: string; renderAman?: boolean }> = ({ scene, slug, kategori, renderAman = false }) => {
   const { fps } = useVideoConfig();
   if (scene.spec.cinematic) {
     const Cine = CINEMATIC[scene.spec.cinematic];
@@ -133,7 +133,7 @@ export const SceneCanvas: React.FC<{ scene: ResolvedScene; slug?: string; katego
       );
     return (
       <CineEntry first={scene.from === 0} match={scene.matchIn || !!scene.modernIn} larut={scene.larutIn || (scene.from === 0 && scene.ekor > 0) ? scene.larutIn : undefined} kilat={scene.visual?.masuk === "kilat"}>
-        <SutradaraProvider value={{ rencana: scene.visual, dur: scene.durationInFrames / fps, ekor: scene.ekor / fps, index: scene.index, id: scene.spec.id, mulaiDtk: scene.startSec, slug, kategori }}>
+        <SutradaraProvider value={{ rencana: scene.visual, dur: scene.durationInFrames / fps, ekor: scene.ekor / fps, index: scene.index, id: scene.spec.id, mulaiDtk: scene.startSec, slug, kategori, renderAman }}>
           <PramuatFoto paths={fotoDiParams(scene.spec.params, slug)}>
             <Cine
               beats={scene.spec.beats}

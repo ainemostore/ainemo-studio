@@ -2,9 +2,9 @@
  * Label data 2D di atas adegan sinematik: angka besar yang dihitung naik, judul pendek, legenda warna,
  * garis EKG, dan bingkai HUD medis. Diletakkan di zona atas (y 220–760) agar tidak bertabrakan dengan subtitle (y≈1560).
  */
-import { loadFont as loadJakarta } from "@remotion/google-fonts/PlusJakartaSans";
 import React, { useContext } from "react";
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { FONT_JAKARTA } from "../fonts.ts";
 
 /**
  * KEPUTUSAN PEMILIK 2026-12-14: di layar animasi HANYA logo brand + subtitle. Semua keterangan teks (judul, angka, label,
@@ -13,7 +13,7 @@ import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } fr
  */
 export const TEKS_LAYAR = false;
 
-const { fontFamily: jakarta } = loadJakarta("normal", { weights: ["500", "700", "800"], subsets: ["latin"] });
+const jakarta = FONT_JAKARTA();
 
 const useAppear = (at: number, until?: number) => {
   const frame = useCurrentFrame();

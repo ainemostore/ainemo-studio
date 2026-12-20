@@ -17,17 +17,37 @@ export const BUMI_FILES = {
 
 let siangP: Promise<HTMLImageElement> | null = null;
 let siangSiap: HTMLImageElement | null = null;
+const muatImgRetry = (src: string, pesan: string, maks = 3): Promise<HTMLImageElement> =>
+  new Promise((ok, bad) => {
+    let n = 0;
+    const coba = () => {
+      n++;
+      const im = new Image();
+      im.onload = () => ok(im);
+      im.onerror = () => {
+        if (n < maks) setTimeout(coba, 250 * n);
+        else bad(new Error(pesan));
+      };
+      im.src = n === 1 ? src : `${src}${src.includes("?") ? "&" : "?"}r=${n}`;
+    };
+    coba();
+  });
 export const loadSiang = () => {
   if (!siangP)
-    siangP = new Promise((ok, bad) => {
-      const im = new Image();
-      im.onload = () => {
+    siangP = muatImgRetry(
+      staticFile(BUMI_FILES.siang),
+      `citra Bumi ${BUMI_FILES.siang} belum ada — jalankan still/render lewat studio agar terunduh otomatis`,
+      3,
+    )
+      .then((im) => {
         siangSiap = im;
-        ok(im);
-      };
-      im.onerror = () => bad(new Error(`citra Bumi ${BUMI_FILES.siang} belum ada — jalankan still/render lewat studio agar terunduh otomatis`));
-      im.src = staticFile(BUMI_FILES.siang);
-    });
+        return im;
+      })
+      .catch((e) => {
+        // jangan mengunci cache dengan promise gagal agar percobaan berikutnya bisa pulih
+        siangP = null;
+        throw e;
+      });
   return siangP;
 };
 /** gambar siang (render ditahan sampai termuat) */
@@ -141,8 +161,9 @@ export const siangTex = (img: HTMLImageElement) => {
 };
 
 /**
- * Laut bertekstur (Geografi v2): variasi kedalaman berkabut + riak halus + kilau kecil di permukaan laut, langsung di shader
- * material peta. `paksa` = seluruh permukaan dianggap laut; tanpa itu laut dikenali dari warna citra (biru gelap).
+ * Laut bertekstur (Geografi v2; anti-aliasing fwidth anti-kedip 2026-12-20): variasi kedalaman batimetri + riak halus
+ * yang frekuensinya otomatis diredam memakai `fwidth` saat menyusut di bawah 1 piksel layar (bebas bintik putih/shimmering).
+ * `paksa` = seluruh permukaan dianggap laut; tanpa itu laut dikenali dari warna citra (biru gelap).
  * `skala` = frekuensi dasar per satuan dunia. Deterministik (tanpa waktu & acak).
  */
 export const teksturLaut = (mat: THREE.MeshStandardMaterial, opts: { paksa?: boolean; skala?: number; kuat?: number; cerah?: number; gelap?: boolean } = {}) => {
@@ -165,7 +186,19 @@ varying vec3 vWPosL;
 float hL(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
 float vL(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(hL(i),hL(i+vec2(1,0)),f.x),mix(hL(i+vec2(0,1)),hL(i+vec2(1,1)),f.x),f.y); }
-float fL(vec2 p){ float a=.5,s=0.; for(int i=0;i<6;i++){ s+=a*vL(p); p=p*2.07+vec2(3.1,1.7); a*=.55; } return s; }`,
+// fBM dengan peredam fwidth (anti-aliasing prosedural): oktaf lebih kecil dari 1 piksel layar memudar halus ke 0.5 → 0 kedip
+float fL(vec2 p, float fw){
+  float a=.5, s=0., norm=0.;
+  for(int i=0;i<5;i++){
+    float w = 1. - smoothstep(.18, .65, fw);
+    s += a * mix(.5, vL(p), w);
+    norm += a;
+    p = p*2.03 + vec2(3.1,1.7);
+    fw *= 2.03;
+    a *= .5;
+  }
+  return s / max(norm, .001);
+}`,
       )
       .replace(
         "#include <color_fragment>",
@@ -175,18 +208,41 @@ float fL(vec2 p){ float a=.5,s=0.; for(int i=0;i<6;i++){ s+=a*vL(p); p=p*2.07+ve
   float lumL = dot(cL, vec3(.3,.55,.15));
   float lautL = ${paksa}.0 > .5 ? 1. : max(smoothstep(.01,.05, cL.b - max(cL.r, cL.g*.92)) * (1. - smoothstep(.2,.3,lumL)), ${gelap}.0 * (1. - smoothstep(.025, .06, lumL)));
   vec2 pL = vWPosL.xz * ${skala.toFixed(3)};
-  float dalam = fL(pL*.35 + 7.);
-  float riakL = fL(pL*4.1 + 13.);
-  float kilau = pow(hL(floor(pL*26.)), 60.) + pow(hL(floor(pL*61.)+5.), 80.)*.7;
-  float m = (.74 + .42*dalam + .3*(riakL-.5)) ;
-  diffuseColor.rgb = mix(cL, cL*m + vec3(.006,.012,.022)*riakL + vec3(.5,.55,.6)*kilau*.35, lautL * ${kuat.toFixed(2)});
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.05, 1.55, 2.1) + vec3(.0, .035, .09) * (.6 + .4 * dalam), lautL * ${cerah.toFixed(2)});
+  float fwBase = max(length(fwidth(pL)), .0002);
+  // world-locked 2-level LOD batimetri & kontur Atlas 3D (panjang gelombang layar 28–56 px di semua zoom → 0 kedip & 0 sel kosong)
+  float lod = log2(max(fwBase * 52.0, .0005));
+  float l0 = floor(lod);
+  float lf = fract(lod);
+  float sc0 = exp2(-l0);
+  float sc1 = sc0 * .5;
+  float dalam = fL(pL*.35 + 7., fwBase*.35);
+  float bat = mix(vL(pL * sc0 + 11.3), vL(pL * sc1 + 11.3), lf);
+  float bat2 = mix(vL(pL * (sc0 * 1.9) + 27.1), vL(pL * (sc1 * 1.9) + 27.1), lf);
+  // garis kontur batimetri (iso-kedalaman halus anti-aliasing fwidth)
+  float hBat = dalam * .55 + bat * .45;
+  float kPh = fract(hBat * 8.0);
+  float kFw = max(fwidth(hBat * 8.0), .002);
+  float kontur = (1. - smoothstep(0., max(kFw * 1.7, .06), min(kPh, 1. - kPh))) * (1. - smoothstep(.28, .55, kFw));
+  // kisi koordinat samudra halus bergaya Atlas 3D (terkunci ke dunia, pudar mulus antar-level zoom)
+  vec2 g0 = pL * (sc0 * .25);
+  vec2 gf0 = max(fwidth(g0), vec2(.001));
+  vec2 gd0 = abs(fract(g0 - .5) - .5);
+  float gl0 = max(1. - smoothstep(0., gf0.x * 1.8 + .008, gd0.x), 1. - smoothstep(0., gf0.y * 1.8 + .008, gd0.y));
+  vec2 g1 = pL * (sc1 * .25);
+  vec2 gf1 = max(fwidth(g1), vec2(.001));
+  vec2 gd1 = abs(fract(g1 - .5) - .5);
+  float gl1 = max(1. - smoothstep(0., gf1.x * 1.8 + .008, gd1.x), 1. - smoothstep(0., gf1.y * 1.8 + .008, gd1.y));
+  float grid = mix(gl0, gl1, lf);
+  float m = (.62 + .42*dalam + .44*(bat - .5) + .28*(bat2 - .5));
+  vec3 aksen = vec3(.014, .036, .068) * kontur + vec3(.012, .030, .056) * grid * .7;
+  diffuseColor.rgb = mix(cL, cL*m + aksen, lautL * ${kuat.toFixed(2)});
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.05, 1.55, 2.1) + vec3(.0, .035, .09) * (.55 + .45 * dalam + .35 * (bat - .5)) + aksen * .85, lautL * ${cerah.toFixed(2)});
   // laut sangat dalam (citra hampir hitam) diangkat ke biru samudra bertekstur → tidak ada wilayah gelap kosong (pemilik 2026-12-17)
   float gelapL = 1. - smoothstep(.02, .1, dot(diffuseColor.rgb, vec3(.3,.55,.15)));
-  diffuseColor.rgb += vec3(.012, .045, .1) * (.55 + .9 * dalam + .5 * (riakL - .5)) * gelapL * lautL * ${cerah.toFixed(2)};
+  diffuseColor.rgb += (vec3(.012, .048, .11) * (.5 + .85 * dalam + .55 * (bat - .5)) + aksen) * gelapL * lautL * ${cerah.toFixed(2)};
 }`,
       );
   };
-  mat.customProgramCacheKey = () => `laut-${paksa}-${skala}-${kuat}-${cerah}-${gelap}`;
+  mat.customProgramCacheKey = () => `laut-atlas-${paksa}-${skala}-${kuat}-${cerah}-${gelap}`;
   return mat;
 };

@@ -37,13 +37,21 @@ import { hapusSampah, pindaiSampah, UMUR_JAM } from "./lib/bersih.ts";
 import { activateLicense, licenseStatus, studioBerlisensi } from "./lib/license.ts";
 import { paketGaya } from "./lib/paket-gaya.ts";
 import { pembaruan, sidik } from "./lib/pembaruan.ts";
-import { bacaSetuju, bacaStoryboard, buatTokenPemilik, hashStoryboard } from "./lib/pemilik.ts";
+import { bacaSetuju, bacaStoryboard, buatTokenPemilik, hashStoryboard, storyboardSudahDisetujui } from "./lib/pemilik.ts";
+import { jalankanPreflight } from "./lib/penyembuh.ts";
+import { ensureFontsLokal } from "./lib/fonts-lokal.ts";
 import { GALERI_DIR, TITIK_GALERI, bacaGaleri, gerbangGaleri, sidikMesin } from "./lib/galeri.ts";
 import { SEMUA_ANDALAN } from "../src/scene/buku-visual.ts";
 aturPilihanTransisi(bacaPilihanTransisi());
 
 /** token persetujuan pemilik (storyboard & galeri): baru tiap studio menyala, hanya diberikan ke proses tombol pemilik */
 const TOKEN_PEMILIK = buatTokenPemilik();
+
+/** deteksi server studio lawas (pemilik 2026-12-20): bila kode server/engine diperbarui di disk sesudah studio menyala */
+const SERVER_WATCH_FILES = ["scripts/ui.ts", "scripts/ainemo.ts", "scripts/lib/pemilik.ts", "scripts/lib/penyembuh.ts", "scripts/lib/render.ts"].map((f) => join(ENGINE, f));
+const maxMtime = (files: string[]) => files.reduce((m, f) => (existsSync(f) ? Math.max(m, statSync(f).mtimeMs) : m), 0);
+const SERVER_BOOT_MTIME = maxMtime(SERVER_WATCH_FILES);
+const serverStale = () => maxMtime(SERVER_WATCH_FILES) > SERVER_BOOT_MTIME + 500;
 
 const args = process.argv.slice(2);
 const PORT = Number(args[args.indexOf("--port") + 1]) || 4800;
@@ -196,10 +204,10 @@ const statusProduksi = (slug: string) => {
     busy &&
     (activeTask === "video" ||
       activeTask === "audio" ||
-      (!published && ["render", "still", "storyboard", "validate", "music", "terbitkan", "ask"].includes(activeTask ?? ""))),
+      (!published && ["render", "still", "storyboard", "setujui-storyboard", "validate", "music", "terbitkan", "ask"].includes(activeTask ?? ""))),
   );
   const revisiJalan = Boolean(
-    published && !produksiJalan && busy && ["ask", "render", "still", "storyboard", "terbitkan"].includes(activeTask ?? ""),
+    published && !produksiJalan && busy && ["ask", "render", "still", "storyboard", "setujui-storyboard", "terbitkan"].includes(activeTask ?? ""),
   );
   return { rilis, kandidat, published, busy, activeTask, produksiJalan, revisiJalan };
 };
@@ -450,14 +458,15 @@ const projectDetail = (slug: string) => {
         }
       : null,
     storyboard,
-    geoSb: (() => {
-      // Geografi (pemilik 2026-12-17, nomor 5): storyboard WAJIB disetujui pemilik sebelum render penuh
-      if (studioDariNaskah(md) !== "geografi-3d") return null;
+    sbPreview: (() => {
+      // Storyboard 3 gambar/adegan wajib disetujui pemilik sebelum render penuh — seragam di SEMUA 5 studio (pemilik 2026-12-20)
+      const studioId = studioDariNaskah(md);
       const sb = bacaStoryboard(slug);
       const jpg = join(p.build, "storyboard.jpg");
       const kini = sb ? hashStoryboard(slug, sb.garam) === sb.hash : false;
       const ok = bacaSetuju(slug);
       return {
+        studio: studioId,
         ada: !!sb && existsSync(jpg),
         url: existsSync(jpg) ? `/media/${slug}/storyboard.jpg?v=${statSync(jpg).mtimeMs | 0}` : null,
         at: sb?.at ?? null,
@@ -465,13 +474,9 @@ const projectDetail = (slug: string) => {
         masalah: sb?.masalah ?? [],
         bersih: !!sb?.ok,
         basi: !!sb && !kini,
-        disetujui: !!sb && kini && ok?.hash === sb.hash,
-        // galeri berjalan otomatis saat render; yang perlu pemilik hanya tampilan andalan yang berubah/baru/bermasalah
-        galeri: (() => {
-          if (edition().edition === "kit") return null;
-          const n = Object.values(bacaGaleri()?.item ?? {}).filter((it) => it.status !== "sama").length;
-          return n ? `${n} tampilan andalan perlu kamu tinjau` : null;
-        })(),
+        disetujui: !!sb && !!sb.ok && kini && ok?.hash === sb.hash,
+        // gerbang galeri uji dilepas dari alur render (keputusan pemilik 2026-12-20, Opsi 1)
+        galeri: null,
       };
     })(),
     stills: { at: stillReport?.at ?? null, items: stills },
@@ -530,6 +535,7 @@ const labelTugasAntre = (jenis: ItemAntrean["jenis"], task?: string, cmd?: strin
     still: "Buat preview still",
     transcribe: "Transkripsi suara",
     storyboard: "Buat storyboard",
+    "setujui-storyboard": "Menyetujui storyboard",
     validate: "Validasi adegan",
     music: "Buat musik latar",
     paket: "Buat paket unggah",
@@ -606,16 +612,7 @@ const prosesAntreanBerikutnya = async () => {
           logItem("✖ Dilewati dari antrean: audio/voice.mp3 tidak ada.");
           continue;
         }
-        startJob(
-          "setujui-storyboard",
-          item.slug,
-          [],
-          "scripts/ainemo.ts",
-          (code) => {
-            if (code === 0) startJob("render", item.slug, []);
-          },
-          { AINEMO_PEMILIK: TOKEN_PEMILIK },
-        );
+        mulaiSetujuiDanRender(item.slug);
         return;
       }
       if (item.jenis === "claude" && item.task) {
@@ -623,7 +620,8 @@ const prosesAntreanBerikutnya = async () => {
         return;
       }
       if (item.jenis === "run" && item.cmd && JOBS[item.cmd]) {
-        startJob(item.cmd, item.slug, JOBS[item.cmd](item.body ?? {}));
+        if (item.cmd === "render") mulaiRenderDenganAutoQa(item.slug, JOBS.render(item.body ?? {}));
+        else startJob(item.cmd, item.slug, JOBS[item.cmd](item.body ?? {}));
         return;
       }
     } catch (e) {
@@ -677,6 +675,58 @@ const startJob = (cmd: string, slug: string, extra: string[], script = "scripts/
   return j;
 };
 
+/**
+ * AUTO-REPAIR KEDIP OTOMATIS SAAT RENDER DITAHAN QA (keputusan pemilik 2026-12-20):
+ * setiap `render` dari studio memeriksa `build/kandidat.json` begitu selesai; bila ditahan QA (kedip > 0) dan masih
+ * di bawah batas perbaikan (percobaan < maksPercobaan) + mesin AI tersedia, studio OTOMATIS memanggil AI memperbaiki
+ * adegan penyebab kedip → validasi + storyboard 0 kedip → otomatis merender ulang kandidat berikutnya!
+ */
+const mulaiRenderDenganAutoQa = (slug: string, extra: string[] = []) =>
+  startJob("render", slug, extra, "scripts/ainemo.ts", (code) => {
+    if (code !== 0) return;
+    const kand = bacaKandidat(slug);
+    if (!kand || !kand.kedip || kand.percobaan >= kand.maksPercobaan) return;
+    if (!pickEngine()) return;
+    const logQa = (m: string) => {
+      try {
+        mkdirSync(proj(slug).build, { recursive: true });
+        appendFileSync(activityPath(slug), `${m}\n`, "utf8");
+      } catch {
+        /* abaikan */
+      }
+    };
+    const ringkas = (kand.ringkas ?? []).join("; ") || `${kand.kedip} bagian berkedip`;
+    logQa(`\n🛠 [QA Otomatis] Kandidat #${kand.percobaan}/${kand.maksPercobaan} ditahan (${kand.kedip} bagian berkedip: ${ringkas}) — memanggil AI otomatis untuk memperbaiki adegan & merender ulang…`);
+    const pesan = [
+      `[PERBAIKAN KEDIP OTOMATIS — percobaan ${kand.percobaan}/${kand.maksPercobaan}]`,
+      `Render kandidat projects/${slug}/build/render-kandidat.mp4 ditahan pemeriksa kedip (${kand.kedip} bagian: ${ringkas}).`,
+      `Baca projects/${slug}/build/kedip.json dan projects/${slug}/scene.json. Ekstrak strip 5 frame berurutan di detik bermasalah dengan ffmpeg lalu baca gambarnya dengan Read untuk menemukan penyebab kedip nyata (z-fighting permukaan sejajar, bayangan bergaris, kamera/blur ekstrem, atau tekstur sub-piksel).`,
+      `Perbaiki penyebabnya di adegan/params/kode terkait, pastikan npx tsc --noEmit bersih, lalu jalankan \`npm run ainemo -- storyboard ${slug}\` sampai 0 masalah & 0 kedip. BERHENTI setelah storyboard bersih (studio otomatis menyetujui ulang & merender ulang kandidat #${kand.percobaan + 1}).`,
+      `Hanya bila setelah diperiksa visual 100% yakin tidak ada kedip nyata (efek gerak wajar) tanpa perlu mengubah adegan, terbitkan dengan \`npm run ainemo -- terbitkan ${slug} --catatan "<alasan>"\`.`,
+    ].join(" ");
+    try {
+      startClaude("ask", slug, { message: pesan, autoPerbaikiKedip: true, extraRender: extra, percobaanQa: kand.percobaan });
+    } catch (e) {
+      logQa(`✖ [QA Otomatis] Gagal memanggil AI perbaikan: ${(e as Error).message}`);
+    }
+  });
+
+const mulaiSetujuiDanRender = (slug: string, extra: string[] = []) => {
+  const sb = bacaStoryboard(slug);
+  // 1 tombol pintar (pemilik 2026-12-20): bila isi storyboard sudah disetujui untuk hash sekarang, langsung render!
+  if (sb && storyboardSudahDisetujui(slug, sb.garam)) return mulaiRenderDenganAutoQa(slug, extra);
+  return startJob(
+    "setujui-storyboard",
+    slug,
+    [],
+    "scripts/ainemo.ts",
+    (code) => {
+      if (code === 0) mulaiRenderDenganAutoQa(slug, extra);
+    },
+    { AINEMO_PEMILIK: TOKEN_PEMILIK },
+  );
+};
+
 const stopJob = () => {
   if (!job?.proc?.pid) return false;
   job.stopped = true;
@@ -724,8 +774,8 @@ const AINEMO_BASE = /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.AINEMO_UJI_BA
 /** model yang LOLOS uji Claude Code sungguhan (tulis file + jalankan perintah) pada 2026-12-16 */
 const AINEMO_LOLOS = ["ainemo/claude-sonnet-5.5", "ainemo/deepseek-v4-pro", "ainemo/gemini-4-neon", "ainemo/gpt-6.2-sol"];
 const AI_NAME: Record<Engine, string> = { claude: "Claude", agy: "Antigravity" };
-/** pilihan mesin (berlaku untuk semua proyek, bisa diganti kapan saja dari studio) + catatan kuota Claude */
-type AiConf = { mode: AiMode; claudeQuotaUntil: string | null; claudeQuotaMsg: string | null; models: Record<Engine, string>; efforts: Record<Engine, string>; api: ApiPribadi };
+/** pilihan mesin (berlaku untuk semua proyek, bisa diganti kapan saja dari studio) + catatan kuota Claude + Auto-Pilot Langkah 3 */
+type AiConf = { mode: AiMode; claudeQuotaUntil: string | null; claudeQuotaMsg: string | null; models: Record<Engine, string>; efforts: Record<Engine, string>; api: ApiPribadi; autoPilot: boolean };
 const aiFile = join(ROOT, ".studio", "mesin-ai.json");
 const aiConf = (): AiConf => {
   const c = safeJson<Partial<AiConf>>(aiFile) ?? {};
@@ -741,6 +791,8 @@ const aiConf = (): AiConf => {
       modelNaskah: c.api?.modelNaskah || "ainemo/deepseek-v4-pro",
       lolos: Array.isArray(c.api?.lolos) ? c.api.lolos : [],
     },
+    // Auto-Pilot Langkah 3 (pemilik 2026-12-20): bawaan aktif — bila Storyboard 100 % bersih (0 masalah, 0 kedip), langsung render + QA otomatis sampai MP4 terbit!
+    autoPilot: c.autoPilot !== false,
   };
 };
 /** key API pribadi untuk penyedia yang dipilih (null = belum diisi) */
@@ -882,6 +934,7 @@ const aiInfo = () => {
     models: c.models,
     efforts: c.efforts,
     caps: { claude: CLAUDE_BIN ? cliCaps("claude") : null, agy: AGY_BIN ? cliCaps("agy") : null },
+    autoPilot: c.autoPilot,
   };
 };
 /** mesin untuk percobaan pertama. Otomatis = Claude, kecuali kuotanya sedang habis → Antigravity. */
@@ -935,11 +988,12 @@ const CLAUDE_TOOLS = [
   ...["npm run", "npx tsc", "npx eslint", "node", "ffmpeg", "ffprobe", "python", "ls", "cat", "head", "tail", "grep", "sed", "wc", "sort", "find", "mkdir", "cp", "mv", "cd", "echo", "pwd", "test", "diff"].map((c) => `Bash(${c}:*)`),
 ];
 const MODE_TEMPLAT = "MODE TEMPLAT HIBRIDA (edisi pembeli, 2026-12-15; per studio sejak 2026-12-16): susun adegan dari templat siap pakai MILIK STUDIO PROYEK di scene.json lebih dulu — studio Sinematik: `manekin-aksi` (params latar rumah|dapur|lorong|studio × aksi berdiri|tunjuk|jalan|lari|duduk|bangun|angkat|dorong|tarik|merangkak|jongkok, kamera lebar|dekat|samping|depan, mulai, arah, palet, asap, api, kulkas) dan templat infografik (stat-hero, crowd-ratio, compare-bars, cycle, hero-headline, xray-organ, benar-salah, kurva-data, ikon-kaca); studio Bedah Mekanisme: cutaway-model, model-showcase, bongkar-mesin, aliran-dalam; studio Geografi 3D: HANYA adegan andalan Buku Visual kategori proyek (params.andalan, src/scene/buku-visual.ts) — kode adegan baru DILARANG di studio Geografi. Templat studio lain ditolak validator. Kode adegan baru (engine/src/cinematic/pribadi/<slug>.tsx) HANYA untuk bagian cerita yang tidak bisa diwakili templat, MAKSIMAL 3 adegan per video, dan wajib lolos still (layar penuh + QA). Sebutkan di ringkasan adegan mana yang memakai kode baru beserta alasannya.";
+const ATURAN_STORYBOARD =
+  "ALUR SERAGAM SEMUA 5 STUDIO — GERBANG STORYBOARD (keputusan pemilik 2026-12-20, WAJIB di seluruh studio & ketiga mesin AI): setelah validate & still bersih, WAJIB jalankan `npm run ainemo -- storyboard <slug>` (3 gambar per adegan: awal · tengah · akhir) sampai bersih lalu BERHENTI — JANGAN menjalankan `render` penuh, `setujui-storyboard`, atau `galeri-setujui` sendiri. Pemilik meninjau storyboard di kartu Storyboard (Langkah 3) lalu menekan tombol 'Setujui storyboard & render' agar studio menjalankan render kandidat + QA otomatis (pengecualian tunggal: perintah `terbitkan <slug> --catatan \"...\"` bila pemilik khusus meminta menerbitkan kandidat QA tanpa mengubah adegan). Tulis di ringkasan bahwa storyboard siap dan menunggu persetujuan pemilik di Langkah 3.";
 const ATURAN_GEO = [
   "STUDIO GEOGRAFI 3D MAPS (keputusan pemilik 2026-12-17, WAJIB bila script.md berisi '- Style video: geografi-3d'):",
   "(1) scene.json HANYA dirakit dari ADEGAN ANDALAN Buku Visual kategori proyek (src/scene/buku-visual.ts; panduan .claude/skills/ainemo/references/geografi-3d.md): setiap adegan wajib params.andalan + templat andalan itu; isi params tampilan dikunci andalan. DILARANG menulis kode adegan (src/cinematic/pribadi/) untuk studio ini.",
   "(2) Pemeriksa wajib (validate/still/storyboard/render menolak): negara/wilayah yang tampil wajib disebut di narasi adegan itu; globe mengisi ≥ 80 % tinggi layar dan maks. 25 % durasi; templat sama maks. 2× berturut-turut; tepi peta/kutub/langit tidak boleh terlihat; angka HUD wajib sama dengan angka yang diucapkan; wilayah harus muat (globe besar / peta 9:16). Perbaiki scene.json sampai bersih; jangan diakali dan jangan memakai --force.",
-  "(3) Setelah validate & still bersih, jalankan `npm run ainemo -- storyboard <slug>` sampai bersih lalu BERHENTI: JANGAN menjalankan render, galeri-setujui, atau setujui-storyboard. Pemilik menyetujui storyboard di studio dan render berjalan otomatis setelahnya. Tulis di ringkasan bahwa storyboard menunggu persetujuan pemilik (Langkah 3).",
 ].join(" ");
 const SYSTEM_BASE = [
   "Kamu dijalankan otomatis dari ainemo studio (UI localhost) atas permintaan pemilik channel. Tidak ada chat langsung:",
@@ -952,6 +1006,7 @@ const SYSTEM_BASE = [
   "ATURAN PEMILIK 2026-12-16: TOKOH UTAMA = karakter kapsul <TokohUtama> dari engine/src/cinematic/kapsul.tsx (cowok ±24 th, rambut crop + fade hitam kecokelatan, kaos hitam, levis, sepatu hitam; tampilan terkunci) — manekin kayu TIDAK dipakai lagi.",
   "Karakter tambahan/lain (ibu-ibu, bapak-bapak, warga, penjual, pembeli, petugas, pejabat, presiden, kerumunan) wajib dipisahkan dan memakai <Kapsul jenis=bapak|ibu|cowok|cewek> sesuai gender & umur, tampil beda dari tokoh utama; gerak memakai pustaka gerak yang sudah di-ACC (rangka sama).",
   "Style video proyek tercatat di script.md ('- Style video: <id>', kosong = sinematik-manekin): sebelum menyusun storyboard/adegan, baca styles/<id>/STYLE.md dan ikuti; jangan mencampur style.",
+  ATURAN_STORYBOARD,
   ATURAN_GEO,
   "Jangan pernah memakai --force, jangan menghapus file, jangan menjalankan perintah clean. Bila cek layar penuh menolak adegan yang memang sengaja gelap, berhenti dan sebutkan adegannya di ringkasan: pemilik punya tombol 'Render paksa' di studio.",
   "Balas pemilik dalam bahasa Indonesia.",
@@ -1083,12 +1138,15 @@ const REASON_TEXT: Record<Pending["reason"], string> = { limit: "limit pemakaian
 const lanjutPrompt = (slug: string, pend: Pending) =>
   [
     ownerSettings(slug, pend.b),
+    ["video", "ask"].includes(pend.task)
+      ? "PENTING (alur seragam semua 5 studio): jalankan `npm run ainemo -- storyboard <slug>` sampai bersih lalu BERHENTI (jangan menjalankan `render` penuh sendiri — studio yang menjalankan render + QA setelah pemilik menekan 'Setujui storyboard & render' di Langkah 3)."
+      : "",
     `LANJUTAN TUGAS: "${TASK_LABEL[pend.task] ?? pend.task}" untuk proyek ${slug} terhenti sebelum selesai (${REASON_TEXT[pend.reason]}).`,
-    "JANGAN mengulang dari awal dan jangan mengulang langkah yang hasilnya sudah ada di disk. Periksa dulu keadaan proyek (script.md, scene.json, adegan di engine/src/cinematic/pribadi, laporan still/QA, gerbang render, output)",
+    "JANGAN mengulang dari awal dan jangan mengulang langkah yang hasilnya sudah ada di disk. Periksa dulu keadaan proyek (script.md, scene.json, adegan di engine/src/cinematic/pribadi, laporan still/storyboard/QA, output)",
     "lalu kerjakan HANYA sisa pekerjaannya sampai tugas asli tuntas, termasuk ringkasan akhir yang diminta tugas asli. Ikuti mode hemat token.",
     `Log aktivitas terakhir sebelum terhenti:\n${activityTail(slug) || "(kosong)"}`,
     `\nTugas asli (rujukan saja, jangan diulang dari awal): ${claudePrompt0(pend.task, slug, pend.b)}`,
-  ].join("\n");
+  ].filter(Boolean).join("\n");
 /** pengaturan pemilik dari kepala script.md — disertakan di SETIAP tugas AI (naskah, animasi, revisi, paket) */
 const ownerSettings = (slug: string, b: Record<string, unknown>) => {
   const p = proj(slug);
@@ -1165,23 +1223,25 @@ const naskahAbsurdPrompt = (slug: string, b: Record<string, unknown>) => {
 const claudePrompt = (task: string, slug: string, b: Record<string, unknown>) => {
   const p = proj(slug);
   const geo = existsSync(p.script) && studioDariNaskah(readFileSync(p.script, "utf8")) === "geografi-3d";
-  // studio Geografi: render penuh hanya setelah pemilik menyetujui storyboard (nomor 5) — instruksi render di bawah diganti
-  const geoTugas = geo && (task === "video" || task === "ask" || task === "lanjut")
-    ? "PENTING (studio Geografi): instruksi 'render MP4' / 'render ulang' di bawah DIGANTI menjadi: jalankan storyboard sampai bersih lalu berhenti (render dijalankan studio setelah pemilik menyetujui storyboard). Ikuti ATURAN STUDIO GEOGRAFI."
+  // ALUR SERAGAM SEMUA 5 STUDIO (pemilik 2026-12-20): render penuh dijalankan studio setelah storyboard 100% bersih (Auto-Pilot langsung jalan, atau manual lewat tombol 'Setujui storyboard & render')
+  const sbTugas = ["video", "ask", "lanjut"].includes(task)
+    ? geo
+      ? `PENTING (hemat Fase 1 Studio Geografi): setelah \`validate ${slug}\` lolos, langsung jalankan \`npm run ainemo -- storyboard ${slug}\` (sudah memotret 3 gambar/adegan + QA + cek layar penuh + cek kedip — tidak perlu menjalankan \`still\` terpisah dulu!) sampai 0 masalah & 0 kedip lalu BERHENTI — JANGAN menjalankan \`render\` penuh sendiri (studio otomatis melanjutkan render + QA bila Auto-Pilot aktif, atau menunggu pemilik menekan 'Setujui storyboard & render').`
+      : `PENTING (alur seragam semua 5 studio): setelah validate & still bersih, jalankan \`npm run ainemo -- storyboard ${slug}\` sampai 0 masalah & 0 kedip lalu BERHENTI — JANGAN menjalankan \`render\` penuh sendiri (studio otomatis melanjutkan render + QA bila Auto-Pilot aktif, atau menunggu pemilik menekan tombol 'Setujui storyboard & render' di kartu Storyboard Langkah 3; pengecualian hanya \`terbitkan ${slug} --catatan "..."\` bila pemilik meminta menerbitkan kandidat QA tanpa perubahan adegan).`
     : "";
-  // PENANDA PROGRES ADEGAN (pemilik 2026-12-19): persen tahap "Storyboard & adegan 3D" di kartu progres mengikuti adegan nyata
+  // PENANDA PROGRES ADEGAN (pemilik 2026-12-19): persen tahap "Adegan 3D" di kartu progres mengikuti adegan nyata
   const penanda = ["video", "lanjut", "ask"].includes(task)
     ? `PROGRES (wajib, untuk kartu progres studio): setiap kali selesai membangun/memperbaiki SATU adegan di scene.json atau file adegan, jalankan \`npm run ainemo -- tandai ${slug} <nomor>/<jumlah adegan>\` (mis. \`tandai ${slug} 5/22\`); nomor berurutan, jumlah = total adegan proyek.`
     : "";
-  // DAPUR TERTUTUP → ATOMIC PUBLISH (pemilik 2026-12-19): render menulis ke staging kandidat dulu, baru terbit bila lolos QA
-  const stagingAturan = ["video", "lanjut", "ask"].includes(task) && !geo
-    ? `STAGING & QA (wajib): \`render ${slug}\` menulis lebih dulu ke \`projects/${slug}/build/render-kandidat.mp4\` lalu menjalankan penjaga frame + pemeriksa kedip. Bila 0 kedip, video otomatis diterbitkan ke output/. Bila muncul \`KANDIDAT DITAHAN QA\`, periksa kandidat di detik yang ditandai (\`build/kedip.json\`), perbaiki penyebabnya, lalu render ulang (maksimal 2 percobaan). Jika setelah diperiksa visual ternyata efek gerak wajar (mis. riak air/partikel) atau setelah percobaan 2/2 aman ditonton, terbitkan dengan \`npm run ainemo -- terbitkan ${slug} --catatan "<penjelasan singkat>"\`.`
+  // DAPUR TERTUTUP → ATOMIC PUBLISH (pemilik 2026-12-19): catatan perilaku render staging/QA setelah pemilik menyetujui storyboard
+  const stagingAturan = ["video", "lanjut", "ask"].includes(task)
+    ? `STAGING & QA: setelah pemilik menyetujui storyboard dan studio menjalankan \`render ${slug}\`, video ditulis dulu ke \`projects/${slug}/build/render-kandidat.mp4\` lalu dicek penjaga frame + pemeriksa kedip. Bila pemilik meminta memperbaiki kandidat yang ditahan QA (\`build/kedip.json\`), perbaiki penyebab kedipnya lalu jalankan \`storyboard ${slug}\` sampai bersih (maksimal 2 percobaan perbaikan); jika setelah diperiksa visual ternyata efek gerak wajar tanpa perlu mengubah adegan, terbitkan dengan \`npm run ainemo -- terbitkan ${slug} --catatan "<penjelasan singkat>"\`.`
     : "";
   // BEBAS EFEK SALJU (pemilik 2026-12-20, permanen di seluruh studio): larang Bokeh, debu melayang, dan hujan titik manual lewat <Dots>
   const bebasSalju = ["video", "lanjut", "ask"].includes(task) && !geo
     ? "BEBAS EFEK SALJU (wajib, keputusan pemilik 2026-12-20): DILARANG memakai <Bokeh>, butiran debu melayang, partikel snow/dust, atau membuat hujan/taburan titik melayang dekoratif secara manual lewat <Dots> di seluruh studio (bintang luar angkasa hanya untuk studio Geografi 3D; <Dots> hanya boleh untuk aliran fisik nyata di dalam pipa/organ/air)."
     : "";
-  return [ownerSettings(slug, b), geoTugas, penanda, stagingAturan, bebasSalju, claudePrompt0(task, slug, b)].filter(Boolean).join(" ");
+  return [ownerSettings(slug, b), sbTugas, penanda, stagingAturan, bebasSalju, claudePrompt0(task, slug, b)].filter(Boolean).join(" ");
 };
 const claudePrompt0 = (task: string, slug: string, b: Record<string, unknown>) => {
   const p = proj(slug);
@@ -1240,11 +1300,10 @@ const claudePrompt0 = (task: string, slug: string, b: Record<string, unknown>) =
       "TAHAP C · ANIMASI & RENDER (dengan slug baru): captions.json sudah ada (jangan transkripsi ulang kecuali rusak). Susun storyboard sinematik dari timing kata yang sebenarnya, bangun adegan 3D realistis di engine/src/cinematic",
       "(adegan baru di src/cinematic/pribadi/<slug baru>.tsx dan daftarkan di src/cinematic/pribadi/index.tsx — PRIVATE_SCENES, bukan registry.tsx), musik & SFX dipilih otomatis sesuai isi,",
       "untuk benda yang rumit cari dulu model CC0/CC BY (npm run ainemo -- asset-search / asset), hook detik 0 harus tajam, ikuti STYLE.md studio proyek dan checklist sinematik.md,",
-      "periksa still per adegan dengan Read dan perbaiki sampai lolos cek layar penuh dan tampak nyata, lalu render MP4. Pastikan npx tsc --noEmit bersih dan puncak audio di bawah 0 dB.",
+      "periksa still per adegan dengan Read dan perbaiki sampai lolos cek layar penuh dan tampak nyata, pastikan npx tsc --noEmit bersih, lalu jalankan `npm run ainemo -- storyboard <slug baru>` sampai bersih dan BERHENTI di situ (jangan render penuh sendiri; pemilik akan meninjau storyboard 3 gambar/adegan di Langkah 3 lalu menekan 'Setujui storyboard & render').",
       b.notes ? `Catatan pemilik (wajib diikuti selama tidak mengubah narasi): «${String(b.notes)}».` : "",
       "Awali ringkasan dengan judul, kategori, dan gaya bahasa final (serta fakta keliru di rekaman bila ada).",
-      "Akhiri ringkasan dengan dua pertanyaan wajib (CLAUDE.md, \"Penutup setiap proyek\"): 1) video sudah final dan proyek boleh dibersihkan",
-      "(sebutkan yang dihapus: projects/<slug>, staging, cache render; yang disimpan: MP4, SRT, paket unggah)? 2) topik berikutnya apa (format Judul / Durasi / Kategori / Format / Catatan)?",
+      "Akhiri ringkasan dengan pemberitahuan bahwa storyboard siap ditinjau di kartu Storyboard (Langkah 3) dan menunggu klik tombol 'Setujui storyboard & render'.",
     ].join(" ");
   if (task === "video")
     return [
@@ -1255,10 +1314,8 @@ const claudePrompt0 = (task: string, slug: string, b: Record<string, unknown>) =
       `(adegan baru di src/cinematic/pribadi/${slug}.tsx dan daftarkan di src/cinematic/pribadi/index.tsx — PRIVATE_SCENES, bukan registry.tsx), musik & SFX dipilih otomatis sesuai isi,`,
       "untuk benda yang rumit cari dulu model CC0/CC BY (npm run ainemo -- asset-search / asset), hook detik 0 harus tajam, seri Membedah ditutup exploded view,",
       "ikuti aturan no. 12 CLAUDE.md (pembuka di dunia nyata topik dengan benda & aksi yang disebut naskah; X-ray/bongkar/peta HANYA saat narasi masuk ke dalam tubuh/mesin/peta), minimal 2 match-cut, akhir narasi tuntas (loop visual opsional, narasi tidak menggantung), dan foley benda nyata (lihat checklist sinematik.md),",
-      "periksa still per adegan dengan Read dan perbaiki sampai lolos cek layar penuh dan tampak nyata, lalu render MP4.",
-      "Pastikan npx tsc --noEmit bersih dan puncak audio di bawah 0 dB.",
-      "Akhiri ringkasan dengan dua pertanyaan wajib (CLAUDE.md, \"Penutup setiap proyek\"): 1) video sudah final dan proyek boleh dibersihkan",
-      "(sebutkan yang dihapus: projects/<slug>, staging, cache render; yang disimpan: MP4, SRT, paket unggah)? 2) topik berikutnya apa (format Judul / Durasi / Kategori / Format / Catatan)?",
+      `periksa still per adegan dengan Read dan perbaiki sampai lolos cek layar penuh dan tampak nyata, pastikan npx tsc --noEmit bersih, lalu jalankan \`npm run ainemo -- storyboard ${slug}\` sampai bersih dan BERHENTI di situ (jangan render penuh sendiri; pemilik akan meninjau storyboard 3 gambar/adegan di Langkah 3 lalu menekan tombol 'Setujui storyboard & render').`,
+      "Akhiri ringkasan dengan pemberitahuan bahwa storyboard siap ditinjau di kartu Storyboard (Langkah 3) dan menunggu klik tombol 'Setujui storyboard & render'.",
     ].join(" ");
   if (task === "paket")
     return [
@@ -1274,8 +1331,8 @@ const claudePrompt0 = (task: string, slug: string, b: Record<string, unknown>) =
   return [
     `Proyek ainemo: ${slug} (folder ${p.dir}). Pesan pemilik channel dari studio:`,
     `«${String(b.message ?? "").trim()}»`,
-    "Kerjakan permintaan itu. Bila naskah berubah jalankan lagi perintah naskah; bila visual/audio berubah dan MP4 sudah ada, render ulang.",
-    "Bila MP4 baru saja dirender ulang, akhiri ringkasan dengan dua pertanyaan wajib (CLAUDE.md, \"Penutup setiap proyek\"): boleh dibersihkan? dan topik berikutnya apa?",
+    `Kerjakan permintaan itu. Bila naskah berubah jalankan lagi perintah naskah; bila visual/adegan/audio berubah, pastikan npx tsc --noEmit bersih, periksa still lalu jalankan \`npm run ainemo -- storyboard ${slug}\` sampai bersih dan BERHENTI agar pemilik meninjau storyboard terbaru lalu menekan 'Setujui storyboard & render' di Langkah 3 (jangan render penuh sendiri; kecuali pemilik khusus meminta menerbitkan kandidat QA tanpa perubahan adegan lewat \`terbitkan ${slug} --catatan "..."\`).`,
+    "Akhiri ringkasan dengan penjelasan singkat perubahan yang dibuat dan langkah berikutnya untuk pemilik.",
   ].join("\n");
 };
 
@@ -1543,6 +1600,36 @@ const startClaude = (task: string, slug: string, b: Record<string, unknown>, for
         act(`✖ Gagal melanjutkan otomatis: ${(e as Error).message}`);
       }
     }
+    // AUTO-REPAIR KEDIP OTOMATIS (pemilik 2026-12-20): bila AI baru selesai memperbaiki kandidat ditahan QA dan storyboard
+    // terbaru bersih (0 QA, 0 layar kosong, 0 kedip) serta video belum diterbitkan manual, studio otomatis merender ulang!
+    let lanjutRenderAuto = false;
+    if (baseB.autoPerbaikiKedip === true && run.ok && !quotaMsg && !sudahTerbit(slug)) {
+      const sb = bacaStoryboard(slug);
+      const jpg = join(proj(slug).build, "storyboard.jpg");
+      if (sb?.ok && existsSync(jpg)) {
+        act(`✔ [QA Otomatis] Perbaikan selesai & storyboard bersih (0 kedip) — otomatis menjalankan render ulang kandidat…`);
+        const ex = Array.isArray(baseB.extraRender) ? (baseB.extraRender as string[]) : [];
+        mulaiSetujuiDanRender(slug, ex);
+        lanjutRenderAuto = true;
+      } else {
+        act(`⚠ [QA Otomatis] Storyboard hasil perbaikan belum bersih — silakan periksa di kartu Storyboard Langkah 3.`);
+      }
+    }
+    // AUTO-PILOT LANGKAH 3 (pemilik 2026-12-20): bila sakelar Auto-Pilot aktif dan AI selesai membangun/merevisi adegan
+    // dengan storyboard 100 % bersih (0 masalah, 0 QA, 0 kedip) yang belum disetujui, langsung setujui & render penuh sampai terbit!
+    if (!lanjutRenderAuto && aiConf().autoPilot && run.ok && !quotaMsg && ["video", "lanjut", "ask"].includes(baseTask) && existsSync(proj(slug).voice)) {
+      const sb = bacaStoryboard(slug);
+      const jpg = join(proj(slug).build, "storyboard.jpg");
+      const hashKini = sb ? hashStoryboard(slug, sb.garam) : null;
+      const cocok = !!sb && sb.ok && existsSync(jpg) && sb.hash === hashKini;
+      const sudahSetuju = !!sb && storyboardSudahDisetujui(slug, sb.garam);
+      const perluRender = baseTask === "ask" ? cocok && !sudahSetuju : cocok && !sudahTerbit(slug);
+      if (perluRender) {
+        act(`⚡ [Auto-Pilot] Storyboard 100% bersih (0 masalah, 0 kedip) — otomatis menyetujui & melanjutkan render penuh ke Langkah 4…`);
+        mulaiSetujuiDanRender(slug);
+        lanjutRenderAuto = true;
+      }
+    }
     // cadangan otomatis: kuota Claude habis → tugas yang sama langsung dikerjakan Antigravity
     if (quotaMsg && !forced && aiConf().mode === "auto" && AGY_BIN) {
       act(`↻ Kuota Claude habis: sisa tugas ini dilanjutkan otomatis oleh Antigravity.`);
@@ -1798,7 +1885,7 @@ const setupState = () => {
   };
 };
 /** di edisi jual, API produksi terkunci sampai lisensi aktif */
-const OPEN_API = /^\/api\/(meta|setup(\/.*)?|settings|job|events)$/;
+const OPEN_API = /^\/api\/(meta|setup(\/.*)?|settings|job|events|preflight|restart)$/;
 
 // ---------------------------------------------------------------- router
 const route = async (req: IncomingMessage, res: ServerResponse) => {
@@ -2094,6 +2181,7 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
       product: edition().product,
       version: edition().version,
       mesin: readMesin(),
+      serverStale: serverStale(),
     });
   }
   if (method === "GET" && path === "/api/projects") return send(res, 200, listProjects());
@@ -2199,11 +2287,12 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
   // mesin AI: auto (Claude, cadangan Antigravity saat kuota habis) / claude / agy
   if (method === "GET" && path === "/api/ai") return send(res, 200, aiInfo());
   if (method === "POST" && path === "/api/ai") {
-    const b = JSON.parse((await readBody(req)) || "{}") as { mode?: string; clearQuota?: boolean };
+    const b = JSON.parse((await readBody(req)) || "{}") as { mode?: string; clearQuota?: boolean; autoPilot?: boolean };
     if (b.mode !== undefined) {
       if (!["auto", "claude", "agy", "api"].includes(String(b.mode))) return fail(res, 400, "mesin tidak dikenal");
       saveAiConf({ mode: b.mode as AiMode });
     }
+    if (typeof b.autoPilot === "boolean") saveAiConf({ autoPilot: b.autoPilot });
     if (b.clearQuota) saveAiConf({ claudeQuotaUntil: null, claudeQuotaMsg: null });
     // model & tingkat berpikir per mesin ("" = bawaan CLI)
     const ok = (v: unknown) => typeof v === "string" && /^[\w.:\- ]{0,60}$/.test(v);
@@ -2331,6 +2420,35 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
     setTimeout(() => process.exit(0), 300);
     return;
   }
+  // muat ulang server studio 1-klik (pemilik 2026-12-20): dipakai otomatis saat file engine/ui.ts diperbarui
+  if (method === "POST" && path === "/api/restart") {
+    if (job && job.endedAt === null) return fail(res, 409, `masih berjalan: ${job.cmd} ${job.slug} — tunggu selesai sebelum memuat ulang server`);
+    send(res, 200, { ok: true });
+    setTimeout(() => {
+      server.close(() => {
+        const ch = spawn(process.execPath, ["scripts/ui.ts", "--port", String(PORT), "--tunggu-port"], { cwd: ENGINE, detached: true, stdio: "ignore", windowsHide: true });
+        ch.unref();
+        process.exit(0);
+      });
+      setTimeout(() => process.exit(0), 1500).unref();
+    }, 150);
+    return;
+  }
+  // Preflight 3 Detik (pemilik 2026-12-20): cek cepat font lokal offline, aset Bumi, lock, RAM/GPU, ruang disk
+  if (method === "GET" && path === "/api/preflight") {
+    const st = url.searchParams.get("studio") ?? "geografi-3d";
+    return send(res, 200, jalankanPreflight(st));
+  }
+  if (method === "POST" && path === "/api/preflight/siapkan") {
+    const logPf: string[] = [];
+    try {
+      await ensureFontsLokal((s) => logPf.push(s));
+      const st = url.searchParams.get("studio") ?? "geografi-3d";
+      return send(res, 200, { ...jalankanPreflight(st), log: logPf });
+    } catch (e) {
+      return fail(res, 500, (e as Error).message);
+    }
+  }
   // pengaturan lokal (token tidak pernah dikirim balik ke browser)
   // unduh model 3D ke pustaka bersama (Poly Haven / Sketchfab skf:<uid>; token dibaca server, tidak pernah dikirim ke klien)
   // pembaruan aplikasi (edisi jual saja): file yang diubah pembeli tidak pernah disentuh — lihat scripts/lib/pembaruan.ts
@@ -2402,7 +2520,7 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
     if (s) proj(s); // validasi slug
     return sse(req, res, s);
   }
-  if (method === "GET" && path === "/api/job") return send(res, 200, { job: publicJob(), tail: job?.tail.slice(-80) ?? [], antrean: publicAntrean(), antreanJeda: antreanJeda() });
+  if (method === "GET" && path === "/api/job") return send(res, 200, { job: publicJob(), tail: job?.tail.slice(-80) ?? [], antrean: publicAntrean(), antreanJeda: antreanJeda(), serverStale: serverStale() });
   if (method === "POST" && path === "/api/job/stop") return send(res, 200, { stopped: stopJob() });
 
   // --- sistem antrean otomatis (pemilik 2026-12-19): daftar, jeda/lanjutkan, batalkan, urutkan prioritas, kosongkan
@@ -2631,7 +2749,7 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
         return send(res, 200, { ok: true, file: daftar() });
       }
     }
-    // Geografi (nomor 5): pemilik menyetujui storyboard → persetujuan dicatat (token pemilik) → render penuh otomatis
+    // Alur seragam semua 5 studio (pemilik 2026-12-20): pemilik menyetujui storyboard → persetujuan dicatat (token pemilik) → render penuh otomatis
     if (method === "POST" && seg[3] === "storyboard-setujui") {
       if (!existsSync(p.voice)) return fail(res, 400, "voice.mp3 belum ada");
       if (harusAntre()) {
@@ -2639,9 +2757,7 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
         const q = antrekan({ jenis: "storyboard-setujui", slug });
         return send(res, 200, { antre: true, posisi: q.posisi, duplikat: q.duplikat, item: q.item });
       }
-      const j = startJob("setujui-storyboard", slug, [], "scripts/ainemo.ts", (code) => {
-        if (code === 0) startJob("render", slug, []);
-      }, { AINEMO_PEMILIK: TOKEN_PEMILIK });
+      const j = mulaiSetujuiDanRender(slug);
       return send(res, 200, { job: { id: j.id, cmd: j.cmd } });
     }
     if (method === "POST" && seg[3] === "review-ok") {
@@ -2733,7 +2849,7 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
         return send(res, 200, { antre: true, posisi: q.posisi, duplikat: q.duplikat, item: q.item });
       }
       if (cmd === "clean") hapusAntreanProyek(slug);
-      const j = startJob(cmd, slug, make(b));
+      const j = cmd === "render" ? mulaiRenderDenganAutoQa(slug, make(b)) : startJob(cmd, slug, make(b));
       return send(res, 200, { job: { id: j.id, cmd } });
     }
   }
@@ -2791,9 +2907,16 @@ const autoResume = () => {
 };
 setInterval(autoResume, 60000).unref();
 
-// studio sudah menyala (mis. dibuka dua kali lewat peluncur tersembunyi): cukup buka browser lalu keluar
+// studio sudah menyala (mis. dibuka dua kali lewat peluncur tersembunyi): cukup buka browser lalu keluar.
+// Jika dijalankan dengan --tunggu-port (dari /api/restart), coba ulang listen hingga 5 dtk menunggu proses lama melepas port.
+let tungguPortCoba = 0;
 server.on("error", (e: NodeJS.ErrnoException) => {
   if (e.code !== "EADDRINUSE") throw e;
+  if (args.includes("--tunggu-port") && tungguPortCoba < 20) {
+    tungguPortCoba++;
+    setTimeout(() => server.listen(PORT, "127.0.0.1"), 250);
+    return;
+  }
   const link = `http://127.0.0.1:${PORT}`;
   console.log(`studio sudah berjalan → ${link}`);
   if (args.includes("--open")) spawn(process.platform === "win32" ? `start "" "${link}"` : `xdg-open ${link}`, { shell: true, stdio: "ignore", detached: true }).unref();

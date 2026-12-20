@@ -1,4 +1,4 @@
-# ainemo Studio 1.2.6 — pabrik video animasi 3D (Remotion + three.js)
+# ainemo Studio 1.2.7 — pabrik video animasi 3D (Remotion + three.js)
 
 Ini edisi jual ainemo Studio yang dipasang oleh pembeli. "Pemilik channel" / "pengguna" di bawah berarti pembeli ini.
 Baca seluruhnya sebelum bekerja di folder ini.
@@ -226,8 +226,7 @@ Daftar resmi kategori & templat per studio: `engine/src/scene/studios.ts` (dipak
 
 - **Studio Geografi = BUKU VISUAL (pemilik 2026-12-17, wajib):** video hanya dirakit dari adegan andalan kategori
   (`engine/src/scene/buku-visual.ts`, `params.andalan`), kode adegan khusus DILARANG, pemeriksa wajib (negara disebut, globe ≥ 80 %
-  tinggi & ≤ 25 % durasi, tanpa tepi peta/langit, templat maks. 2× berturut-turut, angka HUD = angka diucapkan), galeri uji tetap
-  `docs/galeri-geo` disetujui pemilik, dan storyboard WAJIB disetujui pemilik di studio sebelum render. Detail: STYLE.md geografi-3d VERSI 4.
+  tinggi & ≤ 25 % durasi, tanpa tepi peta/langit, templat maks. 2× berturut-turut, angka HUD = angka diucapkan). Gerbang persetujuan storyboard sebelum render penuh berlaku seragam untuk **semua 5 studio** (2026-12-20); gerbang pemblokir Galeri Uji Geografi dilepas dari proses `render` agar alur render 100% seragam di semua studio (perintah manual `galeri` tetap tersedia bila dibutuhkan). Detail: STYLE.md geografi-3d VERSI 4.
 - **Studio 3D Explainer Documentary (pemilik 2026-12-18):** hanya templat `dok-*` (kode adegan khusus DILARANG); foto/klip NYATA
   dari `projects/<slug>/aset/` (+ `sumber.txt`) — setelah proyek dibuat Claude WAJIB mengingatkan pemilik mengisi folder itu;
   `cek-hukum <slug>` wajib lolos; kartu berita = judul asli + media + tanggal; terduga belum terbukti = siluet, wajah anak diburamkan.
@@ -291,15 +290,19 @@ Gaya lama (hanya bila pemilik memintanya eksplisit): Gaya: `lowpoly` (flatShadin
 - **Pencatat waktu & perkiraan (pemilik 2026-12-19):** still/render/storyboard/tugas AI mencatat lama tiap tahap per studio di
   `aset-saya/riwayat-waktu.json` (milik pengguna, tidak ikut edisi jual); render menampilkan `⏱ perkiraan` di awal dan baris
   `Waktu` di kotak status; studio menampilkan perkiraan per tahap di kartu Render (`scripts/lib/waktu.ts`).
+- **Alur Kerja Seragam, Self-Healing 3 Lapis & Auto-Pilot Langkah 3 (pemilik 2026-12-20, permanen, KELIMA studio & KETIGA mesin AI):**
+  - **100 % Font Lokal Offline + Aset Anti-Putus:** seluruh 6 keluarga font render dibundel lokal di `engine/public/fonts/*.woff2` (`engine/src/fonts.ts`, `scripts/lib/fonts-lokal.ts`) tanpa `@remotion/google-fonts`; `geo-data.ts` memakai `fetchTahanBanting` (retry 4× + atomic write + fallback ubin DEM/Blue Marble lokal); pemuat tekstur browser (`bumi.tsx`, `citra-bumi.ts`, `geo.tsx`) auto-retry 3× tanpa mengunci cache gagal; lockfile global `engine/.studio/render.lock` (`scripts/lib/net.ts`) mencegah bentrok antar proses render.
+  - **Alur kerja Langkah 3 diseragamkan di semua 5 studio** (yang berbeda antar studio hanya warna/pola latar, nama & keterangan studio, dan warna tombol): setelah `validate` & cek pratinjau (Studio Geografi langsung memakai `storyboard` tanpa `still` terpisah agar hemat 50 % Fase 1), AI WAJIB menjalankan `npm run ainemo -- storyboard <slug>` (3 gambar per adegan: awal · tengah · akhir + cek kedip 3 frame) sampai **0 masalah & 0 kedip** lalu **BERHENTI** — DILARANG menjalankan `render` penuh, `setujui-storyboard`, atau `galeri-setujui` sendiri. Bila sakelar **⚡ Auto-Pilot Langkah 3** aktif (bawaan aktif, bisa dimatikan di Langkah 3 atau ⚙ Pengaturan), studio otomatis menyetujui & menjalankan render penuh + Self-Healing QA sampai MP4 terbit di Langkah 4; bila dimatikan, pemilik meninjau di kartu **Storyboard `<Nama Studio>`** lalu menekan **✅ Setujui storyboard & render** (persetujuan berbasis isi hash `scene.json` + `captions.json` + `pribadi/<slug>.tsx` + `sb.ok` — bebas deadlock stempel waktu).
+  - **Self-Healing 3 Lapis (`scripts/lib/{render,penyembuh}.ts`, `scripts/ainemo.ts`, `scripts/ui.ts`):** Lapis 1 (0 token AI) auto-retry 1 frame still WebGL kosong sesaat & auto-turun paralel `6 → 4 → 2` bila GPU/Chrome terganggu; Lapis 2 (0 token AI) mengaktifkan **Mode Render Aman** (`build/render-aman.json` → `manifest.renderAman`) pada adegan pemicu kedip lalu langsung render ulang 1× otomatis; Lapis 3 otomatis memanggil AI memperbaiki adegan jika Lapis 1–2 belum cukup. Ditambah **Preflight 3 detik** (`preflight` / `/api/preflight`) dan banner deteksi server studio lawas (`/api/restart` 1-klik).
+  - **Kalibrasi *Layar Penuh* & *Anti-Kedip*:** `coverage.ts` memakai mode sadar-peta (`geo: true`) untuk Studio Geografi agar laut biru mulus & poligon negara tidak bentrok dengan anti-kedip (sementara void/frame rusak tetap ditolak); `jaga-kedip.ts` meredam *false positive* kilasan outline pergantian kata subtitle di `bawah-tengah` lewat `jendelaGantiSubtitle`.
+  - **Kartu Langkah 3 dipisah & didesain ulang (`.step-flow`, jarak 18 px lega):** kartu **Perkiraan waktu** (`.est-card`, 4 blok metrik terstruktur) dipisahkan sepenuhnya dari kartu **Progres nyata 6 tahap** (`.prog-card`, grid 3×2: Transkripsi · Adegan 3D · Cek preview · Storyboard · Render kandidat · QA & publish, ikut aksen warna studio). `hitungProgres` (`scripts/lib/waktu.ts`) kini melacak tahap Storyboard tersendiri sehingga tidak salah melompat ke label "Merender kandidat MP4…" sebelum render dimulai.
 - **Tampilan Studio v1.2.5 (pemilik 2026-12-20, permanen):** lebar body (`.view`) sejajar penuh dengan header (`.topbar`);
   5 tema unik + warna tombol + pola latar per studio (`body[data-studio]`, `src/scene/studios.ts`) dan pratinjau visual 3D nyata
   di `engine/ui/previews/<id>.jpg`; Beranda adaptif (proyek di atas + 4 stat filter interaktif + banner "Giliran kamu"), tombol
   `❓ Panduan`, Studio Switcher + 3 chip contoh judul + opsi lanjutan lipat di Proyek Baru, Pengaturan ber-Tab dengan header/footer
   sticky; Langkah 5 otomatis berstatus `done` (`✔ selesai`) begitu paket unggah selesai dibuat (pembersihan folder bersifat opsional).
   Fitur lama *Jendela pantau CMD* dihapus permanen (log real-time cukup lewat panel Aktivitas di browser).
-  Perkiraan waktu tampil di kartu Langkah 3 "Animasi & render" (bukan hanya di Detail teknis).
-  Selama tugas berjalan, Langkah 3 menampilkan kartu progres nyata 5 tahap (`hitungProgres`, scripts/lib/waktu.ts); baris log
-  `▶ [jam] still|storyboard|render`, `still frame N`, `render N% (frame`, `⏱ still selesai`, `VIDEO JADI`, `VIDEO DITERBITKAN`,
+  Baris log `▶ [jam] still|storyboard|setujui-storyboard|render`, `still frame N`, `render N% (frame`, `⏱ still selesai`, `✔ storyboard`, `VIDEO JADI`, `VIDEO DITERBITKAN`,
   `KANDIDAT DITAHAN QA` WAJIB dipertahankan.
   **PENANDA ADEGAN (pemilik 2026-12-19, wajib untuk AI di ketiga mesin):** setiap selesai membangun/memperbaiki satu adegan,
   jalankan `npm run ainemo -- tandai <slug> <n>/<jumlah adegan>` → baris `▶ adegan n/m selesai` → persen tahap adegan 3D nyata.
@@ -331,12 +334,11 @@ Gaya lama (hanya bila pemilik memintanya eksplisit): Gaya: `lowpoly` (flatShadin
   ≤24→4, selebihnya 6), studio & CMD menyarankan angka yang aman.
 - **Penjaga frame (sejak 2026-12-17)**: setelah `render`, video dipindai; frame hitam/rusak terisolasi (kanvas WebGL
   terpotret sebelum selesai digambar di GPU) diganti frame sebelumnya otomatis (`scripts/lib/jaga-frame.ts`, log `penjaga frame`).
-- **Pemeriksa kedip (sejak 2026-12-18; diperkuat 2026-12-19)**: setelah penjaga frame, video dipindai mencari bagian yang BERKEDIP (piksel bolak-balik
-  antar-frame: z-fighting 3D, bayangan bergaris, tekstur bergetar; transisi, subtitle, tulisan tangan, gerak kamera, dan gerak searah
-  halus sub-piksel seperti riak air/panah/teks bergeser dikecualikan lewat peredam asimetris + Birchfield-Tomasi). Temuan dicetak
-  `✖ [QA] kedip di m:ss–m:ss · posisi …` + `build/kedip.json`. Video tidak boleh dianggap final selama ada
-  temuan; cari penyebab di posisi itu & perbaiki (bukan `--tanpa-kedip`). Cek ulang video lama: `npm run ainemo -- cek-kedip <slug>`.
-  Kode: `scripts/lib/jaga-kedip.ts`.
+- **Pemeriksa kedip & Auto-Repair QA (sejak 2026-12-18; diperkuat 2026-12-19 & 2026-12-20)**:
+  - **Pra-render (`still` & `storyboard`)**: setiap adegan diperiksa 3 frame berurutan (`f, f+1, f+2`) memakai peredam gerak searah halus (`kedipDariGambar`, `scripts/lib/jaga-kedip.ts`). Temuan kedip di `storyboard` langsung dicatat ke `storyboard.json` (`ok: false`) sehingga tombol persetujuan terkunci sampai AI memperbaikinya.
+  - **Pasca-render (`render` & `render-cek`)**: setelah penjaga frame, video dipindai mencari bagian berkedip (`build/kedip.json`). Bila `render` dari studio ditahan QA (`KANDIDAT DITAHAN QA`), **studio (`scripts/ui.ts`, `mulaiRenderDenganAutoQa`) OTOMATIS memanggil AI** untuk memeriksa `build/kedip.json` & strip frame, memperbaiki penyebab kedip, memverifikasi `storyboard` bersih 0 kedip, lalu otomatis merender ulang (maks. 2 percobaan otomatis) sebelum Atomic Publish.
+  - **Anti-kedip Geografi 3D (2026-12-20)**: shader laut `teksturLaut` (`citra-bumi.ts`) bebas bintik putih sub-piksel & memakai peredam `fwidth`, `BlurShader` (`postfx.tsx`) dibatasi halus maks. 1,4 % lebar layar, `HudData` (`hud-geo.tsx`) menghitung dalam 10 langkah rapi anti-getar 30 fps, dan `UkuranAsliNegara` (`templat-geo2.tsx`) menggeser negara lewat basis ortonormal bola utara-atas lurus mengikuti kamera + busur zoom-out halus.
+  - Video tidak boleh dianggap final selama ada temuan; cek ulang video lama: `npm run ainemo -- cek-kedip <slug>`. Kode: `scripts/lib/jaga-kedip.ts`.
 - **Aturan adegan, karakter, dan gerak ditentukan STYLE.md studio proyek** (lihat "Lima studio gaya"): `styles/<id>/STYLE.md`.
 
 ## Audio

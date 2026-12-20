@@ -34,7 +34,7 @@ Bahasa kerja: balas pengguna dalam bahasa Indonesia.
 **Dijalankan dari ainemo studio** (UI localhost, `claude -p` tanpa chat): jangan bertanya, putuskan sendiri, pakai Bash
 (bukan PowerShell), dan akhiri dengan ringkasan singkat. Studio sudah menampilkan narasi + tombol salin + kotak unggah
 suara, jadi di langkah 3 cukup arahkan pemilik ke Langkah 2 studio. Tugas studio: `naskah` (judul → script.md →
-`naskah`), `video` (transcribe → storyboard sinematik → adegan → still → render), `ask` (pesan revisi bebas).
+`naskah`), `video` (transcribe → storyboard sinematik → adegan → still → `storyboard <slug>` lalu berhenti menunggu persetujuan pemilik di studio sebelum render otomatis), `ask` (pesan revisi bebas → `storyboard <slug>` lalu berhenti untuk persetujuan).
 
 > **STYLE BAWAAN `sinematik-manekin`: SINEMATIK.** Sejak 2026-12-12 pemilik channel menetapkan gaya *Bahaya Merokok* sebagai
 > standar untuk semua topik ("ini baru gaya animasi yang aku mau"). Setiap adegan dibangun dengan engine

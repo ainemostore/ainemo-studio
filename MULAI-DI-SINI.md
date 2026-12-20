@@ -1,4 +1,4 @@
-# ainemo Studio 1.2.6 — mulai di sini
+# ainemo Studio 1.2.7 — mulai di sini
 
 Pabrik video edukasi vertikal (9:16) bergaya **3D sinematik**. Kamu cukup menulis judul. Claude meriset dan menulis
 naskah; kamu merekam suaranya; lalu adegan 3D realistis, musik, efek suara, subtitle per kata, dan MP4 dibuat
@@ -102,7 +102,7 @@ Catatan     : (opsional; di alur absurd dipakai sebagai kerangka cerita yang dik
 
 1. **Naskah**: AI riset & menulis naskah (naskah otomatis diperiksa: gaya bahasa, ritme kalimat, siap TTS).
 2. **Suara**: salin narasi ke ElevenLabs, rekam, unggah MP3-nya di Langkah 2.
-3. **Animasi & render**: AI membangun adegan 3D, memeriksa setiap adegan, lalu merender MP4.
+3. **Animasi & render**: AI membangun adegan 3D, memeriksa setiap adegan, lalu menyusun **Storyboard (3 gambar per adegan: awal · tengah · akhir)** untuk kamu tinjau di kartu Storyboard. Bila sudah cocok, tekan **✅ Setujui storyboard & render** agar mesin merender MP4 otomatis lewat QA staging (alur seragam di semua studio).
 4. **Tinjau & revisi**: tonton; tulis revisi di kotak pesan bila perlu. Tekan **Sudah final** bila sudah pas.
 5. **Final**: paket unggah dibuat, folder kerja dibersihkan.
 

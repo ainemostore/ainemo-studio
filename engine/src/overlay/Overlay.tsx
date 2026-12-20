@@ -3,13 +3,12 @@
  * Tidak ada teks lain — sesuai brief, satu-satunya teks adalah subtitle.
  */
 import type { Caption } from "@remotion/captions";
-import { loadFont as loadInter } from "@remotion/google-fonts/Inter";
-import { loadFont as loadJakarta } from "@remotion/google-fonts/PlusJakartaSans";
 import React, { useEffect, useMemo, useState } from "react";
 import { AbsoluteFill, Img, cancelRender, continueRender, delayRender, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { FONT_INTER, FONT_JAKARTA } from "../fonts.ts";
 
-const { fontFamily: jakarta } = loadJakarta("normal", { weights: ["700", "800"], subsets: ["latin"] });
-export const { fontFamily: inter } = loadInter("normal", { weights: ["500", "600"], subsets: ["latin"] });
+const jakarta = FONT_JAKARTA();
+export const inter = FONT_INTER();
 
 /** kecerahan rata-rata piksel logo (berbobot alpha): logo terang butuh bayangan gelap, logo gelap butuh glow terang */
 const useLogoTone = (src: string) => {

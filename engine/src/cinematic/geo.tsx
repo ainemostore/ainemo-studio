@@ -32,9 +32,23 @@ const cache = new Map<string, Promise<unknown>>();
 export const load = (f: GeoFile) => {
   let p = cache.get(f);
   if (!p) {
-    p = fetch(staticFile(`geo/${f}.json`)).then((r) => {
-      if (!r.ok) throw new Error(`data peta geo/${f}.json belum ada — jalankan: npm run ainemo -- geo-data`);
-      return r.json().then((j: { f: unknown }) => j.f);
+    const ambil = async () => {
+      let err: unknown = null;
+      for (let i = 1; i <= 3; i++) {
+        try {
+          const r = await fetch(staticFile(`geo/${f}.json`));
+          if (!r.ok) throw new Error(`data peta geo/${f}.json belum ada — jalankan: npm run ainemo -- geo-data`);
+          return ((await r.json()) as { f: unknown }).f;
+        } catch (e) {
+          err = e;
+          if (i < 3) await new Promise((ok) => setTimeout(ok, 250 * i));
+        }
+      }
+      throw err;
+    };
+    p = ambil().catch((e) => {
+      cache.delete(f);
+      throw e;
     });
     cache.set(f, p);
   }
@@ -343,15 +357,31 @@ export const projNegara = (x: Negara, ukuran = 6, minSpan?: number) => {
 /** mosaik citra Sentinel-2 cloudless 2016 (Web Mercator) yang menutup kotak sekitar negara */
 export type SatMosaik = { cv: HTMLCanvasElement; z: number; tx0: number; ty0: number; nx: number; ny: number };
 export type Dem = { z: number; tx0: number; ty0: number; w: number; h: number; px: Uint8ClampedArray; sat?: SatMosaik };
-const muatUbin = (ctx: CanvasRenderingContext2D, src: string, x: number, y: number, pesan: string) =>
-  new Promise<void>((ok, bad) => {
-    const img = new Image();
-    img.onload = () => {
-      ctx.drawImage(img, x, y);
-      ok();
+const muatUbin = (ctx: CanvasRenderingContext2D, src: string, x: number, y: number, fallback: "dem" | "transparan") =>
+  new Promise<void>((ok) => {
+    let n = 0;
+    const coba = () => {
+      n++;
+      const img = new Image();
+      img.onload = () => {
+        ctx.drawImage(img, x, y);
+        ok();
+      };
+      img.onerror = () => {
+        if (n < 3) setTimeout(coba, 200 * n);
+        else {
+          if (fallback === "dem") {
+            // Terrarium 0 m (R=128, G=0, B=0) agar peta negara tetap tampil mulus tanpa crash bila 1 tile gagal
+            ctx.fillStyle = "rgb(128,0,0)";
+            ctx.fillRect(x, y, 256, 256);
+          }
+          // untuk satelit Sentinel-2: biarkan transparan sehingga otomatis menyatu ke citra Blue Marble NASA lokal di bawahnya
+          ok();
+        }
+      };
+      img.src = n === 1 ? src : `${src}${src.includes("?") ? "&" : "?"}r=${n}`;
     };
-    img.onerror = () => bad(new Error(pesan));
-    img.src = src;
+    coba();
   });
 /**
  * gambar ketinggian (Terrarium) + citra satelit Sentinel-2 cloudless 2016 yang menutup kotak tampilan negara — dimuat
@@ -368,7 +398,7 @@ export const loadDem = (target: Negara, minSpan?: number): Promise<Dem> => {
   for (let x = t.tx0; x <= t.tx1; x++)
     for (let y = t.ty0; y <= t.ty1; y++) {
       const wx = ((x % 2 ** t.z) + 2 ** t.z) % 2 ** t.z;
-      jobs.push(muatUbin(ctx, staticFile(demPath(t.z, wx, y)), (x - t.tx0) * 256, (y - t.ty0) * 256, `tile ketinggian ${demPath(t.z, wx, y)} belum ada — jalankan still/render lewat studio agar terunduh otomatis`));
+      jobs.push(muatUbin(ctx, staticFile(demPath(t.z, wx, y)), (x - t.tx0) * 256, (y - t.ty0) * 256, "dem"));
     }
   // citra satelit detail (keputusan pemilik 2026-12-17: Sentinel-2 cloudless 2016, gratis komersial, CC BY 4.0)
   const st = satTiles(satBox(vb));
@@ -379,7 +409,7 @@ export const loadDem = (target: Negara, minSpan?: number): Promise<Dem> => {
   for (let x = st.tx0; x <= st.tx1; x++)
     for (let y = st.ty0; y <= st.ty1; y++) {
       const wx = ((x % 2 ** st.z) + 2 ** st.z) % 2 ** st.z;
-      jobs.push(muatUbin(sctx, staticFile(satPath(st.z, wx, y)), (x - st.tx0) * 256, (y - st.ty0) * 256, `citra satelit ${satPath(st.z, wx, y)} belum ada — jalankan still/render lewat studio agar terunduh otomatis`));
+      jobs.push(muatUbin(sctx, staticFile(satPath(st.z, wx, y)), (x - st.tx0) * 256, (y - st.ty0) * 256, "transparan"));
     }
   return Promise.all(jobs).then(() => {
     // tepi mosaik memudar ke transparan → menyatu dengan citra NASA di bawahnya (tanpa garis/coretan di tepi)

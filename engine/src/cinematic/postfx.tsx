@@ -70,7 +70,8 @@ const BlurShader = {
       vec2 v = (vUv - pu) * uK;
       float L = length(v);
       if (L < 0.0008) { gl_FragColor = c0; return; }
-      if (L > 0.07) v *= 0.07 / L;
+      // batas kabur gerak halus (perbaikan anti-buram/kedip 2026-12-20): maks. 1,4 % lebar layar agar peta tetap tajam saat kamera cepat
+      if (L > 0.014) v *= 0.014 / L;
       vec3 acc = vec3(0.0);
       for (int i = 0; i < 12; i++) { float f = float(i) / 11.0 - 0.5; acc += texture2D(tDiffuse, vUv - v * f).rgb; }
       gl_FragColor = vec4(acc / 12.0, 1.0);

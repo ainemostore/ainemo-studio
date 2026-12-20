@@ -33,8 +33,10 @@ import { generateSfx } from "./lib/sfx.ts";
 import { validateFiles } from "./lib/validate.ts";
 import { DETIK_GALERI, TITIK_GALERI, bacaGaleri, daftarGaleri, fileKini, galeriBaru, gerbangGaleri, nilaiItem, setujuiGaleri, sidikMesin, simpanGaleri, tulisSceneData, videoKini } from "./lib/galeri.ts";
 import { bacaSetuju, bacaStoryboard, dariPemilik, hashStoryboard, simpanSetuju, simpanStoryboard } from "./lib/pemilik.ts";
-import { edition } from "./lib/edition.ts";
-import { studioDariKategori as studioKat, studioDariNaskah } from "../src/scene/studios.ts";
+import { ensureFontsLokal } from "./lib/fonts-lokal.ts";
+import { kunciProsesRender } from "./lib/net.ts";
+import { aktifkanRenderAman, bacaRenderAman, cariAdeganDariKedip, jalankanPreflight, jendelaGantiSubtitle } from "./lib/penyembuh.ts";
+import { studioDariNaskah } from "../src/scene/studios.ts";
 import { FORMAT_IDS, FORMATS, formatDariNaskah, isFormat, moodFormat } from "../src/scene/format.ts";
 import { ANATOMI_TEMPLATES, ensureAnatomi } from "./lib/anatomi-data.ts";
 import { ambilArtikel, ambilCommons, ambilPexels, detik, dirAset, indeksAset, indeksFootage, jalankanBelanja, periksaWajah, potongKlip, salinAsetPakai, siapkanFoto } from "./lib/aset.ts";
@@ -235,6 +237,8 @@ const prepare = (slug: string, opts: { requireVoice: boolean }) => {
     transisi: bacaPilihanTransisi(),
     // SFX mengikuti isi naskah (pemilik 2026-12-19): bunyi aksi tokoh & benda di detik sentuhannya
     sfxAksi: hitungSfxAksi(pr, resolveProject(pr, withVoice ? readJson<CaptionWord[]>(p.captions) : [], withVoice ? voiceDur! + tailSec(pr) : pr.durationSec, VIDEO.fps), VIDEO.fps),
+    // Self-Healing Lapis 2 (2026-12-20): adegan yang otomatis masuk Mode Render Aman bila sempat memicu kedip
+    renderAman: bacaRenderAman(slug),
   };
   writeFileSync(join(p.publicDir, "manifest.json"), JSON.stringify(manifest, null, 2));
   if (manifest.sfxAksi?.length) log(`• SFX aksi: ${manifest.sfxAksi.length} bunyi (${[...new Set(manifest.sfxAksi.map((x) => x.id))].join(", ")})`);
@@ -275,6 +279,17 @@ const zonaFootage = (slug: string, style: string): [number, number][] => {
   return res.scenes.filter((sc) => (sc.spec.params as Record<string, unknown> | undefined)?.video === true).map((sc) => [sc.from - 15, sc.from + sc.durationInFrames + sc.ekor] as [number, number]);
 };
 
+/** rentang frame ±1 di setiap awal kata subtitle (meredam false positive kilasan outline pergantian kata di bawah-tengah) */
+const zonaGantiSubtitle = (slug: string): [number, number][] => {
+  const p = proj(slug);
+  if (!existsSync(p.captions)) return [];
+  try {
+    return jendelaGantiSubtitle(readJson<CaptionWord[]>(p.captions), VIDEO.fps);
+  } catch {
+    return [];
+  }
+};
+
 /** program D: cetak & simpan temuan pemeriksa QA; mengembalikan jumlah temuan */
 const reportQa = (items: string[], file: string) => {
   writeFileSync(file, JSON.stringify({ at: new Date().toISOString(), count: items.length, items }, null, 2), "utf8");
@@ -291,11 +306,11 @@ const reportQa = (items: string[], file: string) => {
 /** aturan layar penuh: maksimal sel di wilayah kosong menyambung per still (dari 144 sel 120×120 px) */
 const MAX_BLANK_CELLS = 8;
 
-const reportCoverage = (files: string[], meta: { frame: number; id: string; set: string; style: string }[] | null, reportPath?: string) => {
+const reportCoverage = (files: string[], meta: { frame: number; id: string; set: string; style: string }[] | null, reportPath?: string, isGeo = false) => {
   let bad = 0;
   const entries: { file: string; frame: number | null; id: string | null; style: string | null; set: string | null; ok: boolean; blank: number; problem: string | null }[] = [];
   files.forEach((f, i) => {
-    const cv = analyzeCoverage(f);
+    const cv = analyzeCoverage(f, { geo: isGeo });
     const m = meta?.[i];
     const tag = m ? `adegan "${m.id}" (${m.style}, set ${m.set}) f${m.frame}` : basename(f);
     const prob = coverageProblem(cv);
@@ -326,9 +341,6 @@ const styleFlag = () => {
 
 /** perintah produksi yang butuh lisensi di edisi jual (edisi pribadi: tidak pernah diperiksa) */
 const LICENSED = new Set(["new", "paket", "asset-search", "asset", "naskah", "music", "music-test", "transcribe", "pindah-suara", "validate", "prepare", "still", "storyboard", "demo", "studio", "render", "render-cek", "terbitkan", "sfx", "aset", "ambil-aset", "klip", "foto", "wajah", "belanja", "cek-hukum"]);
-
-/** proyek studio Geografi? (kategori Geografi) — dipakai gerbang storyboard & galeri */
-const proyekGeo = (pr: ProjectSpec) => studioKat(pr.category) === "geografi-3d";
 
 /**
  * GALERI UJI (nomor 4): render still tiap andalan (+ klip bila `video`, atau klip HANYA untuk andalan yang tidak "sama"
@@ -365,26 +377,42 @@ const jalankanGaleri = async (o: { ids?: string[]; video?: boolean; klipBerubah?
   }
 };
 
+/** perintah yang menyentuh public/projects/ atau .bundle/ — dilindungi lockfile global anti-bentrok */
+const BUTUH_LOCK = new Set(["still", "storyboard", "render", "render-cek", "galeri", "paket", "uji-bumi", "uji-transisi", "pratinjau-transisi"]);
+/** perintah yang membuka Chromium / bundler — menjamin 6 font lokal offline tersedia lebih dulu */
+const BUTUH_FONT = new Set(["still", "storyboard", "render", "render-cek", "galeri", "paket", "studio", "demo", "uji-bumi", "uji-transisi", "pratinjau-transisi"]);
+
 const main = async () => {
   if (cmd && LICENSED.has(cmd)) requireLicense(cmd);
   // edisi jual: studio proyek wajib termasuk lisensi (tiga studio, 2026-12-16)
   if (cmd && LICENSED.has(cmd) && cmd !== "new" && pos[0] && existsSync(proj(pos[0]).script)) requireStudio(studioDariNaskah(readFileSync(proj(pos[0]).script, "utf8")), cmd);
-  if ((cmd === "still" || cmd === "render" || cmd === "studio" || cmd === "storyboard") && pos[0]) {
-    const sj = proj(pos[0]).scene;
-    const scr = proj(pos[0]).script;
-    const studioGeo = existsSync(scr) && /Style video:\s*geografi-3d/i.test(readFileSync(scr, "utf8"));
-    // studio Anatomi 3D (2026-12-17): data anatomi asli BodyParts3D diunduh sekali bila dipakai
-    if (existsSync(sj) && ANATOMI_TEMPLATES.some((k) => readFileSync(sj, "utf8").includes(`"${k}"`))) await ensureAnatomi(log);
-    if (existsSync(sj) && (studioGeo || GEO_TEMPLATES.some((k) => readFileSync(sj, "utf8").includes(`"${k}"`)))) {
-      await ensureGeoData(log);
-      // Geografi v2 (2026-12-17): semua templat geografi memakai citra Bumi NASA
-      await ensureBumi(log);
-      await ensureBendera(log);
-      await ensureDem(sj, log);
-      // citra satelit detail Sentinel-2 cloudless 2016 (pemilik 2026-12-17: hanya sumber gratis-komersial)
-      await ensureSat(sj, log);
+  let lepasLock: (() => void) | null = null;
+  try {
+    if (cmd && BUTUH_LOCK.has(cmd)) lepasLock = await kunciProsesRender(cmd, pos[0] ?? cmd, log);
+    if (cmd && BUTUH_FONT.has(cmd)) await ensureFontsLokal(log);
+    if ((cmd === "still" || cmd === "render" || cmd === "render-cek" || cmd === "studio" || cmd === "storyboard") && pos[0]) {
+      const sj = proj(pos[0]).scene;
+      const scr = proj(pos[0]).script;
+      const studioGeo = existsSync(scr) && /Style video:\s*geografi-3d/i.test(readFileSync(scr, "utf8"));
+      // studio Anatomi 3D (2026-12-17): data anatomi asli BodyParts3D diunduh sekali bila dipakai
+      if (existsSync(sj) && ANATOMI_TEMPLATES.some((k) => readFileSync(sj, "utf8").includes(`"${k}"`))) await ensureAnatomi(log);
+      if (existsSync(sj) && (studioGeo || GEO_TEMPLATES.some((k) => readFileSync(sj, "utf8").includes(`"${k}"`)))) {
+        await ensureGeoData(log);
+        // Geografi v2 (2026-12-17): semua templat geografi memakai citra Bumi NASA
+        await ensureBumi(log);
+        await ensureBendera(log);
+        await ensureDem(sj, log);
+        // citra satelit detail Sentinel-2 cloudless 2016 (pemilik 2026-12-17: hanya sumber gratis-komersial)
+        await ensureSat(sj, log);
+      }
     }
+    await runCommand();
+  } finally {
+    if (lepasLock) lepasLock();
   }
+};
+
+const runCommand = async () => {
   switch (cmd) {
     case "new": {
       const slug = need(pos[0], "slug");
@@ -666,7 +694,7 @@ const main = async () => {
       });
       log(`✔ ${r.files.length} still di ${p.stills}`);
       reportQa(r.qa, join(p.stills, "qa.json"));
-      const bad = reportCoverage(r.files, meta, join(p.stills, "report.json"));
+      const bad = reportCoverage(r.files, meta, join(p.stills, "report.json"), studioSlug(slug) === "geografi-3d");
       if (bad) log(`✖ ${bad} still melanggar aturan layar penuh — tambah objek latar / ganti set / ubah kamera`);
       // CEK KEDIP DARI STILL (ide di-ACC pemilik 2026-12-19): f, f+1, f+2 tiap adegan → sel bolak-balik; ±1 menit
       if (meta && !flags["tanpa-kedip"]) {
@@ -675,13 +703,16 @@ const main = async () => {
         log(`• cek kedip: ${lanjut.length} frame tambahan (2 per adegan)…`);
         const rk = await renderStills({ serveUrl, compId: "Ainemo", inputProps: { slug, style: styleFlag() }, frames: lanjut, outDir: dirK, prefix: "k", scale: Number(flags.scale ?? 0.5), log: () => {} });
         let nK = 0;
+        const temuanStill: { id: string; frame: number; posisi: string[] }[] = [];
         meta.forEach((m, i) => {
           const pos = kedipDariGambar(r.files[i], rk.files[i * 2], rk.files[i * 2 + 1]);
           if (pos.length) {
             nK++;
+            temuanStill.push({ id: m.id, frame: m.frame, posisi: pos });
             log(`✖ [QA] kedip (still) adegan "${m.id}" f${m.frame}–${m.frame + 2} · posisi ${pos.slice(0, 4).join(", ")}${pos.length > 4 ? ", …" : ""}`);
           }
         });
+        writeFileSync(join(p.stills, "kedip.json"), JSON.stringify({ at: new Date().toISOString(), jumlah: nK, temuan: temuanStill }, null, 2), "utf8");
         rmSync(dirK, { recursive: true, force: true });
         log(nK ? `✖ cek kedip: ${nK} adegan berkedip — perbaiki sebelum render penuh` : "✔ cek kedip: tidak ada adegan yang berkedip di still");
       }
@@ -693,12 +724,12 @@ const main = async () => {
       break;
     }
     case "storyboard": {
-      // PRATINJAU STORYBOARD (ide E pemilik 2026-12-17): 3 gambar kecil per adegan (awal/tengah/akhir) → satu lembar kontak,
-      // untuk menilai komposisi, kamera, dan variasi SEBELUM render penuh. Hasil: projects/<slug>/build/storyboard.jpg
+      // PRATINJAU STORYBOARD (ide E pemilik 2026-12-17; seragam di SEMUA 5 studio sejak 2026-12-20):
+      // 3 gambar kecil per adegan (awal/tengah/akhir) → satu lembar kontak untuk menilai komposisi, kamera, dan variasi SEBELUM render penuh. Hasil: projects/<slug>/build/storyboard.jpg
       const slug = need(pos[0], "slug");
       const p = proj(slug);
       const wB0 = Date.now();
-      // pemeriksa wajib dulu (Buku Visual, negara disebut, globe, HUD): storyboard yang melanggar aturan tidak dibuat
+      // pemeriksa wajib dulu (validasi naskah, templat studio, dan aturan khusus studio): storyboard yang melanggar aturan tidak dibuat
       const vr = validateFiles(p, existsSync(p.voice) && existsSync(p.captions) ? ffprobeDuration(p.voice) : null);
       printReport(vr);
       if (vr.errors.length) die("perbaiki error validasi sebelum membuat storyboard");
@@ -711,9 +742,32 @@ const main = async () => {
       mkdirSync(dir, { recursive: true });
       const r = await renderStills({ serveUrl, compId: "Ainemo", inputProps: { slug, style: styleFlag() }, frames: meta.map((m) => m.frame), outDir: dir, prefix: "sb", scale: Number(flags.scale ?? 0.25), log });
       reportQa(r.qa, join(dir, "qa.json"));
-      // cek layar penuh tiap gambar storyboard (aturan sama dengan gerbang render)
-      const kosongSb = reportCoverage(r.files, meta, join(dir, "report.json"));
-      const masalahSb = [...r.qa, ...(kosongSb ? [`${kosongSb} gambar melanggar aturan layar penuh (lihat report.json)`] : [])];
+      // cek layar penuh tiap gambar storyboard (aturan sama dengan gerbang render; sadar-peta untuk Geografi)
+      const kosongSb = reportCoverage(r.files, meta, join(dir, "report.json"), studioSlug(slug) === "geografi-3d");
+      // GERBANG ANTI-KEDIP DI STORYBOARD (pemilik 2026-12-20): cek 3 frame berurutan (tengah adegan f, f+1, f+2) tiap adegan;
+      // adegan yang berkedip langsung menggagalkan storyboard.ok agar AI wajib memperbaikinya sebelum pemilik menyetujui render!
+      const kedipSb: string[] = [];
+      if (!flags["tanpa-kedip"]) {
+        const tengah = meta.filter((_, i) => i % 3 === 1);
+        const dirKsb = join(dir, "kedip-cek");
+        const ekstra = tengah.flatMap((m) => [m.frame + 1, m.frame + 2]);
+        log(`• cek kedip storyboard: ${ekstra.length} frame berurutan (2 per adegan)…`);
+        const rks = await renderStills({ serveUrl, compId: "Ainemo", inputProps: { slug, style: styleFlag() }, frames: ekstra, outDir: dirKsb, prefix: "ks", scale: Number(flags.scale ?? 0.25), log: () => {} });
+        const temuanSb: { id: string; frame: number; posisi: string[] }[] = [];
+        tengah.forEach((m, i) => {
+          const pos = kedipDariGambar(r.files[i * 3 + 1], rks.files[i * 2], rks.files[i * 2 + 1]);
+          if (pos.length) {
+            const msg = `kedip di adegan "${m.id}" (f${m.frame}–${m.frame + 2}) · posisi ${pos.slice(0, 4).join(", ")}${pos.length > 4 ? ", …" : ""}`;
+            kedipSb.push(msg);
+            temuanSb.push({ id: m.id, frame: m.frame, posisi: pos });
+            log(`✖ [QA] ${msg}`);
+          }
+        });
+        writeFileSync(join(dir, "kedip.json"), JSON.stringify({ at: new Date().toISOString(), jumlah: temuanSb.length, temuan: temuanSb }, null, 2), "utf8");
+        rmSync(dirKsb, { recursive: true, force: true });
+        log(kedipSb.length ? `✖ cek kedip storyboard: ${kedipSb.length} adegan berkedip — AI wajib memperbaiki sebelum render` : "✔ cek kedip storyboard: 0 adegan berkedip");
+      }
+      const masalahSb = [...r.qa, ...(kosongSb ? [`${kosongSb} gambar melanggar aturan layar penuh (lihat report.json)`] : []), ...kedipSb];
       simpanStoryboard(slug, { hash: hashStoryboard(slug, mfSb.visualSalt ?? 0), garam: mfSb.visualSalt ?? 0, at: new Date().toISOString(), masalah: masalahSb, ok: masalahSb.length === 0, adegan: meta.length / 3 });
       if (masalahSb.length) log(`✖ storyboard punya ${masalahSb.length} masalah — perbaiki sebelum diajukan ke pemilik`);
       else log("✔ storyboard bersih — menunggu persetujuan pemilik di studio (tombol Setujui storyboard & render)");
@@ -794,7 +848,7 @@ const main = async () => {
       const kedipCek =
         flags["tanpa-kedip"] || !adaSuara
           ? 0
-          : periksaKedip(out, VIDEO.fps, jendelaTransisi(slug, styleFlag()), join(p.build, "kedip-cek.json"), log, zonaFootage(slug, styleFlag()));
+          : periksaKedip(out, VIDEO.fps, jendelaTransisi(slug, styleFlag()), join(p.build, "kedip-cek.json"), log, zonaFootage(slug, styleFlag()), zonaGantiSubtitle(slug));
       const tot = (Date.now() - w0) / 1000;
       catatWaktu({ jenis: "cek", studio: st, slug, tahap: { render: res.seconds }, total: tot, frame: Math.round(ffprobeDuration(out) * VIDEO.fps), ok: !kedipCek });
       statusAkhir(kedipCek ? "👀 VERSI CEK JADI — ADA TANDA KEDIP" : "👀 VERSI CEK JADI (bukan video final)", [
@@ -815,54 +869,56 @@ const main = async () => {
       printReport(r);
       if (r.errors.length) die("perbaiki error validasi sebelum render");
       const { pr: prR, manifest: mfR } = prepare(slug, { requireVoice: true });
-      if (proyekGeo(prR)) {
-        // GERBANG STORYBOARD (pemilik 2026-12-17, nomor 5): render penuh hanya setelah pemilik menyetujui storyboard di studio
+      // GERBANG STORYBOARD SERAGAM SEMUA 5 STUDIO (pemilik 2026-12-20): render penuh hanya setelah pemilik menyetujui storyboard di studio.
+      // Berbasis ISI (hashStoryboard) + sb.ok — BUKAN jam file — agar tidak deadlock bila storyboard dibuat ulang pada adegan identik.
+      const sbR = bacaStoryboard(slug);
+      const kiniR = hashStoryboard(slug, mfR.visualSalt ?? 0);
+      {
         const ok = bacaSetuju(slug);
-        const kini = hashStoryboard(slug, mfR.visualSalt ?? 0);
         if (!ok) die("storyboard belum disetujui pemilik — jalankan storyboard, lalu pemilik menekan \"Setujui storyboard & render\" di studio");
-        if (ok!.hash !== kini) die("scene.json / caption / rencana visual berubah setelah storyboard disetujui — buat storyboard lagi dan minta persetujuan ulang pemilik");
-        // GERBANG GALERI UJI (pemilik 2026-12-17, nomor 4): mesin yang berubah wajib lolos galeri dulu (edisi pribadi)
-        // OTOMATIS (pemilik 2026-12-17): mesin berubah → galeri dirender ulang & dibandingkan dulu tanpa tombol; pemilik hanya
-        // dihubungi bila ada tampilan andalan yang berubah/baru/bermasalah (studio menampilkan pemberitahuan + Galeri uji)
-        if (edition().edition !== "kit" && gerbangGaleri()) {
-          log("• mesin berubah sejak galeri uji terakhir — galeri uji dirender ulang & dibandingkan otomatis dulu…");
-          await jalankanGaleri({ klipBerubah: true, skala: bacaGaleri()?.skala ?? 0.5 });
-          const gg = gerbangGaleri();
-          if (gg) die(`${gg}\n  Tampilan andalan berbeda dari yang kamu setujui — tinjau di studio (pemberitahuan Galeri uji), lalu render lagi.`);
-          log("✔ galeri uji sama dengan acuan pemilik — render dilanjutkan");
-        }
+        if (sbR && !sbR.ok) die(`storyboard masih punya masalah (${sbR.masalah.slice(0, 2).join(" · ")}) — perbaiki dulu lalu buat storyboard ulang`);
+        if (ok!.hash !== kiniR) die("scene.json / kode adegan / caption berubah setelah storyboard disetujui — buat storyboard lagi dan minta persetujuan ulang pemilik");
       }
+      // Gerbang Galeri Uji Geografi dilepas dari render (keputusan pemilik 2026-12-20, Opsi 1):
+      // alur render kini 100% seragam di semua 5 studio; perintah manual `npm run ainemo -- galeri` tetap tersedia bila dibutuhkan.
       mkdirSync(p.outDir, { recursive: true });
       const wR0 = Date.now();
       const stR = studioSlug(slug);
+      const isGeoR = stR === "geografi-3d";
+      const durSuaraR = ffprobeDuration(p.voice);
       {
-        const pk = perkiraanWaktu(stR, ffprobeDuration(p.voice));
+        const pk = perkiraanWaktu(stR, durSuaraR);
         log(`⏱ perkiraan render ±${menit(pk.render)} (${pk.dariRiwayat ? `rata-rata ${pk.n} render studio ini di PC ini` : "angka awal — belum ada riwayat di PC ini"})`);
         for (const x of saranRender(pk, Number(flags.concurrency ?? defaultConcurrency()))) log(`💡 ${x}`);
       }
       log("• bundling…");
-      const serveUrl = await makeBundle(log);
+      let serveUrl = await makeBundle(log);
       const wBundle = (Date.now() - wR0) / 1000;
-      // gerbang aturan layar penuh: satu still kecil per adegan, tolak bila ada latar kosong
+      // gerbang aturan layar penuh: lewati bila storyboard dengan hash identik sudah bersih 100 % (hemat 36 frame & waktu!)
       let layarPenuhInfo: string | undefined;
       if (!flags.force) {
-        log("• cek layar penuh per adegan…");
-        const meta = sceneFrames(slug, styleFlag(), [0.15, 0.6]);
-        const chk = await renderStills({
-          serveUrl,
-          compId: "Ainemo",
-          inputProps: { slug, style: styleFlag() },
-          frames: meta.map((m) => m.frame),
-          outDir: join(p.build, "coverage"),
-          prefix: "cek",
-          scale: 0.25,
-          log: () => {},
-        });
-        const bad = reportCoverage(chk.files, meta, join(p.build, "coverage", "report.json"));
-        if (bad) die(`${bad} adegan melanggar aturan layar penuh (latar kosong). Perbaiki dulu (--force untuk mengabaikan).`);
-        layarPenuhInfo = `${meta.length}/${meta.length}`;
-        // gerbang program D: tembus / kepala-leher lepas / teks bertabrakan di still cek → tolak render
-        if (reportQa(chk.qa, join(p.build, "coverage", "qa.json"))) die("pemeriksa QA menemukan masalah (lihat [QA] di atas). Perbaiki dulu (--force untuk mengabaikan).");
+        if (sbR?.ok && sbR.hash === kiniR) {
+          layarPenuhInfo = `${sbR.adegan * 3}/${sbR.adegan * 3}`;
+          log(`✔ cek layar penuh & QA sudah lolos di storyboard (${layarPenuhInfo}) — langsung lanjut render`);
+        } else {
+          log("• cek layar penuh per adegan…");
+          const meta = sceneFrames(slug, styleFlag(), [0.15, 0.6]);
+          const chk = await renderStills({
+            serveUrl,
+            compId: "Ainemo",
+            inputProps: { slug, style: styleFlag() },
+            frames: meta.map((m) => m.frame),
+            outDir: join(p.build, "coverage"),
+            prefix: "cek",
+            scale: 0.25,
+            log: () => {},
+          });
+          const bad = reportCoverage(chk.files, meta, join(p.build, "coverage", "report.json"), isGeoR);
+          if (bad) die(`${bad} adegan melanggar aturan layar penuh (latar kosong). Perbaiki dulu (--force untuk mengabaikan).`);
+          layarPenuhInfo = `${meta.length}/${meta.length}`;
+          // gerbang program D: tembus / kepala-leher lepas / teks bertabrakan di still cek → tolak render
+          if (reportQa(chk.qa, join(p.build, "coverage", "qa.json"))) die("pemeriksa QA menemukan masalah (lihat [QA] di atas). Perbaiki dulu (--force untuk mengabaikan).");
+        }
       }
       const wCek = (Date.now() - wR0) / 1000 - wBundle;
       // DAPUR TERTUTUP → ATOMIC PUBLISH (keputusan pemilik 2026-12-19):
@@ -870,13 +926,17 @@ const main = async () => {
       mkdirSync(p.build, { recursive: true });
       const kandidat = kandidatMp4(slug);
       const percobaan = hitungPercobaanBerikutnya(slug);
+      const concR = Number(flags.concurrency ?? defaultConcurrency());
+      const subWin = zonaGantiSubtitle(slug);
+      const transWin = jendelaTransisi(slug, styleFlag());
+      const footWin = zonaFootage(slug, styleFlag());
       log(`• render kandidat #${percobaan} → ${kandidat} (gl=${glMode()}, h264 crf18 yuv420p)`);
-      const res = await renderVideo({
+      let res = await renderVideo({
         serveUrl,
         compId: "Ainemo",
         inputProps: { slug, style: styleFlag() },
         output: kandidat,
-        concurrency: Number(flags.concurrency ?? defaultConcurrency()),
+        concurrency: concR,
         log,
       });
       reportQa(res.qa, join(p.build, "qa.json"));
@@ -884,7 +944,39 @@ const main = async () => {
       if (!flags["tanpa-jaga"]) jagaFrame(kandidat, log);
       // pemeriksa kedip (pemilik 2026-12-18): bagian yang berkedip (z-fighting, bayangan bergaris) dilaporkan ✖ + detik & posisi
       const lapKedip = join(p.build, "kedip.json");
-      const kedip = flags["tanpa-kedip"] ? 0 : periksaKedip(kandidat, VIDEO.fps, jendelaTransisi(slug, styleFlag()), lapKedip, log, zonaFootage(slug, styleFlag()));
+      let kedip = flags["tanpa-kedip"] ? 0 : periksaKedip(kandidat, VIDEO.fps, transWin, lapKedip, log, footWin, subWin);
+
+      // SELF-HEALING LAPIS 2 (keputusan pemilik 2026-12-20, 0 token AI):
+      // bila ada kedip di kandidat dan adegan pemicunya belum memakai Mode Render Aman (tanpa blur/grain/ao berlebih),
+      // aktifkan Mode Render Aman secara deterministik dan langsung render ulang 1× otomatis sebelum menahan kandidat!
+      if (kedip > 0 && !flags.terbitkan && !flags["tanpa-kedip"]) {
+        try {
+          const lap = JSON.parse(readFileSync(lapKedip, "utf8")) as { temuan?: Kedip[] };
+          const capsR = existsSync(p.captions) ? readJson<CaptionWord[]>(p.captions) : [];
+          const kena = cariAdeganDariKedip(prR, capsR, durSuaraR + tailSec(prR), lap.temuan ?? [], styleFlag());
+          const baruAman = aktifkanRenderAman(slug, kena);
+          if (baruAman.length) {
+            log(`🛠 [Self-Healing Lapis 2] Mengaktifkan Mode Render Aman (0 token AI) untuk adegan: ${baruAman.join(", ")} — merender ulang otomatis…`);
+            prepare(slug, { requireVoice: true });
+            serveUrl = await makeBundle(log);
+            const res2 = await renderVideo({
+              serveUrl,
+              compId: "Ainemo",
+              inputProps: { slug, style: styleFlag() },
+              output: kandidat,
+              concurrency: concR,
+              log,
+            });
+            res = { ...res2, seconds: res.seconds + res2.seconds };
+            reportQa(res2.qa, join(p.build, "qa.json"));
+            if (!flags["tanpa-jaga"]) jagaFrame(kandidat, log);
+            kedip = periksaKedip(kandidat, VIDEO.fps, transWin, lapKedip, log, footWin, subWin);
+            log(kedip === 0 ? "✔ [Self-Healing Lapis 2] Berhasil! Seluruh kedip hilang (0 kedip) — langsung diterbitkan." : `⚠ [Self-Healing Lapis 2] Masih tersisa ${kedip} tanda kedip — diserahkan ke QA Lapis 3.`);
+          }
+        } catch (e) {
+          log(`⚠ [Self-Healing Lapis 2] dilewati: ${(e as Error).message}`);
+        }
+      }
       const wTotal = (Date.now() - wR0) / 1000;
       const wPeriksa = Math.max(0, wTotal - wBundle - wCek - res.seconds);
       const durasiKand = ffprobeDuration(kandidat);
@@ -1217,6 +1309,19 @@ const main = async () => {
       } else log(`! bersih: ${d.length} item, ${total.toFixed(1)} MB sampah uji — hapus (setelah pemilik setuju): npm run ainemo -- bersih --hapus`);
       break;
     }
+    case "preflight": {
+      // PREFLIGHT 3 DETIK (pemilik 2026-12-20): cek cepat font offline, aset Bumi, lock proses, RAM/paralel, ruang disk
+      const studio = pos[0] && existsSync(proj(pos[0]).script) ? studioSlug(pos[0]) : ((flags.studio as string) ?? "geografi-3d");
+      if (flags.siapkan) await ensureFontsLokal(log);
+      const pf = jalankanPreflight(studio);
+      if (flags.json) console.log(JSON.stringify(pf, null, 2));
+      else {
+        log(`Preflight Langkah 3 (${pf.studio}): ${pf.ok ? "✔ SIAP" : "✖ ADA MASALAH"}`);
+        for (const it of pf.items) log(`  ${it.tingkat === "ok" ? "✔" : it.tingkat === "warn" ? "⚠" : "✖"} ${it.nama}: ${it.info}`);
+      }
+      if (!pf.ok) process.exit(1);
+      break;
+    }
     case "cek-kedip": {
       // pemeriksa kedip untuk video kandidat / video yang sudah dirender (tanpa render ulang)
       const slug = need(pos[0], "slug");
@@ -1224,7 +1329,7 @@ const main = async () => {
       const mp4 = typeof flags.video === "string" ? flags.video : existsSync(kandidatMp4(slug)) ? kandidatMp4(slug) : p.outMp4;
       if (!existsSync(mp4)) die(`video belum ada: ${mp4} — render dulu`);
       mkdirSync(p.build, { recursive: true });
-      const n = periksaKedip(mp4, VIDEO.fps, jendelaTransisi(slug, styleFlag()), join(p.build, "kedip.json"), log, zonaFootage(slug, styleFlag()));
+      const n = periksaKedip(mp4, VIDEO.fps, jendelaTransisi(slug, styleFlag()), join(p.build, "kedip.json"), log, zonaFootage(slug, styleFlag()), zonaGantiSubtitle(slug));
       if (n) process.exitCode = 1;
       break;
     }
