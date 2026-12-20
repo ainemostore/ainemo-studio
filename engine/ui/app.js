@@ -543,17 +543,26 @@ const tebakFormatUi = (judul) => {
 };
 const advHintHtml = (styleId, catVal, fmtVal, alurVal, titleVal) => {
   const st = studioOf(styleId);
-  const gayaMap = FORMAT_GAYA[styleId] ?? FORMAT_GAYA["sinematik-manekin"];
   const catAuto = !catVal || catVal === "auto";
   const catObj = catAuto ? null : (S.meta?.categories ?? []).find((c) => c.name === catVal);
+  const topikHtml = catAuto
+    ? `Otomatis (${st.kategori.length} kategori ${esc(st.nama)})`
+    : `<b>${esc(catVal)}</b>`;
+  // Studio Geografi 3D fokus murni 6 Kategori (keputusan pemilik 2026-12-21: tanpa dropdown Format & Alur cerita)
+  if (styleId === "geografi-3d") {
+    const musikGeo = catObj?.mood ? `<b>${esc(catObj.mood)}</b> (dari Kategori)` : `ikut mood Kategori yang dipilih AI`;
+    return [
+      `<span class="ah-item">🗂 <b>Kategori:</b> ${topikHtml}</span>`,
+      `<span class="ah-item">🌍 <b>Visual 3D:</b> Perspektif Dunia Nyata 3D (6 bioma alam · kamera Gimbal Pro · 0 pembanding asing)</span>`,
+      `<span class="ah-item">🎵 <b>Musik:</b> ${musikGeo}</span>`,
+    ].join("");
+  }
+  const gayaMap = FORMAT_GAYA[styleId] ?? FORMAT_GAYA["sinematik-manekin"];
   const fmtAuto = !fmtVal || fmtVal === "auto";
   const tebak = fmtAuto ? tebakFormatUi(titleVal) : null;
   const effFmt = fmtAuto ? (tebak ?? "penjelasan") : fmtVal;
   const fmtObj = (S.meta?.formats ?? []).find((x) => x.id === effFmt);
   const gayaTxt = gayaMap[effFmt] ?? fmtObj?.ringkas ?? "";
-  const topikHtml = catAuto
-    ? `Otomatis (${st.kategori.length} kategori ${esc(st.nama)})`
-    : `<b>${esc(catVal)}</b>`;
   const fmtHtml = fmtAuto
     ? tebak
       ? `<b>${esc(formatNama(tebak))}</b> (tebakan judul) — ${esc(gayaTxt)}`
@@ -724,6 +733,7 @@ const renderNewNaskah = (keep = null) => {
   $("#page-title").textContent = "Proyek baru";
   $("#page-sub").textContent = "Mulai dari judul · AI menulis naskah otomatis";
   const st = studioOf(curStyle());
+  const isGeoStudio = curStyle() === "geografi-3d";
   const examples = STUDIO_EXAMPLES[curStyle()] ?? STUDIO_EXAMPLES["sinematik-manekin"];
   $("#view").innerHTML = `${backHome}
   <section class="new-wrap">
@@ -744,15 +754,19 @@ const renderNewNaskah = (keep = null) => {
           <label class="opt"><span>🗣 Gaya bahasa</span><select name="bahasa">${bahasaOptions()}</select></label>
         </div>
         <details class="adv-opts" id="adv-opts">
-          <summary><span>⚙ Sesuaikan detail (opsional)</span><small id="adv-summary">Kategori: Otomatis · Format: Otomatis · Cerita beneran</small></summary>
+          <summary><span>⚙ Sesuaikan detail (opsional)</span><small id="adv-summary">${isGeoStudio ? "Kategori: Otomatis (6 kategori Geografi)" : "Kategori: Otomatis · Format: Otomatis · Cerita beneran"}</small></summary>
           <div class="adv-inner">
             <div class="composer-opts">
               <label class="opt"><span>🗂 Kategori</span><select name="category">${catOptions()}</select></label>
-              <label class="opt"><span>🧩 Format</span><select name="format">${formatOptions()}</select></label>
-              <label class="opt"><span>🎭 Alur cerita</span><select name="alur">${alurOptions()}</select></label>
+              ${
+                isGeoStudio
+                  ? `<input type="hidden" name="format" value="penjelasan" /><input type="hidden" name="alur" value="beneran" />`
+                  : `<label class="opt"><span>🧩 Format</span><select name="format">${formatOptions()}</select></label>
+              <label class="opt"><span>🎭 Alur cerita</span><select name="alur">${alurOptions()}</select></label>`
+              }
             </div>
             <div class="adv-hint" id="adv-hint" aria-live="polite"></div>
-            <textarea name="notes" rows="3" maxlength="600" placeholder="Catatan khusus (opsional): sudut pandang, fakta wajib, karakter 3D, atau seri khusus"></textarea>
+            <textarea name="notes" rows="3" maxlength="600" placeholder="${isGeoStudio ? "Catatan khusus (opsional): negara/lokasi fokus, data angka wajib, sudut pandang" : "Catatan khusus (opsional): sudut pandang, fakta wajib, karakter 3D, atau seri khusus"}"></textarea>
           </div>
         </details>
         <p class="err" id="quick-err"></p>
@@ -793,7 +807,7 @@ const renderNewNaskah = (keep = null) => {
       const fmt = fmtVal === "auto" ? "Otomatis" : formatNama(fmtVal);
       const alur = alurVal === "absurd" ? "Cerita absurd" : "Cerita beneran";
       const note = notesVal.trim() ? " · +Catatan" : "";
-      sum.textContent = `Kategori: ${cat} · Format: ${fmt} · ${alur}${note}`;
+      sum.textContent = isGeoStudio ? `Kategori: ${cat}${note}` : `Kategori: ${cat} · Format: ${fmt} · ${alur}${note}`;
     }
     const hint = $("#adv-hint");
     if (hint) hint.innerHTML = advHintHtml(curStyle(), catVal, fmtVal, alurVal, titleVal);

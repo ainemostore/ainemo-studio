@@ -29,7 +29,7 @@ export const GERAK_GLOBE = ["globe-dorong", "globe-orbit", "globe-naik", "globe-
 export const TRANSISI_GEO = ["whip", "tembus", "angkat", "geser", "kilat"] as const;
 export type GerakGeo = (typeof GERAK_PETA)[number] | (typeof GERAK_GLOBE)[number];
 export type TransisiGeo = (typeof TRANSISI_GEO)[number];
-export type JenisAdeganGeo = "peta" | "globe" | "angkasa" | "khusus";
+export type JenisAdeganGeo = "peta" | "globe" | "angkasa" | "dimensi" | "khusus";
 
 export type RencanaAdegan = {
   jenis: JenisAdeganGeo;
@@ -73,6 +73,7 @@ export const jenisAdegan = (s: SceneSpec): JenisAdeganGeo => {
   if (c === "rute") return p.tampilan === "peta" ? "peta" : "globe";
   if (c === "peta-data") return p.tampilan === "globe" ? "globe" : "peta";
   if (c === "zoom-angkasa" || c === "terbang-bumi") return "angkasa";
+  if (["potongan-vertikal", "ukur-bentang", "banding-luas", "dinamika-peta"].includes(c)) return "dimensi";
   if (["peta-dunia", "peta-negara", "ukuran-asli", "manekin-skala"].includes(c)) return "peta";
   return "khusus";
 };
@@ -118,7 +119,7 @@ export const rencanaVisualGeo = (scenes: SceneSpec[], slug: string, salt = 0, ka
       prev.keluar = masuk;
       prevTrans = masuk;
     }
-    out.push({ jenis, gerak, masuk, keluar: null, az0: Math.round((rnd() * 2 - 1) * 24), seed: Math.floor(rnd() * 1e9), tema: tema?.id ?? null, hudPenuh: null });
+    out.push({ jenis, gerak, masuk, keluar: null, az0: jenis === "dimensi" ? 0 : Math.round((rnd() * 2 - 1) * 24), seed: Math.floor(rnd() * 1e9), tema: tema?.id ?? null, hudPenuh: null });
     prevGerak = gerak;
   });
   return out;

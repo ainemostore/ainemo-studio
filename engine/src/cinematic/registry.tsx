@@ -20,6 +20,9 @@ import { ManekinAksi } from "./templat-manekin.tsx";
 import { TemplatGlobe, TemplatPetaDunia, TemplatPetaNegara } from "./templat-geo.tsx";
 import { ManekinSkala, PetaData, Rute, UkuranAsli, ZoomAngkasa } from "./templat-geo2.tsx";
 import { TerbangBumi } from "./templat-bumi.tsx";
+import { PotonganVertikal } from "./templat-geo-vertikal.tsx";
+import { BandingLuas, UkurBentang } from "./templat-geo-bentang.tsx";
+import { DinamikaPeta } from "./templat-geo-dinamika.tsx";
 import { TEMPLAT_DOK } from "../dokumenter/templat-dok.tsx";
 import { JalurTubuh, SehatRusak } from "./templat-anatomi.tsx";
 
@@ -56,6 +59,11 @@ export const TEMPLATES: Record<string, React.FC<CineProps>> = {
   "peta-data": PetaData,
   // Geografi versi 2 "Bumi Sinematik" (2026-12-16): angkasa foto satelit → tembus awan → medan berelief gurun emas
   "terbang-bumi": TerbangBumi,
+  // Geografi versi 5 "Dimensi Spasial & Perspektif Nyata" (pemilik 2026-12-20): pengukuran 3D & dinamika lintas-kategori
+  "potongan-vertikal": PotonganVertikal,
+  "ukur-bentang": UkurBentang,
+  "banding-luas": BandingLuas,
+  "dinamika-peta": DinamikaPeta,
   // studio 3D Explainer Documentary (2026-12-18): dunia meja investigasi 3D + bukti nyata (src/dokumenter/templat-dok.tsx)
   ...TEMPLAT_DOK,
 };

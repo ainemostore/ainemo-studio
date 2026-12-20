@@ -79,7 +79,11 @@ export const PanggungBumi: React.FC<{
   radiusBola?: number;
   /** batas bidang peta yang boleh terlihat (pengawas tepi peta); globe diperiksa dari radiusBola */
   batasLihat?: BatasLihat | null;
-}> = ({ shots, children, floor, extra, hud, dur = 6, lamaHitung = 2.2, arahan = null, radiusBola = 2.1, batasLihat = null }) => {
+  /** matikan kabur gerak bidang datar y=0 (dipakai diorama 3D vertikal PanggungDimensi agar bebas jitter/kedip) */
+  tanpaBlur?: boolean;
+  /** matikan bintang luar angkasa sub-piksel (dipakai diorama permukaan/potongan bumi PanggungDimensi — bintang globe tetap dipertahankan) */
+  tanpaBintang?: boolean;
+}> = ({ shots, children, floor, extra, hud, dur = 6, lamaHitung = 2.2, arahan = null, radiusBola = 2.1, batasLihat = null, tanpaBlur = false, tanpaBintang = false }) => {
   const t = useSec();
   // BUKU VISUAL: tema tampilan kategori (pewarnaan, laut, aksen HUD) + hitungan HUD penuh saat angkanya diucapkan
   const { rencana, renderAman } = useSutradara();
@@ -101,9 +105,10 @@ export const PanggungBumi: React.FC<{
     [tema?.laut],
   );
   if (!tex || !siang) return null;
+  // ketajaman dokumenter 4K-feel (keputusan pemilik 2026-12-21): bebas grain/blur berlebih & gimbal ultra-halus
   const fxOpts = renderAman
-    ? { dof: globe ? 0.14 : 0.18, bloom: 0.36, ao: 0, grain: 0, grade: 1, blur: 0, tema: tema?.grade ?? null }
-    : { dof: globe ? 0.25 : 0.3, bloom: 0.48, ao: globe ? 0 : 0.45, grain: 0.12, grade: 1, blur: arahan ? 0.32 : 0, tema: tema?.grade ?? null };
+    ? { dof: 0, bloom: 0.3, ao: 0, grain: 0, grade: 1, blur: 0, tema: tema?.grade ?? null }
+    : { dof: globe ? 0.08 : 0.05, bloom: tanpaBlur ? 0.34 : 0.4, ao: globe || tanpaBlur ? 0 : 0.28, grain: 0, grade: 1, blur: arahan && !tanpaBlur ? 0.12 : 0, tema: tema?.grade ?? null };
   return (
     <CineCanvas
       bg="#010205"
@@ -117,16 +122,16 @@ export const PanggungBumi: React.FC<{
         </>
       }
     >
-      <Camera shots={shots} shake={renderAman ? 0.1 : 0.3} halus arahan={arahan} />
+      <Camera shots={shots} shake={renderAman ? 0.05 : 0.12} halus arahan={arahan} />
       <PengawasGeo globe={globe} r={radiusBola} batas={batasLihat} />
       <Bidang mode={globe ? 1 : 0} r={radiusBola} />
       <ambientLight intensity={globe ? 0.05 : 0.18} />
       <hemisphereLight args={["#b8d4f0", "#3a2a18", globe ? 0.1 : 0.75]} />
       <directionalLight position={[-6, 4.2, 2.2]} intensity={globe ? 2.5 : 3.1} color="#ffd8a8" castShadow />
       <directionalLight position={[5, 2.5, -4]} intensity={0.45} color="#7fb2e6" />
-      <Backdrop top="#02040a" bottom="#03070f" glow="#0a1a30" />
-      <LangitBumi />
-      <BintangHalus />
+      <Backdrop top={tanpaBintang ? "#051226" : "#02040a"} bottom={tanpaBintang ? "#0d2542" : "#03070f"} glow={tanpaBintang ? "#1c4a75" : "#0a1a30"} />
+      {!tanpaBintang ? <LangitBumi /> : null}
+      {!tanpaBintang ? <BintangHalus /> : null}
       <sprite material={mats.silau} position={[-14, 10, -28]} scale={[26, 26, 26]} renderOrder={-4} />
       {floor !== undefined && floor > -1 ? (
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, floor - 0.012, 0]} material={mats.laut} receiveShadow>

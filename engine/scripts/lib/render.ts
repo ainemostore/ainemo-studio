@@ -65,6 +65,8 @@ export const renderStills = async (opts: {
   scale?: number;
   /** potret ulang otomatis (maks. 2×) bila 1 frame terdeteksi kosong ekstrem (WebGL frame drop) */
   autoPulihKosong?: boolean;
+  /** kalibrasi khusus Studio Geografi (laut/peta/langit berwarna valid tidak memicu retry palsu) */
+  geo?: boolean;
   log: (s: string) => void;
 }) => {
   mkdirSync(opts.outDir, { recursive: true });
@@ -113,7 +115,7 @@ export const renderStills = async (opts: {
           // Deteksi WebGL frame drop sesaat (mis. ≥ 40/144 sel kosong mendadak): potret ulang hanya frame ini saja
           if (pulihKosong && coba < 3) {
             try {
-              const cv = analyzeCoverage(file);
+              const cv = analyzeCoverage(file, { geo: !!opts.geo });
               if (cv.blankCells >= 40) {
                 opts.log(`  ↻ [Self-Healing] frame ${frame} terpotret kosong sesaat (${cv.blankCells}/144 sel) — memotret ulang otomatis (${coba + 1}/3)…`);
                 await tidur(450);

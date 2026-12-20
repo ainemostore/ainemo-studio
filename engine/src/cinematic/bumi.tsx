@@ -14,7 +14,8 @@ import * as THREE from "three";
 import { bboxOf, demPath, demTilesKotak, lat2ty, lon2tx, tengahNegara, type Box, type Negara } from "./geo-core.ts";
 import { borderGeo, extrude, load, lonLatVec, shapesOf, worldProj, type Proj } from "./geo.tsx";
 import { glowTex } from "./look.ts";
-import { BUMI_FILES, GURUN, rampWarna, riakTex, satSampler, warnaLaut, teksturLaut } from "./citra-bumi.ts";
+import { ATMO_BIOMA_MEDAN, BUMI_FILES, RAMP_BIOMA_MEDAN, rampWarna, riakTex, satSampler, warnaLaut, teksturLaut, type BiomaMedan } from "./citra-bumi.ts";
+import { texReliefDetail } from "./geo-skala.tsx";
 import { LabelNegara, TitikPin } from "./gaya-geo.tsx";
 import { qaSekali, useSutradara } from "./sutradara.tsx";
 import { temaById } from "../scene/buku-visual.ts";
@@ -309,6 +310,7 @@ export type MedanData = {
   geo: THREE.BufferGeometry;
   W: number;
   H: number;
+  bioma: BiomaMedan;
   /** tinggi permukaan (satuan dunia) di titik lon/lat */
   tinggi: (lon: number, lat: number) => number;
   P: (lon: number, lat: number) => [number, number];
@@ -316,8 +318,10 @@ export type MedanData = {
   inv: (x: number, z: number) => [number, number];
 };
 
-/** bangun medan sekali (geometri + warna); `siang` = citra satelit untuk warna dasar berskala besar */
-export const bangunMedan = (box: Box, dem: DemBox, negara: Negara[], siang: HTMLImageElement | null, ukuran = 8, lebihkan = 1): MedanData => {
+/** bangun medan sekali (geometri + warna bioma nyata + transisi tepi mulus ke cakrawala); `siang` = citra satelit */
+export const bangunMedan = (box: Box, dem: DemBox, negara: Negara[], siang: HTMLImageElement | null, ukuran = 8, lebihkan = 1, bioma: BiomaMedan = "gurun"): MedanData => {
+  const palAtmo = ATMO_BIOMA_MEDAN[bioma] ?? ATMO_BIOMA_MEDAN.gurun;
+  const rampBioma = RAMP_BIOMA_MEDAN[bioma] ?? RAMP_BIOMA_MEDAN.gurun;
   const { P, k, cl, lon0, lat0, W, H } = projBox(box, ukuran);
   const inv = (x: number, z: number): [number, number] => [lon0 + x / (cl * k), lat0 - z / k];
   // topeng daratan dari poligon negara (Natural Earth) — ketinggian ≤ 0 di darat (cekungan) tetap darat
@@ -415,83 +419,143 @@ export const bangunMedan = (box: Box, dem: DemBox, negara: Negara[], siang: HTML
   // skala tegak dilebihkan secukupnya agar relief terbaca dari udara (puncak tertinggi ≈ 4,5 % lebar)
   const vs = ((0.045 * Math.max(W, H)) / ((maxM * k) / 111000)) * (k / 111000) * lebihkan;
   const hs = new Float32Array(n);
+  const edgeW = new Float32Array(n);
   for (let i = 0; i < n; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    // pelandaian halus di 18 % perimeter terluar agar menyatu 100 % tanpa garis potongan kotak dengan bidang `sekitar`!
+    const fx = Math.max(0, Math.min(1, (1 - Math.abs(x) / (W * 0.5)) / 0.18));
+    const fz = Math.max(0, Math.min(1, (1 - Math.abs(z) / (H * 0.5)) / 0.18));
+    const ew = ss(0, 1, Math.min(fx, fz));
+    edgeW[i] = ew;
     const m = meters[i];
-    const darat = 0.004 + Math.max(0, m) * vs;
-    const laut = Math.max(-0.12, Math.min(-0.006, Math.min(m, -20) * vs * 0.1));
-    hs[i] = laut + (darat - laut) * ss(0.3, 0.7, lf[i]);
+    // pisahkan jarak vertikal daratan datar (≥ +0,018) & dasar laut (≤ -0,025) terhadap bidang air (-0,004) agar bebas z-fighting
+    const darat = 0.018 + Math.max(0, m) * vs * (0.1 + 0.9 * ew);
+    const laut = Math.max(-0.08, Math.min(-0.025, Math.min(m, -20) * vs * 0.08));
+    const baseY = laut + (darat - laut) * ss(0.3, 0.7, lf[i]);
+    // di garis tepi paling luar (ew → 0), landai tepat menyentuh bidang `sekitar` (-0,028) sehingga tepi kotak 100 % hilang!
+    hs[i] = -0.028 + (baseY + 0.028) * (0.08 + 0.92 * ew);
     pos.setY(i, hs[i]);
   }
-  // kelengkungan (lembah gelap, punggung terang) → oklusi lereng palsu
+  plane.computeVertexNormals();
+  const norm = plane.attributes.normal as THREE.BufferAttribute;
+  // kelengkungan (lembah gelap, punggung terang) + kemiringan lereng → relief tajam bebas putih polos!
   const at = (ix: number, iz: number) => hs[Math.min(SZ, Math.max(0, iz)) * (SX + 1) + Math.min(SX, Math.max(0, ix))];
   const col = new Float32Array(n * 3);
   const c = new THREE.Color();
   const s = new THREE.Color();
+  const tintSekitar = new THREE.Color(palAtmo.sekitarTint);
+  const granitEs = new THREE.Color("#2a4a6e");
+  const lembahEs = new THREE.Color("#5a97c4");
+  const saljuBiru = new THREE.Color("#b4daf2");
   for (let iz = 0; iz <= SZ; iz++)
     for (let ix = 0; ix <= SX; ix++) {
       const i = iz * (SX + 1) + ix;
       const [lon, lat] = inv(pos.getX(i), pos.getZ(i));
-      rampWarna(GURUN, Math.max(0, meters[i]), c);
-      // warna satelit (hijau delta Nil, gelap batuan) dicampur palet gurun emas
-      if (satAt) c.lerp(satAt(lon, lat, s).multiplyScalar(1.1), 0.35);
+      rampWarna(rampBioma, Math.max(0, meters[i]), c);
+      const satCol = satAt ? satAt(lon, lat, s) : null;
       const lap = (at(ix - 2, iz) + at(ix + 2, iz) + at(ix, iz - 2) + at(ix, iz + 2)) / 4 - hs[i];
-      c.multiplyScalar(Math.min(1.15, Math.max(0.72, 1 - lap * 140)));
-      c.lerp(warnaLaut(meters[i], s), 1 - ss(0.4, 0.6, lf[i]));
-      col[i * 3] = c.r;
-      col[i * 3 + 1] = c.g;
-      col[i * 3 + 2] = c.b;
+      if (bioma === "es") {
+        // bioma kutub/es realistis (anti-putih polos!): lereng terjal = granit biru-gelap, cekungan = biru gletser, punggung = salju es tajam
+        const ny = Math.max(0, Math.min(1, norm.getY(i)));
+        const tebing = ss(0.975, 0.76, ny);
+        const hNorm = Math.max(0, Math.min(1, meters[i] / 2600));
+        const gelombangEs = 0.5 + 0.5 * Math.sin(lon * 2.4 + lat * 3.1) * Math.cos(lon * 1.7 - lat * 2.6);
+        c.copy(saljuBiru).lerp(lembahEs, 0.28 + 0.25 * (1 - hNorm) + 0.14 * gelombangEs);
+        c.lerp(granitEs, tebing * 0.85);
+        c.multiplyScalar(Math.min(1.12, Math.max(0.62, 1 - lap * 210)));
+      } else {
+        // campur warna citra satelit asli NASA sesuai bioma (mis. hijau lembah / pasir gurun)
+        if (satCol) c.lerp(satCol.clone().multiplyScalar(1.12), palAtmo.satBlend);
+        c.multiplyScalar(Math.min(1.16, Math.max(0.7, 1 - lap * 135)));
+      }
+      c.lerp(warnaLaut(meters[i], s, bioma), 1 - ss(0.4, 0.6, lf[i]));
+      // di tepi terluar (ew < 1), serasikan warna ke bidang `sekitar` agar tidak ada jahitan warna persegi!
+      if (edgeW[i] < 1) {
+        const refSekitar = satCol ? satCol.clone().multiply(tintSekitar) : new THREE.Color(palAtmo.lautSedang);
+        c.lerp(refSekitar, (1 - edgeW[i]) * 0.88);
+      }
+      col[i * 3] = Math.min(1, c.r);
+      col[i * 3 + 1] = Math.min(1, c.g);
+      col[i * 3 + 2] = Math.min(1, c.b);
     }
   plane.setAttribute("color", new THREE.BufferAttribute(col, 3));
-  plane.computeVertexNormals();
   const tinggi = (lon: number, lat: number) => {
     const [x, z] = P(lon, lat);
     const ix = Math.round(((x + W / 2) / W) * SX);
     const iz = Math.round(((z + H / 2) / H) * SZ);
     return Math.max(0, at(ix, iz));
   };
-  return { geo: plane, W, H, tinggi, P, inv };
+  return { geo: plane, W, H, bioma, tinggi, P, inv };
 };
 
-/** medan + permukaan laut mengilap */
+/** medan bioma alam nyata + permukaan laut penuh sampai cakrawala (0 tepi kotak persegi!) */
 export const MedanEmas: React.FC<{ data: MedanData; siang?: THREE.Texture | null }> = ({ data, siang = null }) => {
+  const pal = ATMO_BIOMA_MEDAN[data.bioma] ?? ATMO_BIOMA_MEDAN.gurun;
+  const S = Math.max(data.W, data.H) * 14;
+  const bump = useMemo(() => texReliefDetail(data.bioma === "es" ? 16 : 12), [data.bioma]);
   const mats = useMemo(
     () => ({
-      // laut dalam diangkat ke biru-toska bertekstur (galeri uji 2026-12-17: laut gelap polos terbaca "layar kosong")
-      medan: teksturLaut(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.0 }), { skala: 4.5, cerah: 0.9, kuat: 1.6, gelap: false }),
-      air: new THREE.MeshStandardMaterial({ color: "#1d6a86", emissive: "#0a3a52", emissiveIntensity: 0.45, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.3, depthWrite: false, normalMap: riakTex(), normalScale: new THREE.Vector2(0.3, 0.3) }),
-      sekitar: siang ? teksturLaut(new THREE.MeshStandardMaterial({ map: siang, color: "#efe2c8", roughness: 0.95, metalness: 0 }), { skala: 3, cerah: 0.9 }) : null,
+      medan: new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        bumpMap: bump,
+        bumpScale: data.bioma === "es" ? 0.08 : 0.05,
+        roughness: data.bioma === "es" ? 0.82 : 0.9,
+        metalness: 0.02,
+      }),
+      air: new THREE.MeshStandardMaterial({
+        color: pal.airWarna,
+        emissive: pal.airEmissive,
+        emissiveIntensity: 0.52,
+        roughness: 0.58,
+        metalness: 0.04,
+        transparent: true,
+        opacity: 0.44,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: 1,
+        polygonOffsetUnits: 1,
+        normalMap: riakTex(),
+        normalScale: new THREE.Vector2(0.16, 0.16),
+      }),
+      sekitar: siang
+        ? new THREE.MeshStandardMaterial({
+            map: siang,
+            color: data.bioma === "es" ? "#8fb9db" : pal.sekitarTint,
+            roughness: 0.92,
+            metalness: 0.0,
+          })
+        : new THREE.MeshStandardMaterial({ color: pal.lautSedang, roughness: 0.95, metalness: 0 }),
     }),
-    [siang],
+    [siang, pal, data.bioma, bump],
   );
-  // DARATAN & LAUT DI LUAR KOTAK MEDAN (galeri uji 2026-12-17): bidang luas bercitra satelit yang menyambung dengan medan,
-  // sehingga tepi kotak medan tidak pernah terlihat saat kamera terbang tinggi/menoleh balik
+  // DARATAN & LAUT PENUH SAMPAI CAKRAWALA (14× luas medan, menyatu tanpa garis potongan kotak maupun grid biru!)
   const sekitar = useMemo(() => {
-    if (!siang) return null;
-    const S = Math.max(data.W, data.H) * 8;
     const g = new THREE.PlaneGeometry(S, S, 96, 96);
     g.rotateX(-Math.PI / 2);
     const pos = g.attributes.position;
     const uv = g.attributes.uv;
     for (let i = 0; i < pos.count; i++) {
       const [lon, lat] = data.inv(pos.getX(i), pos.getZ(i));
-      uv.setXY(i, (((lon + 180) % 360) + 360) % 360 / 360, (lat + 90) / 180);
+      uv.setXY(i, ((((lon + 180) % 360) + 360) % 360) / 360, (Math.max(-89.9, Math.min(89.9, lat)) + 90) / 180);
     }
     uv.needsUpdate = true;
     return g;
-  }, [data, siang]);
+  }, [data, S]);
   return (
     <group>
-      {sekitar && mats.sekitar ? <mesh geometry={sekitar} material={mats.sekitar} position={[0, -0.006, 0]} /> : null}
+      <mesh geometry={sekitar} material={mats.sekitar} position={[0, -0.028, 0]} />
       <mesh geometry={data.geo} material={mats.medan} />
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.0005, 0]} material={mats.air} renderOrder={2}>
-        <planeGeometry args={[data.W * 1.02, data.H * 1.02]} />
+      {/* permukaan air penuh sampai cakrawala (BUKAN kotak 1,02× yang memotong layar!) */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.004, 0]} material={mats.air} renderOrder={2}>
+        <planeGeometry args={[S, S]} />
       </mesh>
     </group>
   );
 };
 
-/** data peta + ketinggian + citra untuk medan, dalam SATU delayRender */
-export const useMedan = (box: Box, opts: { ukuran?: number; zoomMaks?: number; lebihkan?: number } = {}) => {
+/** data peta + ketinggian + citra untuk medan bioma nyata, dalam SATU delayRender */
+export const useMedan = (box: Box, opts: { ukuran?: number; zoomMaks?: number; lebihkan?: number; bioma?: BiomaMedan } = {}) => {
   const [st, setSt] = useState<MedanData | null>(null);
   const [h] = useState(() => delayRender("memuat medan berelief", { timeoutInMilliseconds: 120000 }));
   useEffect(() => {
@@ -503,7 +567,7 @@ export const useMedan = (box: Box, opts: { ukuran?: number; zoomMaks?: number; l
     });
     Promise.all([load("negara-10m") as Promise<Negara[]>, loadDemBox(box, opts.zoomMaks ?? 10), img])
       .then(([neg, dem, im]) => {
-        setSt(bangunMedan(box, dem, neg, im, opts.ukuran ?? 8, opts.lebihkan ?? 1));
+        setSt(bangunMedan(box, dem, neg, im, opts.ukuran ?? 8, opts.lebihkan ?? 1, opts.bioma ?? "gurun"));
         continueRender(h);
       })
       .catch((e) => cancelRender(e));

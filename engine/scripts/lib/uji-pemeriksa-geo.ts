@@ -125,6 +125,87 @@ export const KASUS: Kasus[] = [
     adegan: [{ cinematic: "manekin-skala", params: { andalan: "uk-tokoh-skala", negara: "Vatikan" } }, { cinematic: "ukuran-asli", params: { andalan: "uk-seret-siluet" } }, { cinematic: "peta-data", params: { andalan: "uk-luas-kelompok" } }, { cinematic: "ukuran-asli", params: { andalan: "uk-seret-siluet" } }],
     harap: /terlalu kecil untuk tokoh skala/,
   },
+  // ---------- Polisi Logika Dimensi Spasial (Geografi v5, 2026-12-20)
+  {
+    nama: "narasi kedalaman laut tapi pakai peta datar ditolak",
+    kategori: "Tempat Ekstrem & Flyover",
+    kalimat: [
+      "Palung Mariana punya kedalaman sebelas ribu meter di bawah permukaan laut.",
+      "Letak titik ekstrem itu berada di dekat Filipina di Samudra Pasifik.",
+      "Pesawat terbang melintasi jalur utara menuju kawasan tersebut.",
+      "Peta dunia memperlihatkan posisinya yang terpencil dari daratan besar.",
+    ],
+    adegan: [
+      { cinematic: "peta-dunia", params: { andalan: "ek-peta", hud: { angka: 11000, satuan: "M" } } },
+      { cinematic: "peta-dunia", params: { andalan: "ek-peta", sorot: ["Filipina"] } },
+      { cinematic: "rute", params: { andalan: "ek-jalur" } },
+      { cinematic: "peta-dunia", params: { andalan: "ek-peta" } },
+    ],
+    harap: /narasi membahas dimensi KEDALAMAN/,
+  },
+  {
+    nama: "narasi kedalaman + lebar + perubahan waktu dengan andalan dimensi lintas-kategori lolos",
+    kategori: "Tempat Ekstrem & Flyover",
+    kalimat: [
+      "Palung Mariana punya kedalaman sebelas ribu meter di bawah permukaan laut.",
+      "Lebar sungai Amazon saat musim hujan mencapai empat puluh kilometer.",
+      "Laut Aral menyusut hingga sembilan puluh persen sejak tahun seribu sembilan ratus enam puluh.",
+      "Suhu di Siberia bisa membeku di suhu minus enam puluh tujuh derajat celcius.",
+    ],
+    adegan: [
+      { cinematic: "potongan-vertikal", params: { andalan: "dim-kedalaman", lokasi: "PALUNG MARIANA", nilai: 11000, satuan: "M", hud: { angka: 11000, satuan: "M" } } },
+      { cinematic: "ukur-bentang", params: { andalan: "dim-lebar", lokasi: "SUNGAI AMAZON", nilai: 40, satuan: "KM", hud: { angka: 40, satuan: "KM" } } },
+      { cinematic: "dinamika-peta", params: { andalan: "dim-waktu", lokasi: "LAUT ARAL", nilai: 90, satuan: "%", hud: { angka: 90, satuan: "%" } } },
+      { cinematic: "dinamika-peta", params: { andalan: "dim-iklim", lokasi: "SIBERIA", nilai: -67, satuan: "°C", hud: { angka: -67, satuan: "°C" } } },
+    ],
+    harap: null,
+  },
+  {
+    nama: "narasi jurang tapi pakai mode ketinggian ditolak",
+    kategori: "Tempat Ekstrem & Flyover",
+    kalimat: [
+      "Grand Canyon adalah jurang sedalam seribu delapan ratus meter.",
+      "Letak tebing raksasa itu berada di wilayah barat Amerika Serikat.",
+      "Pesawat melintasi jalur utara menuju kawasan tersebut.",
+      "Peta dunia menampilkan posisinya dari pandangan atas.",
+    ],
+    adegan: [
+      { cinematic: "potongan-vertikal", params: { andalan: "dim-ketinggian", lokasi: "GRAND CANYON", nilai: 1800, satuan: "M", hud: { angka: 1800, satuan: "M" } } },
+      { cinematic: "peta-dunia", params: { andalan: "ek-peta", sorot: ["Amerika Serikat"] } },
+      { cinematic: "rute", params: { andalan: "ek-jalur" } },
+      { cinematic: "peta-dunia", params: { andalan: "ek-peta" } },
+    ],
+    harap: /narasi membahas dimensi JURANG/,
+  },
+  {
+    nama: "narasi perbandingan luas tapi hanya peta-dunia polos ditolak",
+    kategori: "Negara & Perbatasan Unik",
+    kalimat: ["Pulau Kalimantan hampir enam kali lebih luas dari Pulau Jawa.", ...KALIMAT.slice(1)],
+    adegan: [
+      { cinematic: "peta-dunia", params: { andalan: "nb-bertetangga", hud: { angka: 6, satuan: "KALI" } } },
+      { cinematic: "rute", params: { andalan: "nb-garis" } },
+      { cinematic: "peta-dunia", params: { andalan: "nb-bertetangga" } },
+      { cinematic: "rute", params: { andalan: "nb-garis" } },
+    ],
+    harap: /narasi membahas dimensi LUAS/,
+  },
+  {
+    nama: "pembanding Burj Khalifa tanpa disebut di narasi ditolak (Geografi v6)",
+    kategori: "Tempat Ekstrem & Flyover",
+    kalimat: [
+      "Jurang Gletser Denman sedalam tiga ribu lima ratus meter di bawah laut.",
+      "Letak titik ekstrem itu berada di dekat Australia di selatan bumi.",
+      "Pesawat terbang melintasi jalur utara menuju kawasan tersebut.",
+      "Peta dunia memperlihatkan posisinya yang terpencil dari daratan besar.",
+    ],
+    adegan: [
+      { cinematic: "potongan-vertikal", params: { andalan: "dim-jurang", lokasi: "GLETSER DENMAN", nilai: 3500, satuan: "M", bioma: "es", pembanding: "burj", hud: { angka: 3500, satuan: "M" } } },
+      { cinematic: "peta-dunia", params: { andalan: "ek-peta", sorot: ["Australia"] } },
+      { cinematic: "rute", params: { andalan: "ek-jalur" } },
+      { cinematic: "peta-dunia", params: { andalan: "ek-peta" } },
+    ],
+    harap: /pembanding "burj" tidak disebut di narasi/,
+  },
 ];
 
 const ANGKA: [string, number][] = [

@@ -10,7 +10,7 @@
  */
 import type { GerakGeo } from "./rencana-geo.ts";
 
-export type JenisAndalan = "globe" | "peta" | "angkasa";
+export type JenisAndalan = "globe" | "peta" | "angkasa" | "dimensi";
 
 export type Andalan = {
   id: string;
@@ -417,14 +417,150 @@ BUKU_VISUAL["Geografi & Fakta Dunia"] = {
   andalan: Object.values(BUKU_VISUAL).flatMap((b) => b.andalan),
 };
 
+/**
+ * KOTAK PERKAKAS DIMENSI SPASIAL LINTAS-KATEGORI (Geografi v6 "Perspektif Dunia Nyata 3D", disetujui pemilik 2026-12-20):
+ * 10 andalan pengukuran & dinamika 3D penuh sampai cakrawala (nol kotak diorama, nol lantai grid neon, nol balok pink,
+ * nol Auto-Anchor Burj Khalifa/Eiffel/Monas) yang boleh dipakai di SEMUA 6 kategori Geografi.
+ */
+export const ANDALAN_DIMENSI: (Andalan & { dimensi: string; kategoriContoh: string })[] = [
+  {
+    id: "dim-kedalaman",
+    dimensi: "KEDALAMAN",
+    kategoriContoh: "Tempat Ekstrem & Flyover",
+    nama: "Menyelam kedalaman laut 3D penuh",
+    templat: "potongan-vertikal",
+    jenis: "dimensi",
+    wajib: { mode: "kedalaman" },
+    perlu: ["nilai"],
+    untuk: "kedalaman laut, palung, bawah laut, danau, atau sungai dalam: kamera menyelam dari permukaan laut 3D penuh menembus sinar matahari bawah air menuju dasar laut/palung berbatu luas sesuai bioma (tanpa kotak akuarium & tanpa pembanding asing)",
+    contoh: { lokasi: "PALUNG MARIANA", nilai: 10984, satuan: "M", bioma: "laut", jenisAir: "palung", hud: { kicker: "Titik terdalam di bumi", angka: 10984, satuan: "M", sub: "Samudra Pasifik" } },
+  },
+  {
+    id: "dim-jurang",
+    dimensi: "JURANG",
+    kategoriContoh: "Tempat Ekstrem & Flyover",
+    nama: "Menukik masuk ke jurang & ngarai 3D penuh",
+    templat: "potongan-vertikal",
+    jenis: "dimensi",
+    wajib: { mode: "jurang" },
+    perlu: ["nilai"],
+    untuk: "jurang, ngarai, palung gletser, atau tebing curam: lanskap jurang 3D luas sampai cakrawala (es/gurun/tropis/vulkanik) + kamera menukik di antara dinding tebing curam hingga dasar berkabut",
+    contoh: { lokasi: "GRAND CANYON", nilai: 1857, satuan: "M", bioma: "gurun", hud: { kicker: "Kedalaman ngarai", angka: 1857, satuan: "M", sub: "Arizona · Amerika Serikat" } },
+  },
+  {
+    id: "dim-ketinggian",
+    dimensi: "KETINGGIAN",
+    kategoriContoh: "Tempat Ekstrem & Flyover",
+    nama: "Pendakian gunung 3D skala nyata dari permukaan laut",
+    templat: "potongan-vertikal",
+    jenis: "dimensi",
+    wajib: { mode: "ketinggian" },
+    perlu: ["nilai"],
+    untuk: "ketinggian gunung, puncak, atau dataran tinggi: pegunungan 3D luas menjulang dari permukaan laut/es (0 M) + kamera low-angle naik menyusuri lereng menembus lapisan awan atmosfer realistis menuju puncak",
+    contoh: { lokasi: "GUNUNG EVEREST", nilai: 8849, satuan: "MDPL", bioma: "es", hud: { kicker: "Puncak tertinggi dunia", angka: 8849, satuan: "MDPL", sub: "Pegunungan Himalaya" } },
+  },
+  {
+    id: "dim-lempeng",
+    dimensi: "LAPISAN_LEMPENG",
+    kategoriContoh: "Sejarah di Peta",
+    nama: "Lanskap kupas lapisan es & tektonik 3D penuh",
+    templat: "potongan-vertikal",
+    jenis: "dimensi",
+    wajib: { mode: "lempeng" },
+    perlu: [],
+    untuk: "ketebalan es, beban es menekan kerak, danau bawah es, lempeng tektonik, subduksi, patahan, atau magma: hamparan bentang alam penuh sampai cakrawala dengan kupasan geologis menyatu nyata",
+    contoh: { lokasi: "ZONA SUBDUKSI JAWA", jenisLempeng: "subduksi", bioma: "vulkanik", nilai: 40, satuan: "KM", labelA: "LEMPENG SAMUDRA", labelB: "LEMPENG BENUA", hud: { kicker: "Tumbukan kerak bumi", angka: 40, satuan: "KM", sub: "Cincin Api Pasifik" } },
+  },
+  {
+    id: "dim-lebar",
+    dimensi: "LEBAR",
+    kategoriContoh: "Perbandingan Ukuran & Skala",
+    nama: "Pengukur lebar bentang alam 3D penuh",
+    templat: "ukur-bentang",
+    jenis: "dimensi",
+    wajib: { mode: "lebar" },
+    perlu: ["nilai"],
+    untuk: "lebar sungai, selat, terusan, atau diameter kawah/pulau: lanskap penuh sampai cakrawala sesuai bioma + garis ukur geodesik dua arah melintang tepi-ke-tepi + kamera menyapu melintang",
+    contoh: { lokasi: "SUNGAI AMAZON", jenisBentang: "sungai", bioma: "tropis", nilai: 40, satuan: "KM", tepiKiri: "TEPI BARAT", tepiKanan: "TEPI TIMUR", hud: { kicker: "Lebar saat musim hujan", angka: 40, satuan: "KM", sub: "Cekungan Amazon" } },
+  },
+  {
+    id: "dim-jarak",
+    dimensi: "JARAK",
+    kategoriContoh: "Rute & Jalur Dunia",
+    nama: "Susur topografi & jarak 3D penuh",
+    templat: "ukur-bentang",
+    jenis: "dimensi",
+    wajib: { mode: "jarak" },
+    perlu: ["nilai"],
+    untuk: "panjang pegunungan, zona retakan gunung berapi, panjang sungai, atau jarak lintasan: topografi 3D penuh bervariasi (pegunungan/gunung-api/retakan/sungai/lintasan) + garis ukur bercahaya & kamera terbang menyusuri lintasan",
+    contoh: { lokasi: "SABANG — MERAUKE", jenisJarak: "lintasan", bioma: "tropis", nilai: 5245, satuan: "KM", dari: "SABANG", ke: "MERAUKE", hud: { kicker: "Bentang barat ke timur", angka: 5245, satuan: "KM", sub: "Indonesia" } },
+  },
+  {
+    id: "dim-luas",
+    dimensi: "LUAS",
+    kategoriContoh: "Perbandingan Ukuran & Skala",
+    nama: "Sorot & garis luas poligon asli di Bumi 3D",
+    templat: "banding-luas",
+    jenis: "dimensi",
+    wajib: {},
+    perlu: ["nilai"],
+    untuk: "luas wilayah/benua/negara/pulau: menyorot poligon ASLI wilayah tersebut di atas Bumi foto satelit 3D + garis batas pesisir bercahaya + sapuan luas + garis ukur bentang (+ garis siluet asli pembanding bila bandingNegara disebut). Nol balok pink.",
+    contoh: { negara: "Antartika", lokasi: "BENUA ANTARTIKA", nilai: 14000000, satuan: "KM²", bentangKm: 4500, hud: { kicker: "98% tertutup es", angka: 14, satuan: "JUTA KM²", sub: "Luas benua Antartika" } },
+  },
+  {
+    id: "dim-arus",
+    dimensi: "ARUS_ALIRAN",
+    kategoriContoh: "Rute & Jalur Dunia",
+    nama: "Arus laut, angin, & aliran di samudra penuh",
+    templat: "dinamika-peta",
+    jenis: "dimensi",
+    wajib: { mode: "arus" },
+    perlu: [],
+    untuk: "arus laut, angin monsun, aliran sungai hulu ke hilir, atau jalur pelayaran: hamparan samudra & pesisir 3D penuh sampai cakrawala dengan pita aliran hidrodinamis bercahaya",
+    contoh: { lokasi: "ARUS TELUK ATLANTIK", jenisArus: "hangat", bioma: "laut", arah: "timur-laut", nilai: 9, satuan: "KM/JAM", hud: { kicker: "Aliran air hangat", angka: 9, satuan: "KM/JAM", sub: "Samudra Atlantik" } },
+  },
+  {
+    id: "dim-iklim",
+    dimensi: "IKLIM_SUHU",
+    kategoriContoh: "Tempat Ekstrem & Flyover",
+    nama: "Lanskap suhu ekstrem & danau subglasial 3D",
+    templat: "dinamika-peta",
+    jenis: "dimensi",
+    wajib: { mode: "iklim" },
+    perlu: [],
+    untuk: "danau cair bawah es (subglasial), suhu ekstrem beku/panas, atau badai hujan: lanskap ekstrem 3D penuh sampai cakrawala + kontur termal alami (tanpa termometer plastik)",
+    contoh: { lokasi: "OYMYAKON · SIBERIA", jenisIklim: "dingin", bioma: "es", nilai: -67, satuan: "°C", hud: { kicker: "Permukiman terdingin", angka: -67, satuan: "°C", sub: "Rusia Timur" } },
+  },
+  {
+    id: "dim-waktu",
+    dimensi: "PERUBAHAN_WAKTU",
+    kategoriContoh: "Sejarah di Peta",
+    nama: "Transformasi bentang alam lintas waktu 3D",
+    templat: "dinamika-peta",
+    jenis: "dimensi",
+    wajib: { mode: "waktu" },
+    perlu: [],
+    untuk: "perubahan bentang alam dari waktu ke waktu (angkat/rebound daratan, danau menyusut, pulau tenggelam, hutan berkurang, meluas): lanskap 3D penuh yang berubah nyata seiring waktu + garis batas lama",
+    contoh: { lokasi: "LAUT ARAL", jenisUbah: "menyusut", bioma: "gurun", tahunAwal: 1960, tahunAkhir: 2024, persenUbah: 90, nilai: 90, satuan: "% HILANG", hud: { kicker: "1960 → 2024", angka: 90, satuan: "% SUSUT", sub: "Asia Tengah" } },
+  },
+];
+
 export const bukuKategori = (kategori: string): BukuKategori | null => BUKU_VISUAL[kategori] ?? null;
 
 /** semua andalan unik (galeri uji) beserta kategorinya */
-export const SEMUA_ANDALAN = Object.entries(BUKU_VISUAL)
-  .filter(([k]) => k !== "Geografi & Fakta Dunia")
-  .flatMap(([kategori, b]) => b.andalan.map((a) => ({ kategori, andalan: a })));
+export const SEMUA_ANDALAN = [
+  ...Object.entries(BUKU_VISUAL)
+    .filter(([k]) => k !== "Geografi & Fakta Dunia")
+    .flatMap(([kategori, b]) => b.andalan.map((a) => ({ kategori, andalan: a }))),
+  ...ANDALAN_DIMENSI.map((a) => ({ kategori: a.kategoriContoh, andalan: a as Andalan })),
+];
 
-export const cariAndalan = (kategori: string, id: unknown): Andalan | null => (typeof id === "string" ? (bukuKategori(kategori)?.andalan.find((a) => a.id === id) ?? null) : null);
+export const cariAndalan = (kategori: string, id: unknown): Andalan | null => {
+  if (typeof id !== "string") return null;
+  const b = bukuKategori(kategori);
+  if (!b) return null;
+  return b.andalan.find((a) => a.id === id) ?? ANDALAN_DIMENSI.find((a) => a.id === id) ?? null;
+};
 
 /** params final adegan: isi AI + params tampilan andalan yang dikunci (andalan menang) */
 export const paramsAndalan = (kategori: string, params: Record<string, unknown>): Record<string, unknown> => {

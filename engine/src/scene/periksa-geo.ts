@@ -10,7 +10,7 @@
  *  2d. Templat yang sama maks. 2× berturut-turut; globe maks. 25 % durasi video.
  *  2e. Angka HUD WAJIB diucapkan narasi di adegannya; mesin membuat hitungannya penuh tepat saat angka diucapkan.
  */
-import { bukuKategori, cariAndalan, kotakUmumLL } from "./buku-visual.ts";
+import { ANDALAN_DIMENSI, bukuKategori, cariAndalan, kotakUmumLL, paramsAndalan } from "./buku-visual.ts";
 import { angkaHud, waktuUcapAngka } from "./angka-ucap.ts";
 import type { CaptionWord, ProjectSpec } from "./schema.ts";
 import type { ResolvedScene } from "./timing.ts";
@@ -19,6 +19,115 @@ import { STUDIOS } from "./studios.ts";
 
 export type KotaRingkas = { n: string; a3: string; lat: number; lon: number };
 export type HasilPeriksa = { errors: string[]; warnings: string[]; info: string[] };
+
+/**
+ * POLISI LOGIKA DIMENSI SPASIAL (Geografi v5, disetujui pemilik 2026-12-20):
+ * Mencocokkan besaran/fenomena yang dibahas narasi dengan perspektif 3D yang logis sehingga AI tidak bisa lagi
+ * asal menempelkan peta datar (`peta-dunia`/`globe`/`peta-negara`) saat narasi membahas kedalaman, jurang,
+ * ketinggian gunung, lempeng, lebar, jarak, perbandingan luas, arus/aliran, suhu ekstrem, atau perubahan waktu.
+ */
+export type DimensiGeo =
+  | "KEDALAMAN"
+  | "JURANG"
+  | "KETINGGIAN"
+  | "LAPISAN_LEMPENG"
+  | "LEBAR"
+  | "JARAK"
+  | "LUAS"
+  | "ARUS_ALIRAN"
+  | "IKLIM_SUHU"
+  | "PERUBAHAN_WAKTU";
+
+type AturanDimensi = {
+  dimensi: DimensiGeo;
+  pola: RegExp;
+  andalanWajib: string;
+  saran: string;
+  cocok: (cinematic: string, params: Record<string, unknown>) => boolean;
+};
+
+export const ATURAN_DIMENSI: AturanDimensi[] = [
+  {
+    dimensi: "JURANG",
+    pola: /\b(jurang|ngarai|grand canyon|tebing curam|tebing sedalam|dasar jurang|dasar lembah|kawah sedalam|lembah curam|lembah sedalam)\b/i,
+    andalanWajib: "dim-jurang",
+    saran: 'pakai andalan "dim-jurang" (templat "potongan-vertikal") agar jurang/ngarai digambarkan lewat potongan tebing 3D + kamera menukik dari bibir ke dasar',
+    cocok: (c, p) => (c === "potongan-vertikal" && p.mode === "jurang") || c === "terbang-bumi",
+  },
+  {
+    dimensi: "KEDALAMAN",
+    pola: /\b(kedalaman\w*|sedalam|palung|dasar laut|dasar samudra|dasar sungai|dasar danau|bawah permukaan laut|menyelam sejauh|menyelam sedalam|turun sedalam)\b/i,
+    andalanWajib: "dim-kedalaman",
+    saran: 'pakai andalan "dim-kedalaman" (templat "potongan-vertikal") agar kedalaman digambarkan lewat potongan penampang bawah air 3D + kamera menyelam turun',
+    cocok: (c, p) => c === "potongan-vertikal" && p.mode === "kedalaman",
+  },
+  {
+    dimensi: "KETINGGIAN",
+    pola: /\b(ketinggian\w*|setinggi|menjulang|puncak tertinggi|mdpl|di atas permukaan laut|air terjun setinggi|gunung setinggi)\b/i,
+    andalanWajib: "dim-ketinggian",
+    saran: 'pakai andalan "dim-ketinggian" (templat "potongan-vertikal") agar ketinggian digambarkan lewat potongan gunung 3D + kamera merayap naik menengadah',
+    cocok: (c, p) => (c === "potongan-vertikal" && p.mode === "ketinggian") || c === "terbang-bumi",
+  },
+  {
+    dimensi: "LAPISAN_LEMPENG",
+    pola: /\b(lempeng tektonik|subduksi|kerak bumi|patahan|megathrust|magma|cincin api|tumbukan lempeng|lempeng samudra|lempeng benua|ketebalan es|lapisan es setebal)\b/i,
+    andalanWajib: "dim-lempeng",
+    saran: 'pakai andalan "dim-lempeng" (templat "potongan-vertikal") agar tumbukan/lapisan kerak bumi 3D terlihat nyata',
+    cocok: (c, p) => c === "potongan-vertikal" && p.mode === "lempeng",
+  },
+  {
+    dimensi: "LEBAR",
+    pola: /\b(lebarnya|selebar|lebar sungai|lebar selat|lebar terusan|lebar kawah|berdiameter|diameter sekitar|jarak antar tepi|dua tepi)\b/i,
+    andalanWajib: "dim-lebar",
+    saran: 'pakai andalan "dim-lebar" (templat "ukur-bentang") agar lebar digambarkan lewat garis pengukur 3D dua arah melintang antar tepi',
+    cocok: (c, p) => (c === "ukur-bentang" && p.mode === "lebar") || c === "terbang-bumi",
+  },
+  {
+    dimensi: "JARAK",
+    pola: /\b(jaraknya|sejauh|panjangnya|sepanjang|membentang sepanjang|terbentang sejauh|jarak tempuh|panjang sungai|panjang terusan|panjang batas)\b/i,
+    andalanWajib: "dim-jarak",
+    saran: 'pakai andalan "dim-jarak" (templat "ukur-bentang"), "rute", atau "terbang-bumi" agar jarak/panjang digambarkan menyusuri lintasan',
+    cocok: (c, p) => (c === "ukur-bentang" && p.mode === "jarak") || c === "rute" || c === "terbang-bumi",
+  },
+  {
+    dimensi: "LUAS",
+    pola: /\b(kali lebih luas|kali lipat luas|seluas|setara .{1,24} luas|luasnya mencapai|perbandingan luas)\b/i,
+    andalanWajib: "dim-luas",
+    saran: 'pakai andalan "dim-luas" (templat "banding-luas"), "ukuran-asli", "peta-data", atau "manekin-skala" agar perbandingan luas terlihat nyata',
+    cocok: (c) => c === "banding-luas" || c === "ukuran-asli" || c === "peta-data" || c === "manekin-skala" || c === "globe",
+  },
+  {
+    dimensi: "ARUS_ALIRAN",
+    pola: /\b(arus laut|arus teluk|arus hangat|arus dingin|angin monsun|angin pasat|aliran sungai|mengalir dari|jalur pelayaran tersibuk|ribuan kapal melintas)\b/i,
+    andalanWajib: "dim-arus",
+    saran: 'pakai andalan "dim-arus" (templat "dinamika-peta") agar arus/aliran digambarkan dengan pita aliran bergerak nyata',
+    cocok: (c, p) => (c === "dinamika-peta" && p.mode === "arus") || c === "rute" || c === "terbang-bumi",
+  },
+  {
+    dimensi: "IKLIM_SUHU",
+    pola: /\b(suhu ekstrem|suhunya mencapai|minus \d+|derajat cel[cs]ius|membeku di suhu|terpanas di bumi|terdingin di bumi|curah hujan tertinggi)\b/i,
+    andalanWajib: "dim-iklim",
+    saran: 'pakai andalan "dim-iklim" (templat "dinamika-peta") agar suhu/iklim ekstrem digambarkan lewat peta termal 3D & skala suhu',
+    cocok: (c, p) => c === "dinamika-peta" && p.mode === "iklim",
+  },
+  {
+    dimensi: "PERUBAHAN_WAKTU",
+    pola: /\b(menyusut|mengering|berkurang drastis|luasnya hilang|perlahan tenggelam|dulu dan sekarang|dulu vs sekarang|dalam \d+ tahun terakhir|berubah dari tahun|pangea terbelah)\b/i,
+    andalanWajib: "dim-waktu",
+    saran: 'pakai andalan "dim-waktu" (templat "dinamika-peta") agar perubahan wilayah dari waktu ke waktu terlihat morphing langsung di 1 adegan',
+    cocok: (c, p) => c === "dinamika-peta" && p.mode === "waktu",
+  },
+];
+
+/** deteksi semua dimensi spasial yang secara eksplisit dibahas kalimat narasi */
+export const deteksiDimensiNarasi = (teks: string): DimensiGeo[] => {
+  const out = ATURAN_DIMENSI.filter((a) => a.pola.test(teks)).map((a) => a.dimensi);
+  // "jurang sedalam ..." tanpa kata air/laut/palung/sungai/danau = JURANG murni, bukan kedalaman air
+  if (out.includes("JURANG") && out.includes("KEDALAMAN") && !/\b(laut|samudra|palung|sungai|danau|air|menyelam)\b/i.test(teks)) {
+    return out.filter((d) => d !== "KEDALAMAN");
+  }
+  return out;
+};
 
 /** batas: globe maks. 25 % video; templat sama maks. 2× berturut-turut */
 export const BATAS_GLOBE = 0.25;
@@ -191,7 +300,7 @@ export const periksaGeo = (o: { project: ProjectSpec; scenes: ResolvedScene[]; c
     errors.push(`kategori "${kat}" belum punya Buku Visual Geografi`);
     return { errors, warnings, info };
   }
-  const daftarAndalan = buku.andalan.map((a) => `${a.id} (${a.templat})`).join(", ");
+  const daftarAndalan = `${buku.andalan.map((a) => `${a.id} (${a.templat})`).join(", ")} + dimensi lintas-kategori (${ANDALAN_DIMENSI.map((a) => a.id).join(", ")})`;
   info.push(`Buku Visual ${kat}: tema ${buku.tema.nama}`);
 
   // ---------- 1 & 3: andalan + larangan kode adegan khusus
@@ -261,10 +370,46 @@ export const periksaGeo = (o: { project: ProjectSpec; scenes: ResolvedScene[]; c
         );
     }
 
+    // 2f: POLISI LOGIKA DIMENSI SPASIAL (Geografi v5/v6) — cegah AI asal pakai peta datar untuk kalimat pengukuran/fenomena
+    if (cek && teksKal) {
+      const dims = deteksiDimensiNarasi(teksKal);
+      if (dims.length) {
+        const pFinal = paramsAndalan(kat, p);
+        const adaCocok = dims.some((d) => ATURAN_DIMENSI.find((x) => x.dimensi === d)?.cocok(s.cinematic!, pFinal));
+        if (!adaCocok) {
+          const utama = ATURAN_DIMENSI.find((x) => x.dimensi === dims[0])!;
+          errors.push(
+            `${id}: narasi membahas dimensi ${utama.dimensi} («${teksKal.slice(0, 120)}${teksKal.length > 120 ? "…" : ""}») tetapi memakai templat "${s.cinematic}" (andalan "${String(p.andalan ?? "")}") — ${utama.saran}`,
+          );
+        }
+      }
+      // 2g: LARANGAN PEMBANDING ASING TANPA DISEBUT NASKAH (Geografi v6, pemilik 2026-12-20)
+      if (typeof p.pembanding === "string" && p.pembanding.trim()) {
+        const pb = p.pembanding.trim().toLowerCase();
+        const polaPb: Record<string, RegExp> = {
+          burj: /\b(burj|khalifa)\b/i,
+          eiffel: /\beiffel\b/i,
+          monas: /\bmonas\b/i,
+          kapal: /\b(titanic|kapal)\b/i,
+          titanic: /\b(titanic|kapal)\b/i,
+          everest: /\beverest\b/i,
+          pesawat: /\b(pesawat|jet)\b/i,
+          gedung: /\b(gedung|tingkat|lantai|pencakar langit)\b/i,
+        };
+        const cocokPb = polaPb[pb] ? polaPb[pb].test(teksKal) : teksKal.toLowerCase().includes(pb);
+        if (!cocokPb) {
+          errors.push(
+            `${id}: pembanding "${p.pembanding}" tidak disebut di narasi adegan ini («${teksKal.slice(0, 120)}${teksKal.length > 120 ? "…" : ""}») — hapus params.pembanding (Geografi v6: haram memunculkan Burj Khalifa/Eiffel/Monas/pesawat tanpa disebut naskah)`,
+          );
+        }
+      }
+    }
+
     if (!o.negara || !cek) continue;
     // 2a: semua negara/wilayah yang tampil wajib disebut
     const negaraTampil: Negara[] = [];
     const labelTampil: string[] = [];
+    const tokJudul = tokenNarasi((o.project.title ?? "").split(/\s+/).filter(Boolean));
     const tambah = (q: string) => {
       const k = norm(q);
       if (NAMA_BENUA.has(k)) {
@@ -275,7 +420,17 @@ export const periksaGeo = (o: { project: ProjectSpec; scenes: ResolvedScene[]; c
       if (x) negaraTampil.push(x);
       else labelTampil.push(q);
     };
-    for (const k of ["negara", "fokus"]) if (typeof p[k] === "string" && s.cinematic !== "terbang-bumi") tambah(String(p[k]));
+    for (const k of ["negara", "fokus", "bandingNegara"]) if (typeof p[k] === "string" && s.cinematic !== "terbang-bumi") {
+      if (k === "bandingNegara" && !cariNegara(o.negara, String(p[k]))) continue;
+      // di banding-luas: negara/benua utama yang menjadi topik judul (mis. kalimat "benua seluas 14 juta km² ini") diizinkan bila disebut di judul proyek
+      if (s.cinematic === "banding-luas" && k === "negara") {
+        const q = String(p[k]);
+        const x = cariNegara(o.negara, q);
+        const adaDiJudul = muncul(norm(q), tokJudul) || (x ? namaNegara(x).some((v) => muncul(v, tokJudul)) : false);
+        if (adaDiJudul) continue;
+      }
+      tambah(String(p[k]));
+    }
     for (const q of list(p.sorot)) tambah(q);
     const anggota: Negara[] = [];
     if (p.kelompok && typeof p.kelompok === "object") {

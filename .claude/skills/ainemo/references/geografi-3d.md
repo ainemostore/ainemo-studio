@@ -2,6 +2,32 @@
 
 Dipindah dari sinematik.md (2026-12-16). Aturan studio: `styles/geografi-3d/STYLE.md`. Sejak 2026-12-16 semua templat di bawah memakai latar `PanggungAtlas` (angkasa & atlas, `engine/src/cinematic/latar-studio.tsx`) dengan aksen emas bawaan (`palet` bawaan = `atlas`). Tokoh utama hanya di `manekin-skala`.
 
+## VERSI 6 "PERSPEKTIF DUNIA NYATA 3D" (disetujui pemilik 2026-12-20 — WAJIB, baca `.claude/skills/geografi-3d-nyata/SKILL.md`)
+Setiap kalimat di `## Catatan visual` WAJIB diberi tag salah satu dari **12 Dimensi Spasial**:
+- Pengukuran fisik: `[KEDALAMAN]`, `[JURANG]`, `[KETINGGIAN]`, `[LEBAR]`, `[JARAK]`, `[LUAS]`
+- Dinamika geografi: `[LAPISAN_LEMPENG]`, `[ARUS_ALIRAN]`, `[IKLIM_SUHU]`, `[PERUBAHAN_WAKTU]`
+- Dasar peta: `[LETAK]`, `[DATA]`
+
+10 andalan dimensi (`dim-kedalaman`, `dim-jurang`, `dim-ketinggian`, `dim-lempeng`, `dim-lebar`, `dim-jarak`, `dim-luas`,
+`dim-arus`, `dim-iklim`, `dim-waktu`) **BOLEH dipakai lintas semua 6 kategori Geografi** dan semuanya kini merender **lanskap dunia 3D penuh sampai cakrawala** atau **poligon asli di Bumi satelit** (nol kotak mainan, nol lantai grid neon, nol balok pink bernomor).
+- **HARAM Auto-Anchor:** Burj Khalifa / Eiffel / Monas / Pesawat Jet **TIDAK PERNAH muncul otomatis**. `params.pembanding` HANYA boleh diisi jika naskah adegan itu benar-benar menyebut benda pembanding tersebut (ditolak validator `periksa-geo.ts` bila tidak disebut).
+- Selalu isi `"bioma": "es"|"gunung"|"tropis"|"gurun"|"vulkanik"|"laut"` sesuai geografi lokasi aslinya.
+
+### Contoh JSON 4 templat dimensi v6 (`potongan-vertikal`, `ukur-bentang`, `banding-luas`, `dinamika-peta`)
+```json
+{ "cinematic": "potongan-vertikal", "params": { "andalan": "dim-kedalaman", "lokasi": "DASAR ANTARTIKA BARAT", "nilai": 2000, "satuan": "M", "bioma": "es", "jenisAir": "palung", "hud": { "kicker": "Batuan dasar tenggelam", "teks": "BAWAH LAUT", "sub": "Antartika Barat" } } }
+{ "cinematic": "potongan-vertikal", "params": { "andalan": "dim-jurang", "lokasi": "JURANG GLETSER DENMAN", "nilai": 3500, "satuan": "M", "bioma": "es", "hud": { "kicker": "Titik daratan terdalam bumi", "teks": "3.500 M", "sub": "Gletser Denman · Di bawah laut" } } }
+{ "cinematic": "potongan-vertikal", "params": { "andalan": "dim-ketinggian", "lokasi": "GUNUNG VINSON", "nilai": 4892, "satuan": "M", "bioma": "es", "hud": { "kicker": "Puncak tertinggi Antartika", "teks": "4.900 M", "sub": "Gunung Vinson · Barat" } } }
+{ "cinematic": "potongan-vertikal", "params": { "andalan": "dim-lempeng", "lokasi": "LAPISAN ES ANTARTIKA", "jenisLempeng": "es", "bioma": "es", "nilai": 2, "satuan": "KM", "hud": { "kicker": "Ketebalan rata-rata", "angka": 2, "satuan": "KM" } } }
+{ "cinematic": "ukur-bentang", "params": { "andalan": "dim-lebar", "lokasi": "SUNGAI AMAZON", "nilai": 40, "satuan": "KM", "jenisBentang": "sungai", "bioma": "tropis", "tepiKiri": "TEPI BARAT", "tepiKanan": "TEPI TIMUR", "hud": { "kicker": "Lebar musim hujan", "angka": 40, "satuan": "KM" } } }
+{ "cinematic": "ukur-bentang", "params": { "andalan": "dim-jarak", "lokasi": "ZONA RETAKAN BARAT", "nilai": 138, "satuan": "GUNUNG API", "jenisJarak": "gunung-api", "bioma": "es", "dari": "BARAT", "ke": "ZONA RETAKAN", "hud": { "kicker": "Di bawah es barat", "angka": 138, "satuan": "GUNUNG API" } } }
+{ "cinematic": "banding-luas", "params": { "andalan": "dim-luas", "negara": "Antartika", "lokasi": "BENUA ANTARTIKA", "nilai": 14000000, "satuan": "KM²", "bentangKm": 4500, "hud": { "kicker": "98% tertutup es", "angka": 14, "satuan": "JUTA KM²", "sub": "Luas benua Antartika" } } }
+{ "cinematic": "dinamika-peta", "params": { "andalan": "dim-arus", "lokasi": "ARUS TELUK", "jenisArus": "hangat", "bioma": "laut", "nilai": 9, "satuan": "KM/JAM", "hud": { "kicker": "Kecepatan arus", "angka": 9, "satuan": "KM/JAM" } } }
+{ "cinematic": "dinamika-peta", "params": { "andalan": "dim-iklim", "lokasi": "DANAU VOSTOK", "jenisIklim": "subglasial", "bioma": "es", "nilai": -3, "satuan": "°C", "hud": { "kicker": "Air cair di bawah es", "teks": "DANAU VOSTOK", "sub": "Antartika Timur" } } }
+{ "cinematic": "dinamika-peta", "params": { "andalan": "dim-waktu", "lokasi": "DARATAN ANTARTIKA", "jenisUbah": "angkat", "bioma": "es", "nilai": 1000, "satuan": "M", "hud": { "kicker": "Jika seluruh es hilang", "angka": 1000, "satuan": "METER", "sub": "Daratan naik perlahan" } } }
+```
+- Detail lengkap kitab penyutradaraan: `.claude/skills/geografi-3d-nyata/SKILL.md` dan `styles/geografi-3d/STYLE.md` bagian VERSI 6.
+
 ## VERSI 4 "BUKU VISUAL" (disetujui pemilik 2026-12-17, usulan nomor 1–5) — WAJIB, menimpa aturan lama yang bertentangan
 Latar: video "Peta Dunia Selama Ini Menipu Kita" monoton (8/20 adegan globe kecil, 6 peta miring sama), Indonesia muncul
 tanpa disebut, atas/bawah layar kosong, adegan kode khusus `pd-proyeksi` rusak. Prinsip: kurangi kebebasan, perketat pemeriksa.

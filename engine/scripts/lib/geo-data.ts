@@ -20,7 +20,7 @@ const FILES = {
   "danau-50m.json": "ne_50m_lakes.geojson",
   "kota.json": "ne_50m_populated_places_simple.geojson",
 } as const;
-export const GEO_TEMPLATES = ["terbang-bumi", "peta-dunia", "globe", "peta-negara", "zoom-angkasa", "ukuran-asli", "manekin-skala", "rute", "peta-data"];
+export const GEO_TEMPLATES = ["terbang-bumi", "peta-dunia", "globe", "peta-negara", "zoom-angkasa", "ukuran-asli", "manekin-skala", "rute", "peta-data", "potongan-vertikal", "ukur-bentang", "banding-luas", "dinamika-peta"];
 /** templat yang memakai relief asli (butuh tile ketinggian) */
 const DEM_TEMPLATES = ["peta-negara", "zoom-angkasa", "manekin-skala"];
 

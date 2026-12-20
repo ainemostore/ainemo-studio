@@ -6,6 +6,46 @@ spesifikasi, teknis, QA, audio, pembersihan, lisensi) tetap dari `CLAUDE.md`. At
 teks di layar, tata letak 9:16, kamera selalu bergerak, layar penuh, QA) TETAP berlaku; yang diatur ulang di sini: kategori,
 tokoh, latar, palet, templat.
 
+## VERSI 6 "PERSPEKTIF DUNIA NYATA 3D" (disetujui pemilik 2026-12-20 — WAJIB, MENGGANTIKAN Opsi C kotak diorama & Auto-Anchor v5)
+**Baca & ikuti kitab khusus studio ini terlebih dulu: `.claude/skills/geografi-3d-nyata/SKILL.md`.**
+Latar: kotak diorama kecil di atas lantai grid neon, balok pink bernomor 1–14 di `banding-luas`, dan Auto-Anchor Burj Khalifa/Menara Eiffel/Pesawat Jet yang muncul otomatis tanpa disebut naskah ditolak pemilik karena terasa palsu dan tidak mencerminkan geografi nyata.
+
+1. **3 Aturan Emas Dunia Nyata 3D (wajib permanen di ketiga mesin AI):**
+   - **HARAM pembanding asing otomatis:** Auto-Anchor dimatikan total di `geo-skala.tsx` dan dijaga validator `periksa-geo.ts`. Burj Khalifa, Menara Eiffel, Monas, Titanic, Everest, atau Pesawat Jet **HANYA boleh muncul** jika `params.pembanding` diisi **DAN** benda pembanding itu benar-benar disebut secara eksplisit dalam kalimat narasi adegan tersebut.
+   - **HARAM kotak mainan, lantai grid neon, & balok angka abstrak:** seluruh 4 templat dimensi (`potongan-vertikal`, `ukur-bentang`, `banding-luas`, `dinamika-peta`) kini merender **lanskap dunia 3D penuh sampai cakrawala** (*full-horizon 3D* dengan langit/kabut atmosfer/air penuh) atau **Bumi foto satelit + poligon asli**.
+   - **100 % Bentuk Asli & Bioma Asli (`bioma`: `"es"|"gunung"|"tropis"|"gurun"|"vulkanik"|"laut"`):**
+     - `[LUAS]` (`dim-luas` / `banding-luas`): **Gabungan Sorot + Garis** langsung di atas **Bumi foto satelit + poligon asli wilayah** (`negara-50m.json`, termasuk Kutub Selatan penuh untuk Antartika `ATA` tanpa distorsi Mercator!) — menyorot permukaan poligon asli + sapuan luas + **garis batas pesisir bercahaya + garis ukur bentang** (+ **garis siluet asli pembanding** jika `bandingNegara` disebut narasi). Nol balok pink!
+     - `[KEDALAMAN]` (`dim-kedalaman`): **Menyelam penuh dari permukaan laut 3D ke dasar laut/palung** melewati sinar matahari bawah air (*god rays*) & kontur batimetri.
+     - `[KETINGGIAN]` (`dim-ketinggian`): **Pegunungan 3D skala nyata dari permukaan laut (`0 M`)** naik menyusuri lereng terjal menembus lapisan awan atmosfer realistis ke puncak.
+     - `[JURANG]` (`dim-jurang`): **Menukik masuk di antara dinding jurang 3D penuh** sampai dasar terdalam yang berkabut.
+     - `[JARAK]` / `[LEBAR]` (`dim-jarak`, `dim-lebar`): lanskap penuh sesuai bioma + variasi `jenisJarak` (`"pegunungan"`, `"gunung-api"`, `"retakan"`, `"sungai"`, `"lintasan"`) agar setiap adegan punya bentuk medan autentik.
+     - `[LAPISAN_LEMPENG]` / `[IKLIM_SUHU]` / `[PERUBAHAN_WAKTU]`: lanskap kupas lapisan es/tektonik penuh (`"es"`, `"beban-es"`, `"danau-es"`, `"subduksi"`, `"tumbukan"`, `"geser"`), gua/danau subglasial & cuaca ekstrem tanpa termometer plastik (`"subglasial"`, `"dingin"`, `"panas"`, `"hujan"`), dan transformasi bentang alam lintas waktu (`"angkat"`, `"menyusut"`, `"tenggelam"`, `"hutan"`, `"meluas"`).
+2. **Wajib Tag Dimensi Spasial di `## Catatan visual` (1 kalimat = 1 tag sebelum menulis `scene.json`):**
+   - **6 Dimensi Pengukuran Fisik:** `[KEDALAMAN]`, `[JURANG]`, `[KETINGGIAN]`, `[LEBAR]`, `[JARAK]`, `[LUAS]`
+   - **4 Dimensi Dinamika Geografi:** `[LAPISAN_LEMPENG]`, `[ARUS_ALIRAN]`, `[IKLIM_SUHU]`, `[PERUBAHAN_WAKTU]`
+   - **2 Dimensi Dasar Peta:** `[LETAK]` dan `[DATA]`.
+3. **Polisi Logika Dimensi & Larangan Pembanding Liar (`periksa-geo.ts`):** validator menolak peta datar untuk kalimat pengukuran/dinamika, **DAN** menolak `params.pembanding` bila nama pembanding tidak diucapkan di narasi adegan itu.
+4. **Kamera Gimbal Pro, Medan Bioma Nyata Bebas Tepi Kotak, & HUD Editorial (disetujui pemilik 2026-12-21, berlaku di SEMUA 6 kategori):**
+   - `terbang-bumi` (`bumi.tsx` + `templat-bumi.tsx`) otomatis memakai **bioma alam asli** (`es`, `tropis`, `gunung`, `gurun`, `vulkanik`, `sejarah` via `deteksiBiomaMedan`, boleh diisi manual di `params.bioma`), melandaikan tepi medan & membentangkan laut penuh `14×` agar **garis potongan kotak persegi mustahil terlihat**, serta memakai kamera drone **Gimbal Pro** mengikuti arah rute tanpa putar balik 180°.
+   - `rute` (`templat-geo2.tsx`) otomatis **mengikuti pergerakan pesawat/ujung rute** secara mulus lalu *pull-out* menampilkan keseluruhan jalur.
+   - `sutradara.tsx` & `panggung-bumi.tsx` memakai pustaka gerak **Gimbal Pro** (orbit lembut ±8°–12° terkunci di tengah subjek, tanpa `roll` miring/pusing & tanpa `whip` liar, ketajaman 4K-feel bebas `grain`/`dof` berlebih).
+   - `HudData` (`hud-geo.tsx`) memakai **tipografi editorial proporsional** (`62–76 px` judul teks adaptif, `112–120 px` angka, margin aman kiri–kanan 72 px) dan dijaga otomatis oleh `QaLabels` (`HUD melampaui batas aman tepi layar`). Usahakan `hud.teks` ringkas (≤ 18 karakter).
+
+### Daftar 10 Andalan Dimensi Lintas-Kategori v6 (berlaku di SEMUA 6 kategori Geografi)
+
+| andalan (`params.andalan`) | tag dimensi | templat | dikunci | wajib diisi | kapan dipakai & params penting |
+|---|---|---|---|---|---|
+| `dim-kedalaman` Menyelam kedalaman 3D penuh | `[KEDALAMAN]` | `potongan-vertikal` | `{"mode":"kedalaman"}` | `nilai` | kedalaman laut, palung, bawah laut, danau dalam (`lokasi`, `nilai`, `satuan`: `"M"`/`"KM"`, `bioma`: `"laut"`\|`"es"`\|`"tropis"`, `jenisAir`, `hud`) |
+| `dim-jurang` Menukik jurang & ngarai 3D penuh | `[JURANG]` | `potongan-vertikal` | `{"mode":"jurang"}` | `nilai` | jurang, ngarai, palung gletser, tebing curam (`lokasi`, `nilai`, `satuan`, `bioma`: `"es"`\|`"gurun"`\|`"tropis"`\|`"vulkanik"`, `hud`) |
+| `dim-ketinggian` Pendakian gunung 3D dari dasar laut | `[KETINGGIAN]` | `potongan-vertikal` | `{"mode":"ketinggian"}` | `nilai` | ketinggian gunung, puncak, dataran tinggi (`lokasi`, `nilai`, `satuan`: `"M"`/`"MDPL"`, `bioma`: `"es"`\|`"gunung"`\|`"tropis"`\|`"vulkanik"`, `hud`) |
+| `dim-lempeng` Lanskap kupas lapisan & tektonik 3D | `[LAPISAN_LEMPENG]` | `potongan-vertikal` | `{"mode":"lempeng"}` | — | tebal es, beban es menekan kerak, danau bawah es, subduksi, tumbukan, patahan (`lokasi`, `jenisLempeng`: `"es"`\|`"beban-es"`\|`"danau-es"`\|`"subduksi"`\|`"tumbukan"`\|`"geser"`, `bioma`, `nilai`, `satuan`, `labelA`, `labelB`, `hud`) |
+| `dim-lebar` Pengukur lebar bentang alam 3D penuh | `[LEBAR]` | `ukur-bentang` | `{"mode":"lebar"}` | `nilai` | lebar sungai, selat, terusan, diameter kawah (`lokasi`, `nilai`, `satuan`, `jenisBentang`: `"sungai"`\|`"selat"`\|`"terusan"`\|`"kawah"`, `bioma`, `tepiKiri`, `tepiKanan`, `hud`) |
+| `dim-jarak` Susur topografi & jarak 3D penuh | `[JARAK]` | `ukur-bentang` | `{"mode":"jarak"}` | `nilai` | panjang pegunungan, zona retakan gunung api, panjang sungai/jalur (`lokasi`, `nilai`, `satuan`, `jenisJarak`: `"pegunungan"`\|`"gunung-api"`\|`"retakan"`\|`"sungai"`\|`"lintasan"`, `bioma`, `dari`, `ke`, `hud`) |
+| `dim-luas` Sorot & garis luas poligon asli di Bumi | `[LUAS]` | `banding-luas` | `{}` | `nilai` | luas benua/negara/pulau dari **poligon asli di Bumi nyata** + garis batas & garis bentang (`negara`, `lokasi`, `nilai`, `satuan`, `bentangKm`, `bandingNegara` opsional jika disebut narasi, `hud`) — juga boleh `ukuran-asli` / `peta-data` kelompok |
+| `dim-arus` Arus laut, angin, & aliran di samudra penuh | `[ARUS_ALIRAN]` | `dinamika-peta` | `{"mode":"arus"}` | — | arus laut hangat/dingin, angin monsun, aliran sungai, jalur kapal (`lokasi`, `jenisArus`: `"hangat"`\|`"dingin"`\|`"angin"`\|`"kapal"`, `bioma`, `nilai`, `satuan`, `hud`) |
+| `dim-iklim` Lanskap suhu ekstrem & danau subglasial 3D | `[IKLIM_SUHU]` | `dinamika-peta` | `{"mode":"iklim"}` | — | danau cair bawah es, suhu ekstrem dingin/panas, curah hujan ekstrem (`lokasi`, `jenisIklim`: `"subglasial"`\|`"dingin"`\|`"panas"`\|`"hujan"`, `bioma`, `nilai`, `satuan`, `hud`) |
+| `dim-waktu` Transformasi bentang alam lintas waktu 3D | `[PERUBAHAN_WAKTU]` | `dinamika-peta` | `{"mode":"waktu"}` | — | daratan naik isostasi (`"angkat"`), danau menyusut (`"menyusut"`), pulau tenggelam (`"tenggelam"`), hutan berkurang (`"hutan"`), meluas (`"meluas"`) (`lokasi`, `jenisUbah`, `bioma`, `tahunAwal`, `tahunAkhir`, `nilai`, `satuan`, `persenUbah`, `hud`) |
+
 ## VERSI 4 "BUKU VISUAL" (disetujui pemilik 2026-12-17, usulan nomor 1–5) — WAJIB, menimpa aturan lama yang bertentangan
 Latar: video "Peta Dunia Selama Ini Menipu Kita" monoton (8/20 adegan globe kecil, 6 peta miring sama), Indonesia muncul
 tanpa disebut, atas/bawah layar kosong, adegan kode khusus `pd-proyeksi` rusak. Prinsip: kurangi kebebasan, perketat pemeriksa.
@@ -121,14 +161,8 @@ Contoh tidak lulus: geiser (cutaway), api biru Ijen (kimia), Danau Pink (mikroba
 Pembeda dengan Sinematik "Sejarah & Rekonstruksi": cerita lewat perubahan peta → Sejarah di Peta; rekonstruksi kapal,
 bangunan, atau kejadian → Sinematik.
 
-## Format cerita di studio ini (pemilik 2026-12-17; daftar & pola: CLAUDE.md "Format cerita")
-Format HANYA mengubah susunan naskah; visual tetap dirakit dari adegan andalan Buku Visual kategori proyek (tanpa adegan khusus).
-- `mitos-fakta`: mitos peta/ukuran ("Greenland sebesar Afrika", "Rusia negara terluas mengalahkan benua") → buktikan dengan
-  `ukuran-asli` / `peta-data` → putusan. Angka HUD tetap = angka diucapkan.
-- `what-if`: pengandaian geografis ("bagaimana jika Terusan Suez ditutup", "kalau Pulau Jawa tenggelam") → akibat di peta:
-  rute memutar, data berubah, wilayah terdampak.
-- `how-to`: jarang cocok untuk studio ini (rute perjalanan langkah demi langkah memakai `rute`).
-- `kisah`: kronologi di peta — wajar untuk kategori Sejarah di Peta.
+## Fokus 6 Kategori (tanpa pilihan Format di UI Studio Geografi — keputusan pemilik 2026-12-21)
+Khusus Studio **Geografi 3D Maps**, dropdown *Format* dan *Alur cerita* disembunyikan di halaman Proyek Baru agar fokus murni pada **6 Kategori Geografi** (bawaan otomatis `penjelasan` + `beneran`; studio lainnya selain Geografi 3D tetap memiliki pilihan Format). Semua peningkatan visual v6.1 (Gimbal Pro, Bioma Alam Asli, HUD Editorial, & 10 Andalan Dimensi) berlaku menyeluruh di seluruh 6 kategori.
 
 ## DNA sinematik modern (sama di kelima studio, pemilik 2026-12-16; pengecualian Explainer di CLAUDE.md; revisi 2026-12-20: tanpa efek salju/titik melayang)
 Latar gelap bergradien bersih (tanpa titik bokeh/butiran debu melayang; bintang luar angkasa di belakang globe tetap), kamera selalu bergerak + getar genggam, depth of field, bloom, vignette, bingkai HUD tipis

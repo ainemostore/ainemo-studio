@@ -75,6 +75,18 @@ export const QaLabels: React.FC = () => {
           console.warn(`[QA] f${frame} teks bertabrakan: "${groups[i].text}" × "${groups[j].text}"`);
         }
       }
+    // 3) batas aman tepi HUD Geografi (keputusan pemilik 2026-12-21): teks HUD dilarang terlalu besar / mepet tepi kanan layar
+    const vw = window.innerWidth || 1080;
+    for (const hudEl of Array.from(document.querySelectorAll("[data-qa-hud]"))) {
+      if (!visible(hudEl)) continue;
+      const g = textBoxes(hudEl);
+      if (!g.boxes.length) continue;
+      const maxX = Math.max(...g.boxes.map((b) => b.x1));
+      const minX = Math.min(...g.boxes.map((b) => b.x0));
+      if (maxX > vw * 0.945 || minX < vw * 0.025) {
+        console.warn(`[QA] f${frame} HUD melampaui batas aman tepi layar (${Math.round((maxX / vw) * 100)}% lebar): "${g.text}"`);
+      }
+    }
   }, [frame]);
   return null;
 };

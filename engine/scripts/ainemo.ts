@@ -363,7 +363,7 @@ const jalankanGaleri = async (o: { ids?: string[]; video?: boolean; klipBerubah?
     const tmp = join(tmpdir(), `ainemo-galeri-${a.id}`);
     rmSync(tmp, { recursive: true, force: true });
     const inputProps = { kategori: x.kategori, andalan: a.id, detik: DETIK_GALERI };
-    const r = await renderStills({ serveUrl, compId: "GaleriGeo", inputProps, frames: fr, outDir: tmp, prefix: a.id, scale: o.skala, log: () => {} });
+    const r = await renderStills({ serveUrl, compId: "GaleriGeo", inputProps, frames: fr, outDir: tmp, prefix: a.id, scale: o.skala, geo: true, log: () => {} });
     mkdirSync(join(fileKini(a.id, 0), ".."), { recursive: true });
     [...r.files].sort().forEach((f, i) => copyFileSync(f, fileKini(a.id, i)));
     let it = nilaiItem(g, a.id, x.kategori, a.nama, a.templat, r.qa, false);
@@ -682,6 +682,7 @@ const runCommand = async () => {
       const frames = flags.frames ? String(flags.frames).split(",").map(Number) : meta!.map((m) => m.frame);
       // galeri still = hasil run terakhir saja (dibaca juga oleh UI localhost)
       if (existsSync(p.stills)) for (const f of readdirSync(p.stills)) if (/\.png$|^report\.json$/i.test(f)) rmSync(join(p.stills, f));
+      const isGeoStill = studioSlug(slug) === "geografi-3d";
       const r = await renderStills({
         serveUrl,
         compId: "Ainemo",
@@ -690,18 +691,19 @@ const runCommand = async () => {
         outDir: p.stills,
         prefix: styleFlag(),
         scale: Number(flags.scale ?? 0.5),
+        geo: isGeoStill,
         log,
       });
       log(`✔ ${r.files.length} still di ${p.stills}`);
       reportQa(r.qa, join(p.stills, "qa.json"));
-      const bad = reportCoverage(r.files, meta, join(p.stills, "report.json"), studioSlug(slug) === "geografi-3d");
+      const bad = reportCoverage(r.files, meta, join(p.stills, "report.json"), isGeoStill);
       if (bad) log(`✖ ${bad} still melanggar aturan layar penuh — tambah objek latar / ganti set / ubah kamera`);
       // CEK KEDIP DARI STILL (ide di-ACC pemilik 2026-12-19): f, f+1, f+2 tiap adegan → sel bolak-balik; ±1 menit
       if (meta && !flags["tanpa-kedip"]) {
         const dirK = join(p.build, "kedip-still");
         const lanjut = meta.flatMap((m) => [m.frame + 1, m.frame + 2]);
         log(`• cek kedip: ${lanjut.length} frame tambahan (2 per adegan)…`);
-        const rk = await renderStills({ serveUrl, compId: "Ainemo", inputProps: { slug, style: styleFlag() }, frames: lanjut, outDir: dirK, prefix: "k", scale: Number(flags.scale ?? 0.5), log: () => {} });
+        const rk = await renderStills({ serveUrl, compId: "Ainemo", inputProps: { slug, style: styleFlag() }, frames: lanjut, outDir: dirK, prefix: "k", scale: Number(flags.scale ?? 0.5), geo: isGeoStill, log: () => {} });
         let nK = 0;
         const temuanStill: { id: string; frame: number; posisi: string[] }[] = [];
         meta.forEach((m, i) => {
@@ -740,10 +742,11 @@ const runCommand = async () => {
       const dir = join(p.build, "storyboard");
       rmSync(dir, { recursive: true, force: true });
       mkdirSync(dir, { recursive: true });
-      const r = await renderStills({ serveUrl, compId: "Ainemo", inputProps: { slug, style: styleFlag() }, frames: meta.map((m) => m.frame), outDir: dir, prefix: "sb", scale: Number(flags.scale ?? 0.25), log });
+      const isGeoSb = studioSlug(slug) === "geografi-3d";
+      const r = await renderStills({ serveUrl, compId: "Ainemo", inputProps: { slug, style: styleFlag() }, frames: meta.map((m) => m.frame), outDir: dir, prefix: "sb", scale: Number(flags.scale ?? 0.25), geo: isGeoSb, log });
       reportQa(r.qa, join(dir, "qa.json"));
       // cek layar penuh tiap gambar storyboard (aturan sama dengan gerbang render; sadar-peta untuk Geografi)
-      const kosongSb = reportCoverage(r.files, meta, join(dir, "report.json"), studioSlug(slug) === "geografi-3d");
+      const kosongSb = reportCoverage(r.files, meta, join(dir, "report.json"), isGeoSb);
       // GERBANG ANTI-KEDIP DI STORYBOARD (pemilik 2026-12-20): cek 3 frame berurutan (tengah adegan f, f+1, f+2) tiap adegan;
       // adegan yang berkedip langsung menggagalkan storyboard.ok agar AI wajib memperbaikinya sebelum pemilik menyetujui render!
       const kedipSb: string[] = [];
@@ -752,7 +755,7 @@ const runCommand = async () => {
         const dirKsb = join(dir, "kedip-cek");
         const ekstra = tengah.flatMap((m) => [m.frame + 1, m.frame + 2]);
         log(`• cek kedip storyboard: ${ekstra.length} frame berurutan (2 per adegan)…`);
-        const rks = await renderStills({ serveUrl, compId: "Ainemo", inputProps: { slug, style: styleFlag() }, frames: ekstra, outDir: dirKsb, prefix: "ks", scale: Number(flags.scale ?? 0.25), log: () => {} });
+        const rks = await renderStills({ serveUrl, compId: "Ainemo", inputProps: { slug, style: styleFlag() }, frames: ekstra, outDir: dirKsb, prefix: "ks", scale: Number(flags.scale ?? 0.25), geo: isGeoSb, log: () => {} });
         const temuanSb: { id: string; frame: number; posisi: string[] }[] = [];
         tengah.forEach((m, i) => {
           const pos = kedipDariGambar(r.files[i * 3 + 1], rks.files[i * 2], rks.files[i * 2 + 1]);
@@ -911,6 +914,7 @@ const runCommand = async () => {
             outDir: join(p.build, "coverage"),
             prefix: "cek",
             scale: 0.25,
+            geo: isGeoR,
             log: () => {},
           });
           const bad = reportCoverage(chk.files, meta, join(p.build, "coverage", "report.json"), isGeoR);

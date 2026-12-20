@@ -17,9 +17,9 @@ export type ArahanFn = (t: number) => Pose;
 /** batas peta dunia datar (ekuirektangular, K = 0,036) dan Mercator (±88°, y = 231,9°) */
 export const BATAS_DUNIA = { zMin: -90 * 0.036, zMax: 90 * 0.036 };
 export const BATAS_MERCATOR = { zMin: -231.9 * 0.036, zMax: 231.9 * 0.036 };
-/** area aman (pecahan layar, y dari atas): subtitle di ±0,78–0,85, HUD di ±0,10–0,23, logo kanan atas */
-export const AMAN_HUD = { x0: 0.07, x1: 0.93, y0: 0.255, y1: 0.745 };
-export const AMAN = { x0: 0.07, x1: 0.93, y0: 0.2, y1: 0.745 };
+/** area aman (pecahan layar, y dari atas): subtitle di ±0,78–0,85, HUD editorial di ±0,09–0,21, logo kanan atas */
+export const AMAN_HUD = { x0: 0.085, x1: 0.915, y0: 0.245, y1: 0.755 };
+export const AMAN = { x0: 0.085, x1: 0.915, y0: 0.19, y1: 0.755 };
 export type Aman = typeof AMAN;
 const ASPEK = 1080 / 1920;
 
@@ -44,24 +44,27 @@ const lajuRata = (u: number) => 0.55 * c01(u) + 0.45 * halus(u);
 
 type Kunci = Partial<Orientasi>;
 type DefGerak = { a: Kunci; b: Kunci };
+// PUSTAKA GERAK GIMBAL PRO (keputusan pemilik 2026-12-21):
+// gerak kamera mulus & stabil untuk semua 6 kategori Geografi 3D — orbit terkunci lembut ±8–12° di pusat subjek,
+// tanpa roll miring/pusing, tanpa whip liar, dan padding lega agar tidak pernah memotong area sekitar.
 const G: Record<GerakGeo, DefGerak> = {
-  "orbit-kanan": { a: { az: -14, el: 58, isi: 0.8 }, b: { az: 14, el: 56, isi: 0.86 } },
-  "orbit-kiri": { a: { az: 14, el: 56, isi: 0.8 }, b: { az: -14, el: 60, isi: 0.86 } },
-  "crane-turun": { a: { az: -4, el: 84, isi: 0.78 }, b: { az: 6, el: 50, isi: 0.88 } },
-  "crane-naik": { a: { az: 6, el: 46, isi: 0.86 }, b: { az: -4, el: 76, isi: 0.8 } },
-  dorong: { a: { az: 0, el: 64, isi: 0.64 }, b: { az: 4, el: 56, isi: 0.9 } },
-  "tarik-ungkap": { a: { az: 3, el: 52, isi: 0.97 }, b: { az: -3, el: 66, isi: 0.76 } },
-  lintas: { a: { az: -26, el: 44, isi: 0.84 }, b: { az: 12, el: 48, isi: 0.86 } },
-  spiral: { a: { az: 30, el: 80, isi: 0.7 }, b: { az: -8, el: 50, isi: 0.9 } },
-  "putar-atas": { a: { az: -20, el: 82, isi: 0.84 }, b: { az: 20, el: 80, isi: 0.86 } },
-  "miring-dorong": { a: { az: -8, el: 50, isi: 0.72, roll: -3.5 }, b: { az: 6, el: 54, isi: 0.88, roll: 2 } },
-  "globe-dorong": { a: { az: 0, el: 4, isi: 0.72 }, b: { az: 6, el: 8, isi: 0.94 } },
-  "globe-orbit": { a: { az: -24, el: 10, isi: 0.86 }, b: { az: 16, el: 4, isi: 0.9 } },
-  "globe-naik": { a: { az: 8, el: -12, isi: 0.88 }, b: { az: -4, el: 16, isi: 0.88 } },
-  "globe-tarik": { a: { az: -6, el: 10, isi: 1.0 }, b: { az: 6, el: 4, isi: 0.8 } },
-  "globe-melayang": { a: { az: 10, el: 14, isi: 0.84, roll: 4 }, b: { az: -10, el: 2, isi: 0.92, roll: -2 } },
+  "orbit-kanan": { a: { az: -8, el: 58, isi: 0.78 }, b: { az: 8, el: 55, isi: 0.84 } },
+  "orbit-kiri": { a: { az: 8, el: 56, isi: 0.78 }, b: { az: -8, el: 59, isi: 0.84 } },
+  "crane-turun": { a: { az: -3, el: 74, isi: 0.76 }, b: { az: 3, el: 52, isi: 0.85 } },
+  "crane-naik": { a: { az: 3, el: 50, isi: 0.84 }, b: { az: -3, el: 72, isi: 0.78 } },
+  dorong: { a: { az: -2, el: 62, isi: 0.7 }, b: { az: 2, el: 56, isi: 0.86 } },
+  "tarik-ungkap": { a: { az: 2, el: 54, isi: 0.88 }, b: { az: -2, el: 64, isi: 0.74 } },
+  lintas: { a: { az: -11, el: 52, isi: 0.8 }, b: { az: 9, el: 50, isi: 0.84 } },
+  spiral: { a: { az: 12, el: 72, isi: 0.74 }, b: { az: -6, el: 54, isi: 0.86 } },
+  "putar-atas": { a: { az: -10, el: 78, isi: 0.8 }, b: { az: 10, el: 76, isi: 0.84 } },
+  "miring-dorong": { a: { az: -5, el: 54, isi: 0.74, roll: 0 }, b: { az: 5, el: 56, isi: 0.85, roll: 0 } },
+  "globe-dorong": { a: { az: -2, el: 4, isi: 0.74 }, b: { az: 4, el: 7, isi: 0.92 } },
+  "globe-orbit": { a: { az: -12, el: 8, isi: 0.84 }, b: { az: 10, el: 4, isi: 0.88 } },
+  "globe-naik": { a: { az: 5, el: -8, isi: 0.86 }, b: { az: -3, el: 10, isi: 0.88 } },
+  "globe-tarik": { a: { az: -4, el: 8, isi: 0.94 }, b: { az: 4, el: 4, isi: 0.8 } },
+  "globe-melayang": { a: { az: 7, el: 10, isi: 0.84, roll: 0 }, b: { az: -7, el: 3, isi: 0.9, roll: 0 } },
 };
-const DASAR: Orientasi = { az: 0, el: 58, roll: 0, fov: 34, isi: 0.85, ox: 0, oy: 0 };
+const DASAR: Orientasi = { az: 0, el: 58, roll: 0, fov: 34, isi: 0.82, ox: 0, oy: 0 };
 
 /** orientasi gerak pada u 0..1 */
 export const orientasiGerak = (g: GerakGeo, u: number, az0 = 0, globe = false): Orientasi => {
@@ -84,13 +87,13 @@ export const orientasiGerak = (g: GerakGeo, u: number, az0 = 0, globe = false): 
 export const MASUK_DTK = 0.75;
 const ubahTransisi = (o: Orientasi, jenis: TransisiGeo | null, u: number, keluar: boolean, globe: boolean): Orientasi => {
   if (!jenis || jenis === "kilat") return o;
-  // keluar: makin cepat (ease-in); masuk: dari cepat ke laju normal (ease-out)
+  // transisi gimbal sinematik lembut (tanpa sentakan whip liar atau roll miring)
   const w = keluar ? u * u * u : (1 - u) * (1 - u) * (1 - u);
   const arah = keluar ? 1 : -1;
-  if (jenis === "whip") return { ...o, az: o.az + arah * 46 * w, roll: o.roll + arah * 5 * w };
-  if (jenis === "tembus") return { ...o, isi: o.isi * (keluar ? 1 + 2.6 * w : 1 / (1 + 0.8 * w) + 1.6 * w), el: o.el + (globe ? 0 : 10 * w) };
-  if (jenis === "angkat") return { ...o, el: Math.min(globe ? 40 : 88, o.el + 26 * w), isi: o.isi * (1 - 0.45 * w) };
-  if (jenis === "geser") return { ...o, ox: o.ox + arah * 1.25 * w };
+  if (jenis === "whip") return { ...o, az: o.az + arah * 14 * w, roll: 0 };
+  if (jenis === "tembus") return { ...o, isi: o.isi * (keluar ? 1 + 0.48 * w : 0.84 + 0.16 * (1 - w)), el: o.el + (globe ? 0 : 6 * w) };
+  if (jenis === "angkat") return { ...o, el: Math.min(globe ? 32 : 84, o.el + 12 * w), isi: o.isi * (1 - 0.18 * w) };
+  if (jenis === "geser") return { ...o, ox: o.ox + arah * 0.32 * w };
   return o;
 };
 
@@ -489,9 +492,9 @@ export const useArahan = (subjek: THREE.Vector3[] | null, opsi: OpsiArahan): Ara
           b = { ...b, pos: posLerp, look: lookLerp, muat: m < 0.5 ? b.muat : b2.muat, kotak: m < 0.5 ? b.kotak : b2.kotak };
         }
       }
-      // guncang genggam halus (deterministik)
+      // stabilitas gimbal pro halus (deterministik, bebas getar tangan berlebihan)
       const dist = b.pos.distanceTo(b.look);
-      const s = 0.0035 * dist * (opsi.guncang ?? 1);
+      const s = 0.0012 * dist * (opsi.guncang ?? 1);
       const pos = b.pos.clone();
       pos.x += Math.sin(t * 1.3) * s + Math.sin(t * 2.9 + 1) * s * 0.4;
       pos.y += Math.sin(t * 1.7 + 2) * s * 0.6;

@@ -623,7 +623,51 @@ export const Rute: React.FC<CineProps> = ({ dur, params = {} }) => {
     }
     return out.length ? out : kotakUmum(benihRute);
   }, [globe, lines, pts, benihRute]);
-  const arahan = useArahan(subjekRute, { jenis: globe ? "globe" : "peta", hud: !!params.hud, isiKali: globe ? 1 : 0.92, batas: globe ? undefined : BATAS_DUNIA });
+  // PELACAK RUTE GIMBAL PRO (keputusan pemilik 2026-12-21):
+  // mulai fokus di titik awal rute → meluncur halus MENGIKUTI kepala pesawat/garis rute → pull-out lembut menampilkan seluruh jalur!
+  const tSelesaiRute = Math.max(1.4, dur * 0.8);
+  const subjekPadaRute = useMemo(() => {
+    if (globe || !lines.length || pts.length < 2) return null;
+    const xs = subjekRute.map((p) => p.x);
+    const zs = subjekRute.map((p) => p.z);
+    const maxSpan = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs));
+    // bila rutenya sangat pendek (< 0.9 unit peta), bingkai utuh saja agar tak terlalu zoom-in
+    if (maxSpan < 0.9) return null;
+    const rad = Math.max(0.55, Math.min(1.65, maxSpan * 0.36));
+    const P3L = (l: { pos: number[] }, j: number) => new THREE.Vector3(l.pos[j * 3], l.pos[j * 3 + 1], l.pos[j * 3 + 2]);
+    return (tt: number) => {
+      const dNow = ramp(tt, 0.55, tSelesaiRute);
+      const nS = lines.length;
+      const f = Math.min(nS - 0.0001, Math.max(0, dNow) * nS);
+      const li = lines[Math.floor(f)];
+      const N = li.pos.length / 3 - 1;
+      const jf = (f - Math.floor(f)) * N;
+      const j = Math.min(N - 1, Math.floor(jf));
+      const a = P3L(li, j);
+      const b = P3L(li, j + 1);
+      const p = a.clone().lerp(b, jf - j);
+      const tan = b.clone().sub(a).setY(0);
+      if (tan.lengthSq() > 1e-6) tan.normalize();
+      const bidik = p.clone().addScaledVector(tan, rad * 0.25);
+      return [
+        new THREE.Vector3(bidik.x - rad, 0.03, bidik.z - rad * 0.85),
+        new THREE.Vector3(bidik.x + rad, 0.03, bidik.z + rad * 0.85),
+        new THREE.Vector3(bidik.x, 0.28, bidik.z),
+      ];
+    };
+  }, [globe, lines, pts.length, subjekRute, tSelesaiRute]);
+  const subjekAwalRute = useMemo(() => (subjekPadaRute ? subjekPadaRute(0) : subjekRute), [subjekPadaRute, subjekRute]);
+  const arahan = useArahan(subjekAwalRute, {
+    jenis: globe ? "globe" : "peta",
+    hud: !!params.hud,
+    isiKali: globe ? 1 : 0.9,
+    batas: globe ? undefined : BATAS_DUNIA,
+    subjekPada: subjekPadaRute,
+    subjekAkhir: subjekPadaRute ? subjekRute : null,
+    pindahMulai: 0.45,
+    pindahSelesai: Math.min(dur - 0.15, tSelesaiRute + 0.55),
+    isiTerbang: 0.12,
+  });
   if (!st || !benderaSiap) return null;
   const nSeg = lines.length;
   const P3 = (l: { pos: number[] }, j: number) => new THREE.Vector3(l.pos[j * 3], l.pos[j * 3 + 1], l.pos[j * 3 + 2]);

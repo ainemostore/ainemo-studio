@@ -48,29 +48,56 @@ export const HudData: React.FC<{ isi: HudIsi; muncul: number; hitung: number; ac
     return Math.round(raw / bulat) * bulat;
   })();
   const besar = isi.teks ?? (nilai !== null ? angkaID(nilai, isi.desimal ?? 0) : "");
+  // tipografi editorial dokumenter proporsional (keputusan pemilik 2026-12-21): auto-scale sesuai panjang teks agar
+  // tidak pernah kebesaran atau mepet tepi kanan layar 9:16 (zona aman kiri–kanan 72 px, maks lebar 880 px)
+  const fsBesar = (() => {
+    if (isi.teks) {
+      const len = besar.length;
+      if (len <= 10) return 76;
+      if (len <= 14) return 66;
+      if (len <= 19) return 58;
+      return 50;
+    }
+    const eff = besar.length + (isi.satuan ? isi.satuan.length * 0.52 + 1 : 0);
+    if (eff <= 7) return 120;
+    if (eff <= 11) return 104;
+    return 88;
+  })();
+  const fsSatuan = isi.satuan && isi.satuan.length > 9 ? 36 : 42;
   return (
     <AbsoluteFill style={{ pointerEvents: "none" }}>
-      {/* gradasi gelap tipis di atas agar HUD terbaca di atas citra terang */}
-      <div style={{ position: "absolute", left: 0, right: 0, top: 0, height: 760, background: "linear-gradient(180deg, rgba(3,6,12,.62) 0%, rgba(3,6,12,.25) 55%, rgba(3,6,12,0) 100%)", opacity: m }} />
-      <div data-qa-hud="" data-qa-label="" style={{ position: "absolute", left: 72, top: 190, opacity: m, transform: `translateX(${slide}px)`, color: "#fff" }}>
+      {/* gradasi gelap lembut & vignette kiri-atas agar HUD tetap tajam di atas es/awan putih terang */}
+      <div
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          top: 0,
+          height: 640,
+          background:
+            "radial-gradient(ellipse 84% 64% at 26% 26%, rgba(3,8,18,.62) 0%, rgba(3,8,18,.30) 48%, rgba(3,8,18,0) 80%), linear-gradient(180deg, rgba(3,6,12,.68) 0%, rgba(3,6,12,.26) 54%, rgba(3,6,12,0) 100%)",
+          opacity: m,
+        }}
+      />
+      <div data-qa-hud="" data-qa-label="" style={{ position: "absolute", left: 72, right: 72, maxWidth: 880, top: 168, opacity: m, transform: `translateX(${slide}px)`, color: "#fff" }}>
         {isi.kicker ? (
-          <div style={{ fontFamily: mono, fontWeight: 700, fontSize: 28, letterSpacing: "0.32em", color: accent, textTransform: "uppercase", marginBottom: 14 }}>
-            <span style={{ display: "inline-block", width: 34, height: 3, background: accent, verticalAlign: "middle", marginRight: 16, transform: "translateY(-4px)" }} />
+          <div style={{ fontFamily: mono, fontWeight: 700, fontSize: 22, letterSpacing: "0.24em", color: accent, textTransform: "uppercase", marginBottom: 11, textShadow: "0 3px 14px rgba(0,0,0,.8)" }}>
+            <span style={{ display: "inline-block", width: 26, height: 3, background: accent, verticalAlign: "middle", marginRight: 13, transform: "translateY(-3px)" }} />
             {isi.kicker}
           </div>
         ) : null}
-        <div style={{ display: "flex", alignItems: "baseline", gap: 18, textShadow: "0 6px 30px rgba(0,0,0,.55)" }}>
-          <span style={{ fontFamily: jakarta, fontWeight: 800, fontSize: isi.teks ? 112 : 168, lineHeight: 0.95, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.02em" }}>{besar}</span>
-          {isi.satuan ? <span style={{ fontFamily: jakarta, fontWeight: 800, fontSize: 64, color: accent }}>{isi.satuan}</span> : null}
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", columnGap: 14, rowGap: 4, textShadow: "0 6px 28px rgba(0,0,0,.72), 0 2px 10px rgba(0,0,0,.65)" }}>
+          <span style={{ fontFamily: jakarta, fontWeight: 800, fontSize: fsBesar, lineHeight: 1.02, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.02em", overflowWrap: "break-word" }}>{besar}</span>
+          {isi.satuan ? <span style={{ fontFamily: jakarta, fontWeight: 800, fontSize: fsSatuan, lineHeight: 1.05, color: accent, letterSpacing: "0.01em" }}>{isi.satuan}</span> : null}
         </div>
-        {isi.sub ? <div style={{ fontFamily: mono, fontWeight: 500, fontSize: 27, letterSpacing: "0.12em", color: "rgba(235,240,248,.82)", marginTop: 18, textTransform: "uppercase" }}>{isi.sub}</div> : null}
+        {isi.sub ? <div style={{ fontFamily: mono, fontWeight: 500, fontSize: 22, letterSpacing: "0.1em", color: "rgba(240,245,252,.9)", marginTop: 13, maxWidth: 840, textTransform: "uppercase", textShadow: "0 3px 14px rgba(0,0,0,.82)" }}>{isi.sub}</div> : null}
         {isi.bar ? (
-          <div style={{ marginTop: 30, width: 560 }}>
+          <div style={{ marginTop: 22, width: 480 }}>
             <div style={{ position: "relative", height: 4, background: "rgba(255,255,255,.18)" }}>
               <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${clamp01(hitung) * 100}%`, background: accent, boxShadow: `0 0 18px ${accent}` }} />
-              <div style={{ position: "absolute", left: `${clamp01(hitung) * 100}%`, top: -7, width: 18, height: 18, marginLeft: -9, borderRadius: 9, background: "#fff", boxShadow: `0 0 22px ${accent}` }} />
+              <div style={{ position: "absolute", left: `${clamp01(hitung) * 100}%`, top: -6, width: 16, height: 16, marginLeft: -8, borderRadius: 8, background: "#fff", boxShadow: `0 0 20px ${accent}` }} />
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", fontFamily: mono, fontWeight: 500, fontSize: 22, letterSpacing: "0.14em", color: "rgba(235,240,248,.7)", marginTop: 14, textTransform: "uppercase" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", fontFamily: mono, fontWeight: 500, fontSize: 19, letterSpacing: "0.12em", color: "rgba(235,240,248,.76)", marginTop: 12, textTransform: "uppercase" }}>
               <span>{isi.bar.kiri}</span>
               <span>{isi.bar.kanan}</span>
             </div>

@@ -77,7 +77,7 @@ export const readCredits = (slug: string, sceneJson: string) => {
   // citra satelit detail peta negara: Sentinel-2 cloudless 2016 (EOX, CC BY 4.0) → kredit wajib
   if (/"cinematic"\s*:\s*"(peta-negara|zoom-angkasa|manekin-skala)"/.test(sceneJson)) credits.push(SAT_CREDIT);
   // Geografi v2/v2.1: semua templat geografi memakai citra Bumi NASA + label bendera flag-icons (MIT)
-  const geo = /"cinematic"\s*:\s*"(terbang-bumi|peta-dunia|globe|peta-negara|zoom-angkasa|ukuran-asli|manekin-skala|rute|peta-data)"/.test(sceneJson) || ["pribadi", "scenes"].some((sub) => { const f = join(ENGINE, "src", "cinematic", sub, `${slug}.tsx`); return existsSync(f) && readFileSync(f, "utf8").includes("GeoPanggung"); });
+  const geo = /"cinematic"\s*:\s*"(terbang-bumi|peta-dunia|globe|peta-negara|zoom-angkasa|ukuran-asli|manekin-skala|rute|peta-data|potongan-vertikal|ukur-bentang|banding-luas|dinamika-peta)"/.test(sceneJson) || ["pribadi", "scenes"].some((sub) => { const f = join(ENGINE, "src", "cinematic", sub, `${slug}.tsx`); return existsSync(f) && readFileSync(f, "utf8").includes("GeoPanggung"); });
   if (geo) credits.push(BUMI_CREDIT, BENDERA_CREDIT);
   // studio Anatomi 3D (2026-12-17): data anatomi BodyParts3D (CC BY 4.0) → kredit wajib
   if (new RegExp(`"cinematic"\\s*:\\s*"(${ANATOMI_TEMPLATES.join("|")})"`).test(sceneJson)) credits.push(ANATOMI_CREDIT);

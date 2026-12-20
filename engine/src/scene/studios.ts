@@ -81,10 +81,10 @@ export const STUDIOS: Record<StudioId, StudioDef> = {
     // 6 kategori (pemilik 2026-12-16) menggantikan "Geografi & Fakta Dunia" — topik wajib lulus "uji peta" (STYLE.md)
     kategori: ["Negara & Perbatasan Unik", "Perbandingan Ukuran & Skala", "Rute & Jalur Dunia", "Peta Data & Statistik", "Tempat Ekstrem & Flyover", "Sejarah di Peta"],
     kategoriLama: ["Geografi & Fakta Dunia"],
-    templat: ["terbang-bumi", "peta-dunia", "globe", "peta-negara", "zoom-angkasa", "ukuran-asli", "manekin-skala", "rute", "peta-data"],
+    templat: ["terbang-bumi", "peta-dunia", "globe", "peta-negara", "zoom-angkasa", "ukuran-asli", "manekin-skala", "rute", "peta-data", "potongan-vertikal", "ukur-bentang", "banding-luas", "dinamika-peta"],
     tema: { aksen: "#b8820b", gelap: "#0b223d", lembut: "#fbf1d8" },
     pendek: "geografi",
-    paket: ["styles/geografi-3d/", ".claude/skills/ainemo/references/geografi-3d.md", "engine/public/geo/"],
+    paket: ["styles/geografi-3d/", ".claude/skills/geografi-3d-nyata/", ".claude/skills/ainemo/references/geografi-3d.md", "engine/public/geo/"],
   },
   // studio ke-4 (keputusan pemilik 2026-12-17, docs/rencana-studio-tubuh.md): tubuh manusia gaya X-ray/hologram medis,
   // tokoh kapsul sebagai pembuka lalu tubuh kaca; tanpa Blender. Tahap 1 = kerangka; templat baru menyusul (tahap 3).

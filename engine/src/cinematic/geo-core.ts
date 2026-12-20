@@ -52,6 +52,12 @@ export const ALIAS: Record<string, string> = {
   ceko: "CZE",
   afrikaselatan: "ZAF",
   selandiabaru: "NZL",
+  antartika: "ATA",
+  antarktika: "ATA",
+  antarctica: "ATA",
+  kutubselatan: "ATA",
+  greenland: "GRL",
+  tanahhijau: "GRL",
 };
 /** cari negara dari nama Indonesia / Inggris / ISO-3 / alias umum */
 export const cariNegara = (list: Negara[], q: string) => {

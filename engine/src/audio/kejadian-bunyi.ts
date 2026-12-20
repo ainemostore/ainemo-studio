@@ -84,6 +84,26 @@ export const KEJADIAN_BUNYI: Record<string, AturanBunyi> = {
   "manekin-skala": (k) => [{ detik: 0.8, id: "w-pop-medium-in", vol: 0.35 }, ...geoUmum(k)],
   rute: (k) => [{ detik: k.dur * 0.25, id: "w-writing-marker-draw", vol: 0.4 }, ...geoUmum(k)],
   "peta-data": (k) => [{ detik: 0.6, id: "w-transform-grow", vol: 0.4 }, ...geoUmum(k)],
+  // Geografi versi 5 "Dimensi Spasial & Perspektif Nyata" (pemilik 2026-12-20): 4 templat pengukuran & dinamika 3D
+  "potongan-vertikal": (k) => [
+    { detik: 0.25, id: s(k.params.mode) === "kedalaman" ? "a-liquid" : "w-whoosh-slow-medium", vol: 0.36 },
+    { detik: Math.min(k.dur * 0.45, 1.8), id: "w-transform-grow", vol: 0.38 },
+    ...geoUmum(k),
+  ],
+  "ukur-bentang": (k) => [
+    { detik: 0.35, id: "w-writing-marker-draw", vol: 0.4 },
+    { detik: Math.min(k.dur * 0.55, 2.2), id: "w-pop-medium-in", vol: 0.38 },
+    ...geoUmum(k),
+  ],
+  "banding-luas": (k) => [
+    { detik: 0.4, id: "w-foley-paper-slide", vol: 0.4 },
+    { detik: Math.min(k.dur * 0.5, 2.0), id: "w-transform-fill", vol: 0.4 },
+    ...geoUmum(k),
+  ],
+  "dinamika-peta": (k) => [
+    { detik: 0.3, id: s(k.params.mode) === "waktu" ? "w-transform-morph" : "w-shimmer-long-soft", vol: 0.38 },
+    ...geoUmum(k),
+  ],
   // ------------------------------------------------ 🔎 3D Explainer Documentary (frame dari templat-dok.tsx & komponen)
   "dok-judul": ({ params, fps }) => (s(params.foto) ? [{ detik: F(5, fps), id: "w-foley-paper-touch", vol: 0.65 }] : []), // BingkaiSobek masuk −2 → +7
   "dok-foto": ({ fps }) => [{ detik: F(7, fps), id: "w-foley-paper-touch", vol: 0.7 }],

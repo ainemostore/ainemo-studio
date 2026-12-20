@@ -106,15 +106,217 @@ export const GURUN: [number, string][] = [
   [2200, "#5a3824"],
   [3000, "#b3a492"],
 ];
+
+/**
+ * Bioma alam nyata untuk medan flyover (`terbang-bumi` — keputusan pemilik 2026-12-21):
+ * menggantikan warna gurun cokelat paksa agar Antartika/Kutub tampil putih-es & granit biru,
+ * Indonesia/Amazon tampil hijau tropis, Sahara/Suez tetap pasir emas, dan Sejarah tampil perkamen.
+ */
+export type BiomaMedan = "es" | "tropis" | "gunung" | "gurun" | "vulkanik" | "sejarah";
+
+export const RAMP_BIOMA_MEDAN: Record<BiomaMedan, [number, string][]> = {
+  es: [
+    [0, "#d2e8f7"],
+    [180, "#e8f4fc"],
+    [650, "#a4c1d9"],
+    [1300, "#5b7999"],
+    [2100, "#bed9ec"],
+    [3000, "#f2f9ff"],
+  ],
+  tropis: [
+    [0, "#3b7e54"],
+    [180, "#2d6d45"],
+    [650, "#235739"],
+    [1300, "#4c6346"],
+    [2200, "#6d7168"],
+    [3200, "#dce6ee"],
+  ],
+  gunung: [
+    [0, "#4e734e"],
+    [350, "#667d59"],
+    [950, "#7f7d6d"],
+    [1650, "#6a6e78"],
+    [2500, "#adb8c7"],
+    [3400, "#eff6fc"],
+  ],
+  gurun: GURUN,
+  vulkanik: [
+    [0, "#3f464e"],
+    [300, "#32363d"],
+    [900, "#4b433f"],
+    [1700, "#694a3d"],
+    [2500, "#8f6249"],
+    [3400, "#dce3ea"],
+  ],
+  sejarah: [
+    [0, "#e0cfa8"],
+    [300, "#cdb68a"],
+    [900, "#b09468"],
+    [1600, "#8f734e"],
+    [2500, "#755d3f"],
+    [3400, "#dcd4c4"],
+  ],
+};
+
+export const ATMO_BIOMA_MEDAN: Record<
+  BiomaMedan,
+  {
+    langitAtas: string;
+    langitBawah: string;
+    langitGlow: string;
+    kabut: string;
+    lautDangkal: string;
+    lautSedang: string;
+    lautDalam: string;
+    airWarna: string;
+    airEmissive: string;
+    sekitarTint: string;
+    sunColor: string;
+    hemiAtas: string;
+    hemiBawah: string;
+    satBlend: number;
+  }
+> = {
+  es: {
+    langitAtas: "#102d4e",
+    langitBawah: "#6da4cc",
+    langitGlow: "#d8f0ff",
+    kabut: "#6397bf",
+    lautDangkal: "#2b86ad",
+    lautSedang: "#114d75",
+    lautDalam: "#082947",
+    airWarna: "#1b78a6",
+    airEmissive: "#0a3f63",
+    sekitarTint: "#cbe2f4",
+    sunColor: "#eef6ff",
+    hemiAtas: "#b8dcf7",
+    hemiBawah: "#2d4c6b",
+    satBlend: 0.28,
+  },
+  tropis: {
+    langitAtas: "#0e3152",
+    langitBawah: "#67a6c9",
+    langitGlow: "#dff5ff",
+    kabut: "#5d96b8",
+    lautDangkal: "#2291a8",
+    lautSedang: "#0f5475",
+    lautDalam: "#072845",
+    airWarna: "#1680a6",
+    airEmissive: "#09425e",
+    sekitarTint: "#d4e8d8",
+    sunColor: "#fff1d9",
+    hemiAtas: "#b3dcf2",
+    hemiBawah: "#233d2e",
+    satBlend: 0.52,
+  },
+  gunung: {
+    langitAtas: "#122a47",
+    langitBawah: "#7aa2c4",
+    langitGlow: "#e6f2ff",
+    kabut: "#6d94b5",
+    lautDangkal: "#267d99",
+    lautSedang: "#104869",
+    lautDalam: "#08243d",
+    airWarna: "#187196",
+    airEmissive: "#093a54",
+    sekitarTint: "#d9e3d8",
+    sunColor: "#fff0d6",
+    hemiAtas: "#b8d5ed",
+    hemiBawah: "#2e3b34",
+    satBlend: 0.5,
+  },
+  gurun: {
+    langitAtas: "#172538",
+    langitBawah: "#9c7e5e",
+    langitGlow: "#f2c68f",
+    kabut: "#8f7254",
+    lautDangkal: "#2b8388",
+    lautSedang: "#0f445c",
+    lautDalam: "#061d2e",
+    airWarna: "#1b738f",
+    airEmissive: "#0a3b52",
+    sekitarTint: "#ebdcc0",
+    sunColor: "#ffdca8",
+    hemiAtas: "#c4d6e8",
+    hemiBawah: "#4a3622",
+    satBlend: 0.42,
+  },
+  vulkanik: {
+    langitAtas: "#131b29",
+    langitBawah: "#58687d",
+    langitGlow: "#ffb47a",
+    kabut: "#4e5e73",
+    lautDangkal: "#226c85",
+    lautSedang: "#0f3c57",
+    lautDalam: "#071d33",
+    airWarna: "#166280",
+    airEmissive: "#082f45",
+    sekitarTint: "#aeb6bf",
+    sunColor: "#ffd6b0",
+    hemiAtas: "#9fb5cc",
+    hemiBawah: "#2a2320",
+    satBlend: 0.35,
+  },
+  sejarah: {
+    langitAtas: "#26221b",
+    langitBawah: "#9e8c6e",
+    langitGlow: "#e8d5b0",
+    kabut: "#948265",
+    lautDangkal: "#3f6a73",
+    lautSedang: "#254552",
+    lautDalam: "#152a36",
+    airWarna: "#2e5c6b",
+    airEmissive: "#16333d",
+    sekitarTint: "#e3d3b3",
+    sunColor: "#ffe4bc",
+    hemiAtas: "#d4c8b0",
+    hemiBawah: "#423626",
+    satBlend: 0.25,
+  },
+};
+
+/** deteksi bioma medan nyata dari params.bioma, tema kategori, teks lokasi/HUD, atau koordinat geografis asli */
+export const deteksiBiomaMedan = (
+  fokus: { lon: number; lat: number },
+  biomaParam?: unknown,
+  konteks = "",
+  temaId?: string,
+): BiomaMedan => {
+  const b = String(biomaParam ?? "").toLowerCase().trim();
+  if (b === "es" || b === "kutub" || b === "salju") return "es";
+  if (b === "tropis" || b === "hutan") return "tropis";
+  if (b === "gunung" || b === "alpine") return "gunung";
+  if (b === "gurun" || b === "pasir") return "gurun";
+  if (b === "vulkanik" || b === "gunung-api") return "vulkanik";
+  if (b === "sejarah" || b === "perkamen") return "sejarah";
+  if (temaId === "perkamen") return "sejarah";
+  const k = konteks.toLowerCase();
+  if (/antartik|kutub|greenland|gletser|salju|es\b|arktik|svalbard|vinson|denman|ellsworth|rondane|victoria land|bedmap/i.test(k)) return "es";
+  if (/vulkan|gunung api|berapi|retakan|islandia|krakatau|vesuvius|magma|lava/i.test(k)) return "vulkanik";
+  if (/gurun|sahara|suez|hormuz|arab|mesir|atacama|grand canyon|gobi|namib/i.test(k)) return "gurun";
+  if (/amazon|indonesia|kalimantan|sumatra|papua|kongo|hutan hujan|tropis|malaka/i.test(k)) return "tropis";
+  // fallback berbasis koordinat lintang/bujur nyata di Bumi
+  const { lon, lat } = fokus;
+  if (Math.abs(lat) >= 59) return "es";
+  const sabukGurun =
+    (lat >= 12 && lat <= 35 && lon >= -18 && lon <= 65) || // Sahara, Mesir, Suez, Arab, Hormuz, Iran
+    (lat >= -30 && lat <= -17 && lon >= 115 && lon <= 142) || // pedalaman Australia
+    (lat >= 28 && lat <= 39 && lon >= -118 && lon <= -103); // gurun barat daya AS / Grand Canyon
+  if (sabukGurun) return "gurun";
+  if (Math.abs(lat) <= 23.5) return "tropis";
+  return "gunung";
+};
+
 export const rampWarna = (stops: [number, string][], m: number, out: THREE.Color) => {
   for (let i = 1; i < stops.length; i++)
     if (m <= stops[i][0]) return out.set(stops[i - 1][1]).lerp(new THREE.Color(stops[i][1]), (m - stops[i - 1][0]) / (stops[i][0] - stops[i - 1][0]));
   return out.set(stops[stops.length - 1][1]);
 };
-/** warna laut menurut kedalaman (meter negatif) */
-export const warnaLaut = (m: number, out: THREE.Color) => {
+/** warna laut menurut kedalaman (meter negatif) & bioma */
+export const warnaLaut = (m: number, out: THREE.Color, bioma: BiomaMedan = "gurun") => {
   const d = Math.min(1, Math.max(0, -m / 1500));
-  return out.set("#2f8580").lerp(new THREE.Color("#0f3d4a"), Math.pow(d, 0.5)).lerp(new THREE.Color("#05161f"), Math.pow(d, 1.8));
+  const pal = ATMO_BIOMA_MEDAN[bioma] ?? ATMO_BIOMA_MEDAN.gurun;
+  return out.set(pal.lautDangkal).lerp(new THREE.Color(pal.lautSedang), Math.pow(d, 0.5)).lerp(new THREE.Color(pal.lautDalam), Math.pow(d, 1.8));
 };
 
 /** peta normal riak air (deterministik, dipakai permukaan laut) */

@@ -22,6 +22,7 @@ import { useThree } from "@react-three/fiber";
 import { useLayoutEffect } from "react";
 import { kotakTerbang, type Box } from "./geo-core.ts";
 import { BerkasCahaya, BumiNyata, LabelLokasi, MedanEmas, RuteMenyala, useBumiTex, useMedan } from "./bumi.tsx";
+import { ATMO_BIOMA_MEDAN, deteksiBiomaMedan } from "./citra-bumi.ts";
 import { TITIK } from "./gaya-geo.tsx";
 import { HudData, TembusAwan, type HudIsi } from "./hud-geo.tsx";
 import { clamp01, glowTex, ramp, rnd } from "./look.ts";
@@ -56,11 +57,11 @@ const Kabut: React.FC<{ on: boolean; color: string; near: number; far: number }>
   return null;
 };
 
-/** matahari medan: rendah dari barat, bayangan lembut menutup seluruh medan */
-const MatahariMedan: React.FC<{ span: number }> = ({ span }) => {
+/** matahari medan: rendah dari barat, warna & intensitas mengikuti bioma (es tidak silau putih polos!) */
+const MatahariMedan: React.FC<{ span: number; color?: string; intensity?: number }> = ({ span, color = "#ffd3a0", intensity = 2.35 }) => {
   const light = useMemo(() => {
-    const l = new THREE.DirectionalLight("#ffd3a0", 2.7);
-    l.position.set(-span * 0.8, span * 0.24, -span * 0.35);
+    const l = new THREE.DirectionalLight(color, intensity);
+    l.position.set(-span * 0.85, span * 0.28, -span * 0.35);
     l.castShadow = true;
     l.shadow.mapSize.set(4096, 4096);
     const c = l.shadow.camera;
@@ -73,7 +74,7 @@ const MatahariMedan: React.FC<{ span: number }> = ({ span }) => {
     l.shadow.normalBias = 0.015;
     l.shadow.radius = 3;
     return l;
-  }, [span]);
+  }, [span, color, intensity]);
   return <primitive object={light} />;
 };
 
@@ -146,8 +147,18 @@ export const TerbangBumi: React.FC<CineProps> = ({ dur, params = {} }) => {
     return { lon: num(f.lon, 0), lat: num(f.lat, 0) };
   }, [params.fokus]);
   const box = useMemo<Box>(() => kotakTerbang(params), [params.wilayah, params.fokus]); // eslint-disable-line react-hooks/exhaustive-deps
-  const UK = 8;
-  const medan = useMedan(box, { ukuran: UK, zoomMaks: num(params.demZoom, 11), lebihkan: num(params.relief, 1) });
+  const { rencana } = useSutradara();
+  const tema = temaById(rencana?.tema);
+  const hudGlobe = (params.hudGlobe ?? null) as HudIsi | null;
+  const hudMedan = (params.hudMedan ?? null) as HudIsi | null;
+  const konteksBioma = `${hudGlobe?.teks ?? ""} ${hudGlobe?.sub ?? ""} ${hudMedan?.teks ?? ""} ${hudMedan?.sub ?? ""} ${String(params.lokasi ?? "")}`;
+  const biomaMedan = useMemo(
+    () => deteksiBiomaMedan(fokus, params.bioma, konteksBioma, tema?.id),
+    [fokus, params.bioma, konteksBioma, tema?.id],
+  );
+  const atmo = ATMO_BIOMA_MEDAN[biomaMedan];
+  const UK = 12;
+  const medan = useMedan(box, { ukuran: UK, zoomMaks: num(params.demZoom, 11), lebihkan: num(params.relief, 1), bioma: biomaMedan });
   const rute = useMemo(() => (Array.isArray(params.rute) ? (params.rute as number[][]).filter((p) => p.length >= 2) : []), [params.rute]);
   const titik = useMemo(() => titikDari(params.titik), [params.titik]);
 
@@ -179,36 +190,55 @@ export const TerbangBumi: React.FC<CineProps> = ({ dur, params = {} }) => {
     return fine;
   }, [medan, rute]);
 
+  // KAMERA GIMBAL PRO DRONE-TRACKING (keputusan pemilik 2026-12-21):
+  // meluncur mulus mengikuti arah rute dari belakang-atas seperti kamera drone dokumenter — TANPA putar balik 180°,
+  // TANPA menyimpang dari objek, dan posisi dikunci di zona dalam medan agar tepi kotak MUSTAHIL terlihat!
   const jalur = useMemo(() => {
     if (!medan || !geoRute || geoRute.length < 2) return null;
+    const curveRute = new THREE.CatmullRomCurve3(geoRute, false, "centripetal");
     const a = geoRute[0];
     const b = geoRute[geoRute.length - 1];
-    const dir = b.clone().sub(a).setY(0).normalize();
-    const side = new THREE.Vector3(-dir.z, 0, dir.x);
-    const L = a.distanceTo(b);
-    const mid = a.clone().lerp(b, 0.5);
-    const at = (p: THREE.Vector3, maju: number, up: number, lat: number) => p.clone().addScaledVector(dir, maju).addScaledVector(side, lat).setY(up);
-    // ikut rute (menyusul ujung rute) → naik tinggi di selatan tujuan & menoleh balik: seluruh rute terlihat memanjang
-    const pos = new THREE.CatmullRomCurve3(
-      [
-        at(a, -L * 0.42, L * 1.25, L * 0.04),
-        at(mid, -L * 0.5, L * 0.82, L * 0.24),
-        at(b, -L * 0.45, L * 0.62, L * 0.4),
-        at(b, L * 0.12, L * 1.15, L * 0.5),
-        at(b, L * 0.45, L * 1.6, L * 0.2),
-      ],
-      false,
-      "centripetal",
-    );
-    const look = new THREE.CatmullRomCurve3(
-      [at(a, L * 0.3, 0, 0), at(mid, L * 0.22, 0, 0), at(b, L * 0.06, 0, 0), at(b, -L * 0.2, 0, 0), at(mid, -L * 0.05, 0, 0)],
-      false,
-      "centripetal",
-    );
-    // kecepatan kamera: penuh selama rute digambar, lalu melambat lembut (tidak pernah berhenti) — tabel waktu → panjang busur
+    const dirUtama = b.clone().sub(a).setY(0).normalize();
+    const L = Math.max(0.8, curveRute.getLength());
+    const maxX = medan.W * 0.34;
+    const maxZ = medan.H * 0.34;
+    const clampIn = (v: THREE.Vector3) =>
+      new THREE.Vector3(Math.max(-maxX, Math.min(maxX, v.x)), v.y, Math.max(-maxZ, Math.min(maxZ, v.z)));
+
+    // 7 titik spline Gimbal Pro sejajar koridor rute: meluncur di belakang pusat lanskap (uCam 0.05→0.50, uLook 0.28→0.72)
+    // sehingga kedua sisi pantai/pegunungan & titik fokus SELALU terbingkai utuh dari awal sampai akhir (tidak pernah lewat ke laut kosong!)
+    const posPts: THREE.Vector3[] = [];
+    const lookPts: THREE.Vector3[] = [];
+    const tinggiDasar = Math.max(1.6, Math.min(2.45, L * 0.46));
+    const mundurDasar = Math.max(1.55, Math.min(2.45, L * 0.46));
+    const STEPS = 6;
+    for (let i = 0; i <= STEPS; i++) {
+      const f = i / STEPS;
+      const uCam = 0.05 + 0.45 * f;
+      const uLook = 0.28 + 0.44 * f;
+      const ptCam = curveRute.getPointAt(uCam);
+      const ptLook = curveRute.getPointAt(uLook);
+      const tan = curveRute.getTangentAt(uLook).setY(0).normalize();
+      // gabungkan tangen lokal + arah utama agar belokan tajam tetap sehalus gimbal profesional
+      const dir = tan.clone().lerp(dirUtama, 0.5).normalize();
+      const side = new THREE.Vector3(-dir.z, 0, dir.x);
+      // ayunan sisi lembut ±7° (bukan orbit 180° yang memotong medan!) + angkat halus di 25 % terakhir
+      const naikAkhir = f > 0.7 ? ((f - 0.7) / 0.3) * 0.32 : 0;
+      const hCam = tinggiDasar * (0.95 + 0.16 * f + naikAkhir) + Math.max(ptCam.y, ptLook.y) * 0.7;
+      const back = mundurDasar * (1.02 - 0.04 * f + naikAkhir * 0.3);
+      const latShift = Math.sin(f * Math.PI) * Math.min(0.45, L * 0.09);
+      const pCam = clampIn(ptCam.clone().addScaledVector(dir, -back).addScaledVector(side, latShift).setY(hCam));
+      const pLook = ptLook.clone().setY(ptLook.y * 0.48);
+      posPts.push(pCam);
+      lookPts.push(pLook);
+    }
+    const pos = new THREE.CatmullRomCurve3(posPts, false, "centripetal");
+    const look = new THREE.CatmullRomCurve3(lookPts, false, "centripetal");
+
+    // kecepatan gimbal konstan-mulus sepanjang rute (tanpa sentakan, melandai lembut di ujung)
     const N = 400;
     const tA = r1;
-    const v = (tt: number) => (tt <= tA ? 1 + 0.25 * Math.exp(-(tt - cut) / 0.5) : 0.32 + 0.68 * Math.exp(-(tt - tA) / 1.1));
+    const v = (tt: number) => (tt <= tA ? 1.0 + 0.12 * Math.exp(-(tt - cut) / 0.6) : 0.45 + 0.55 * Math.exp(-(tt - tA) / 1.2));
     const acc = new Float32Array(N + 1);
     for (let i = 1; i <= N; i++) {
       const t0 = cut + ((dur - cut) * (i - 1)) / N;
@@ -220,58 +250,54 @@ export const TerbangBumi: React.FC<CineProps> = ({ dur, params = {} }) => {
       const i = Math.min(N - 1, Math.floor(x));
       return (acc[i] + (acc[i + 1] - acc[i]) * (x - i)) / acc[N];
     };
-    return { pos, look, fov: [42, 38] as [number, number], sDari };
+    return { pos, look, fov: [40, 38] as [number, number], sDari };
   }, [medan, geoRute, cut, dur, r1]);
 
   const sunGlobe = useMemo(() => new THREE.Vector3(-0.9, 0.3, 0.32).normalize(), []);
   const glareMat = useMemo(() => new THREE.SpriteMaterial({ map: glowTex(), color: "#ffd9a0", blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 }), []);
 
   // BUKU VISUAL: tema kategori + angka HUD penuh tepat saat diucapkan narasi
-  const { rencana } = useSutradara();
-  const tema = temaById(rencana?.tema);
   const penuh = rencana?.hudPenuh ?? null;
   const hitungMedan = penuh === null ? reveal : penuh < cut + 0.6 ? Math.max(reveal, ramp(t, cut + 0.3, cut + 0.6)) : Math.max(reveal, ramp(t, Math.max(cut + 0.3, penuh - 2.2), penuh));
   const aksen = tema?.aksen ?? EMAS;
-  const hudGlobe = (params.hudGlobe ?? null) as HudIsi | null;
-  const hudMedan = (params.hudMedan ?? null) as HudIsi | null;
   const span = Math.max(medan?.W ?? UK, medan?.H ?? UK);
 
   if (!tex) return null;
   return (
     <CineCanvas
       bg="#010205"
-      exposure={(diMedan ? 0.92 : 1.0) * (tema?.eksposur ?? 1)}
-      env={diMedan ? 0.22 : 0.4}
-      fx={{ dof: diMedan ? 0.4 : 0.3, bloom: 0.6, ao: diMedan ? 0.7 : 0, grain: 1, grade: 1, shadows: false, tema: tema?.grade ?? null }}
+      exposure={(diMedan ? 1.02 : 1.0) * (tema?.eksposur ?? 1)}
+      env={diMedan ? 0.32 : 0.4}
+      fx={{ dof: 0, bloom: diMedan ? 0.32 : 0.45, ao: diMedan ? 0.25 : 0, grain: 0, grade: 1, shadows: false, tema: tema?.grade ?? null }}
       overlay={
         <>
-          {hudGlobe ? <HudData isi={{ ...hudGlobe, sub: hudGlobe.sub ? `${hudGlobe.sub} · ${koordinat(fokus.lon, fokus.lat)}` : koordinat(fokus.lon, fokus.lat) }} muncul={ramp(t, 0.15, 0.7) * (1 - ramp(t, cut - 0.75, cut - 0.35))} hitung={1} accent={aksen} /> : null}
-          {hudMedan ? <HudData isi={hudMedan} muncul={ramp(t, cut + 0.45, cut + 1.0) * (1 - ramp(t, Math.min(dur - 0.6, r1 + 2.0), Math.min(dur, r1 + 2.6)))} hitung={hitungMedan} accent={aksen} /> : null}
+          {hudGlobe ? <HudData isi={{ ...hudGlobe, sub: hudGlobe.sub ? `${hudGlobe.sub} · ${koordinat(fokus.lon, fokus.lat)}` : koordinat(fokus.lon, fokus.lat) }} muncul={ramp(t, 0.15, 0.65) * (1 - ramp(t, cut - 0.7, cut - 0.3))} hitung={1} accent={aksen} /> : null}
+          {hudMedan ? <HudData isi={hudMedan} muncul={ramp(t, cut + 0.35, cut + 0.85) * (1 - ramp(t, dur - 0.55, dur - 0.1))} hitung={hitungMedan} accent={aksen} /> : null}
           <TembusAwan k={awanK} t={t} />
         </>
       }
     >
       <KameraTerbang t={t} cut={cut} jalur={jalur} />
-      {/* fase globe: bola ≥ 80 % tinggi layar; fase medan = terbang rendah berkabut (tampilan yang disetujui pemilik 2026-12-17) */}
+      {/* fase globe: bola ≥ 80 % tinggi layar; fase medan = terbang rendah mengikuti rute dengan bioma alam asli */}
       {!diMedan ? <PengawasGeo globe r={2} /> : null}
-      {/* kabut lebih tipis (galeri uji 2026-12-17): laut jauh tetap bertekstur, tidak terbaca sebagai layar kosong */}
-      <Kabut on={diMedan} color="#5e4a3a" near={span * 1.2} far={span * 4.2} />
+      {/* kabut cakrawala lembut sesuai bioma (melarutkan tepi jauh ke langit secara alami) */}
+      <Kabut on={diMedan} color={atmo.kabut} near={span * 0.68} far={span * 2.45} />
       {!diMedan ? (
         <group>
           <Backdrop top="#02040a" bottom="#010205" glow="#0a1830" />
           <Bintang />
           <sprite material={glareMat} position={[-6.5, 6.8, -12]} scale={[16, 16, 16]} renderOrder={-4} />
           <ambientLight intensity={0.05} />
-          <BumiNyata tex={tex} fokus={fokus} sun={sunGlobe} radius={2} putar={(t - cut) * 0.07} awanGeser={t * 0.0015} />
+          <BumiNyata tex={tex} fokus={fokus} sun={sunGlobe} radius={2} putar={(t - cut) * 0.05} awanGeser={t * 0.0015} />
         </group>
       ) : medan ? (
         <group>
-          <Backdrop top="#0b111c" bottom="#6e5238" glow="#d8955a" />
-          <ambientLight intensity={0.05} />
-          <hemisphereLight args={["#9db7d8", "#2a1c10", 0.32]} />
-          <MatahariMedan span={span} />
+          <Backdrop top={atmo.langitAtas} bottom={atmo.langitBawah} glow={atmo.langitGlow} />
+          <ambientLight intensity={biomaMedan === "es" ? 0.2 : 0.28} color={atmo.hemiAtas} />
+          <hemisphereLight args={[atmo.hemiAtas, atmo.hemiBawah, biomaMedan === "es" ? 0.55 : 0.65]} />
+          <MatahariMedan span={span} color={atmo.sunColor} intensity={biomaMedan === "es" ? 1.65 : 2.35} />
           <MedanEmas data={medan} siang={tex.siang} />
-          {geoRute && geoRute.length > 1 ? <RuteMenyala pts={geoRute} color={TITIK} width={0.016 * (span / UK)} reveal={reveal} head={head} /> : null}
+          {geoRute && geoRute.length > 1 ? <RuteMenyala pts={geoRute} color={TITIK} width={0.015 * (span / UK)} reveal={reveal} head={head} /> : null}
           {titik.map((p, i) => {
             const [x, z] = medan.P(p.lon, p.lat);
             const y = medan.tinggi(p.lon, p.lat);
@@ -280,7 +306,7 @@ export const TerbangBumi: React.FC<CineProps> = ({ dur, params = {} }) => {
             return (
               <group key={i}>
                 <BerkasCahaya at={new THREE.Vector3(x, y, z)} tinggi={span * 0.06} k={muncul} t={t} size={0.03 * (span / UK)} color="#8ff4ff" />
-                <LabelLokasi at={new THREE.Vector3(x, y + span * 0.012, z)} nama={p.nama} sub={p.sub} accent={TITIK} k={muncul} tinggiPx={120} />
+                <LabelLokasi at={new THREE.Vector3(x, y + span * 0.012, z)} nama={p.nama} sub={p.sub} accent={TITIK} k={muncul} tinggiPx={110} />
               </group>
             );
           })}
