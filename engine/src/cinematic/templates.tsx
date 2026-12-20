@@ -9,7 +9,7 @@ import { CompareBars, Ecg, Headline, Hud, Legend, Loop, Stat } from "./labels.ts
 import { easeOut, ramp } from "./look.ts";
 import { Model } from "./model.tsx";
 import { Crowd, DotGlobe, Hourglass, MedCross, type PersonItem } from "./props2.tsx";
-import { Backdrop, Bokeh, Camera, CineCanvas, Glow, GridWall, useSec, type CamKey } from "./stage.tsx";
+import { Backdrop, Camera, CineCanvas, Glow, GridWall, useSec, type CamKey } from "./stage.tsx";
 
 export type CineProps = { beats: Record<string, number>; dur: number; params?: Record<string, unknown> };
 
@@ -118,7 +118,6 @@ const Stage: React.FC<{ p: ReturnType<typeof pal>; children: React.ReactNode; ov
     <directionalLight position={[-4, 2, -5]} intensity={1.6} color={p.accent} />
     <Backdrop top={p.top} bottom={p.bottom} glow={p.glow} />
     <GridWall at={[0, 0.3, -3]} color={p.grid} />
-    <Bokeh color={p.bokeh} radius={7} alpha={0.4} count={420} size={0.11} />
     {children}
   </CineCanvas>
 );
@@ -231,7 +230,6 @@ export const CrowdRatio: React.FC<CineProps> = ({ beats, dur, params }) => {
       <directionalLight position={[-4, 2, -5]} intensity={1.6} color={p.accent} />
       <Backdrop top={p.top} bottom={p.bottom} glow={p.glow} />
       <GridWall at={[0, -0.01, -depth / 2]} rot={[-Math.PI / 2, 0, 0]} color={p.grid} size={Math.max(9, width * 2.5)} />
-      <Bokeh color={p.bokeh} radius={7} alpha={0.3} count={300} center={[0, 1, -depth / 2]} />
       <Crowd items={items} base="#4f586b" hiColor={p.accent} />
     </CineCanvas>
   );

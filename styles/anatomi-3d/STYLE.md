@@ -8,7 +8,7 @@ Jangan membuat adegan khusus di luar templat yang tercantum di bawah.
 ## Identitas studio
 - Ikon 🫀 · nama di studio: **Anatomi 3D** · nama paket/lisensi: `anatomi`.
 - Latar: `PanggungLab` (`engine/src/cinematic/latar-studio.tsx`) — laboratorium hologram medis: biru-hitam, dinding sel
-  heksagon tosca, meja pindai bercincin hologram, garis pindai naik-turun, bokeh tosca + merah darah lemah.
+  heksagon tosca, meja pindai bercincin hologram, garis pindai naik-turun (bersih tanpa efek salju/titik bokeh melayang).
 - Palet: dasar tosca medis `#2fe0c0`; masalah/peradangan merah `#ff3b4f` / amber `#ffb547`; pulih kembali tosca.
 - **Tanpa gore**: organ tampil sebagai hologram / organ bergaya medis bersih.
 
@@ -105,6 +105,6 @@ sel darah merah, molekul O2/CO, rokok.
 - Tanpa saran dosis obat, diagnosis, atau janji kesembuhan; boleh "konsultasikan ke dokter" di narasi bila relevan.
 - Posisi & ukuran organ wajib benar secara anatomi (jantung sedikit ke kiri, hati di kanan atas, dsb.).
 
-## DNA sinematik modern (sama di kelima studio; pengecualian Explainer di CLAUDE.md)
-Latar gelap bergradien + bokeh/debu, kamera selalu bergerak + getar genggam, depth of field, bloom, vignette, bingkai HUD
+## DNA sinematik modern (sama di kelima studio; pengecualian Explainer di CLAUDE.md; revisi 2026-12-20: tanpa efek salju/titik melayang)
+Latar gelap bergradien bersih (tanpa titik bokeh/butiran debu melayang), kamera selalu bergerak + getar genggam, depth of field, bloom, vignette, bingkai HUD
 tipis tanpa tulisan, di layar HANYA logo + subtitle.

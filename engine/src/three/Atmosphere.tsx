@@ -1,6 +1,7 @@
 /** Lapisan atmosfer: fog, partikel, awan melayang, sinar cahaya. Semua dari frame. */
 import React from "react";
 import { random } from "remotion";
+import { EFEK_SALJU_DEBU } from "../cinematic/stage.tsx";
 import type { SceneSpec, Vec3 } from "../scene/schema.ts";
 import { useT } from "./anim.ts";
 import { P, PI, useKit } from "./kit.tsx";
@@ -33,6 +34,7 @@ const Particles: React.FC<{ spec: NonNullable<Atm["particles"]>; center: Vec3 }>
             s = Math.max(0, Math.sin(t * 3 * sp + ph)) * 1.2;
             return <P key={i} g={g.star(0.08, 0.035, 0.02, 4)} m={m(spec.color ?? "#fff7c2", "glow")} p={[x, y, z]} r={[0, 0, t * sp]} s={s} shadow={false} />;
           case "dust":
+            if (!EFEK_SALJU_DEBU) return null;
             x += Math.sin(t * 0.3 * sp + ph) * 0.4;
             y += Math.sin(t * 0.25 * sp + ph * 2) * 0.3;
             return <P key={i} g={g.ico(0.035, 0)} m={m(spec.color ?? "#ffffff", "basic", 0.55)} p={[x, y, z]} shadow={false} />;
@@ -46,6 +48,7 @@ const Particles: React.FC<{ spec: NonNullable<Atm["particles"]>; center: Vec3 }>
             rot = [t * sp + ph, t * 0.7, Math.sin(t * 2 + ph)];
             return <P key={i} g={g.sphere(0.09, 8, 6)} m={m(spec.color ?? (i % 2 ? "#f4a261" : "#7cc46a"))} p={[x, y, z]} r={rot} s={[1, 0.25, 0.6]} shadow={false} />;
           case "snow":
+            if (!EFEK_SALJU_DEBU) return null;
             y = wrap(y - t * 0.35 * sp);
             x += Math.sin(t * 0.9 * sp + ph) * 0.25;
             return <P key={i} g={g.ico(0.05, 0)} m={m(spec.color ?? "#ffffff", "basic", 0.9)} p={[x, y, z]} shadow={false} />;

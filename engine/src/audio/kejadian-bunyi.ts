@@ -241,6 +241,186 @@ export const KEJADIAN_BUNYI: Record<string, AturanBunyi> = {
     { detik: b(beats, "kuat", 1.48), id: "w-notification-success-clear", vol: 0.5 },
     { detik: b(beats, "tumbang", 2.36), id: "w-shimmer-short-soft", vol: 0.45 },
   ],
+  // ------------------------------------------------ ⚙️ adegan pribadi "Kenapa Minum Es Teh Manis Pas Cuaca Panas Bikin Kepala Nyut-Nyutan"
+  "et-hook": ({ beats }) => [
+    { detik: b(beats, "sedot", 0.3), id: "a-teguk", vol: 0.55 },
+    { detik: 0.9, id: "w-foley-glass-touch", vol: 0.4 },
+    { detik: b(beats, "dahi", 3.84), id: "w-impact-medium-soft", vol: 0.6 },
+  ],
+  "et-xray": ({ beats }) => [
+    { detik: 0.3, id: "w-appear-materialise", vol: 0.45 },
+    { detik: b(beats, "mulut", 2.52), id: "a-hiss", vol: 0.32 },
+    { detik: b(beats, "dahi", 5.36) - 0.6, id: "w-notification-error-soft", vol: 0.48 },
+  ],
+  "et-beku": ({ beats }) => [
+    { detik: b(beats, "dingin", 2.5), id: "w-shimmer-medium-soft", vol: 0.4 },
+    { detik: b(beats, "beku", 4.7), id: "k-interface-glass-001", vol: 0.42 },
+  ],
+  "et-panas": ({ beats }) => [
+    { detik: 0.4, id: "a-liquid", vol: 0.32 },
+    { detik: b(beats, "lebar", 2.7), id: "w-transform-morph", vol: 0.42 },
+  ],
+  "et-sedotan": ({ beats }) => [
+    { detik: b(beats, "sedotan", 1.76), id: "a-teguk", vol: 0.5 },
+    { detik: b(beats, "hantam", 3.72), id: "w-impact-light-firm", vol: 0.52 },
+  ],
+  "et-sempit": ({ beats }) => [
+    { detik: b(beats, "turun", 1.52), id: "a-hiss", vol: 0.35 },
+    { detik: b(beats, "sempit", 4.7) - 0.5, id: "w-transform-morph", vol: 0.48 },
+  ],
+  "et-rebound": ({ beats }) => [
+    { detik: b(beats, "gelombang", 1.94), id: "a-liquid", vol: 0.45 },
+    { detik: b(beats, "melebar", 4.64) - 0.4, id: "w-impact-medium-soft", vol: 0.52 },
+  ],
+  "et-arteri": ({ beats }) => [
+    { detik: b(beats, "arteri", 1.98), id: "a-liquid", vol: 0.38 },
+    { detik: b(beats, "melebar", 3.94), id: "w-transform-morph", vol: 0.45 },
+  ],
+  "et-reseptor": ({ beats }) => [
+    { detik: b(beats, "memicu", 2.62), id: "k-digital-zap-1", vol: 0.52 },
+    { detik: b(beats, "saraf", 4.58), id: "a-zap", vol: 0.42 },
+  ],
+  "et-listrik": ({ beats }) => [
+    { detik: b(beats, "melesat", 1.32), id: "a-zap", vol: 0.48 },
+    { detik: b(beats, "pusat", 3.94), id: "k-digital-zap-2", vol: 0.45 },
+  ],
+  "et-alih": ({ beats }) => [
+    { detik: b(beats, "cabang", 1.72), id: "a-zap", vol: 0.4 },
+    { detik: b(beats, "alih", 6.12), id: "w-impact-deep-soft", vol: 0.55 },
+  ],
+  "et-risiko": ({ beats }) => [
+    { detik: 0.5, id: "a-teguk", vol: 0.4 },
+    { detik: b(beats, "lima", 2.72), id: "w-notification-error-soft", vol: 0.48 },
+    { detik: b(beats, "ganda", 5.1) - 0.5, id: "w-pop-medium-in", vol: 0.45 },
+  ],
+  "et-mereda": ({ beats }) => [
+    { detik: b(beats, "aman", 1.76), id: "w-shimmer-long-soft", vol: 0.38 },
+    { detik: b(beats, "mereda", 4.42), id: "w-notification-success-warm", vol: 0.45 },
+  ],
+  "et-lidah": ({ beats }) => [
+    { detik: b(beats, "tempel", 1.96), id: "w-transform-morph", vol: 0.42 },
+    { detik: b(beats, "hangat", 4.22), id: "w-shimmer-medium-soft", vol: 0.38 },
+  ],
+  "et-tenang": ({ beats }) => [
+    { detik: b(beats, "hangat", 1.5), id: "a-liquid", vol: 0.32 },
+    { detik: b(beats, "tenang", 4.96) - 0.5, id: "w-notification-success-clear", vol: 0.45 },
+  ],
+  "et-penutup": ({ beats }) => [
+    { detik: b(beats, "bongkar", 0.5), id: "w-mechanical-latch-light", vol: 0.42 },
+    { detik: b(beats, "rakit", 2.9), id: "w-foley-glass-touch", vol: 0.45 },
+    { detik: b(beats, "teguk", 4.6), id: "a-teguk", vol: 0.4 },
+  ],
+  // ------------------------------------------------ 🫀 adegan pribadi "Kenapa Es Teh Dingin Bikin Otak Membeku?"
+  "bf-hook": ({ beats }) => [
+    { detik: 1.05, id: "a-teguk", vol: 0.55 },
+    { detik: 3.7, id: "w-foley-glass-touch", vol: 0.42 },
+    { detik: b(beats, "dahi", 3.84), id: "w-impact-medium-soft", vol: 0.58 },
+  ],
+  "bf-panas": ({ beats }) => [
+    { detik: 0.35, id: "a-liquid", vol: 0.32 },
+    { detik: b(beats, "lebar", 2.7), id: "w-transform-morph", vol: 0.42 },
+  ],
+  "bf-sedotan": ({ beats }) => [
+    { detik: 0.75, id: "a-teguk", vol: 0.48 },
+    { detik: b(beats, "hantam", 3.72), id: "w-impact-light-firm", vol: 0.5 },
+  ],
+  "bf-sempit": ({ beats }) => [
+    { detik: b(beats, "turun", 1.52), id: "a-hiss", vol: 0.34 },
+    { detik: b(beats, "sempit", 4.7) - 0.5, id: "w-transform-morph", vol: 0.45 },
+  ],
+  "bf-melebar": ({ beats }) => [
+    { detik: b(beats, "gelombang", 1.94), id: "a-liquid", vol: 0.44 },
+    { detik: b(beats, "melebar", 4.64) - 0.4, id: "w-impact-medium-soft", vol: 0.5 },
+  ],
+  "bf-reseptor": ({ beats }) => [
+    { detik: b(beats, "memicu", 2.62), id: "k-digital-zap-1", vol: 0.5 },
+    { detik: b(beats, "saraf", 4.58), id: "a-zap", vol: 0.42 },
+  ],
+  "bf-nyeri-alih": ({ beats }) => [
+    { detik: b(beats, "keliru", 3.58), id: "a-zap", vol: 0.42 },
+    { detik: b(beats, "alih", 7.58), id: "w-impact-deep-soft", vol: 0.52 },
+  ],
+  "bf-lidah": ({ beats }) => [
+    { detik: b(beats, "tempel", 1.96), id: "w-transform-morph", vol: 0.42 },
+    { detik: b(beats, "hangat", 4.22), id: "w-shimmer-medium-soft", vol: 0.38 },
+  ],
+  "bf-tenang": ({ beats }) => [
+    { detik: b(beats, "hangat", 1.5), id: "a-liquid", vol: 0.3 },
+    { detik: b(beats, "tenang", 4.92) - 0.5, id: "w-notification-success-clear", vol: 0.44 },
+  ],
+  "bf-penutup": ({ beats }) => [
+    { detik: 1.55, id: "a-teguk", vol: 0.45 },
+    { detik: 4.7, id: "w-foley-glass-touch", vol: 0.42 },
+    { detik: b(beats, "teguk", 2.82), id: "w-shimmer-short-soft", vol: 0.32 },
+  ],
+  // ------------------------------------------------ 🎬 adegan pribadi "Cara Bertahan Hidup Kalau Terjebak di Lift yang Jatuh"
+  "lj-hook": ({ beats }) => [
+    { detik: 0.08, id: "w-impact-heavy-hard", vol: 0.55 },
+    { detik: b(beats, "hancur", 3.94), id: "w-impact-medium-soft", vol: 0.55 },
+  ],
+  "lj-posisi": ({ beats }) => [
+    { detik: b(beats, "satu", 0.72), id: "w-appear-materialise", vol: 0.42 },
+    { detik: b(beats, "nyelamatin", 2.72), id: "w-pop-medium-in", vol: 0.42 },
+  ],
+  "lj-jatuh": ({ beats }) => [{ detik: b(beats, "meluncur", 2.18), id: "w-whoosh-fast-medium", vol: 0.45 }],
+  "lj-banding": ({ beats }) => [
+    { detik: 0.3, id: "w-transform-grow", vol: 0.4 },
+    { detik: b(beats, "nolak", 2.32), id: "w-pop-small-in", vol: 0.4 },
+  ],
+  "lj-atap": ({ beats }) => [
+    { detik: b(beats, "membentur", 4.32), id: "w-impact-heavy-hard", vol: 0.55 },
+    { detik: b(beats, "membentur", 4.32) + 0.12, id: "w-notification-error-soft", vol: 0.42 },
+  ],
+  "lj-berdiri": ({ beats }) => [
+    { detik: b(beats, "benturan", 3.5), id: "w-impact-deep-soft", vol: 0.55 },
+    { detik: b(beats, "kaki", 7.22), id: "w-appear-materialise", vol: 0.45 },
+  ],
+  "lj-jongkok": ({ beats }) => [
+    { detik: b(beats, "tekanan", 2.34), id: "w-transform-grow", vol: 0.4 },
+    { detik: b(beats, "jebol", 5.8), id: "w-notification-error-soft", vol: 0.48 },
+  ],
+  "lj-telentang": ({ beats }) => [
+    { detik: b(beats, "aman", 2.84), id: "w-notification-success-clear", vol: 0.48 },
+    { detik: b(beats, "rebahan", 4.02), id: "w-shimmer-medium-soft", vol: 0.38 },
+  ],
+  "lj-sebaran": ({ beats }) => [
+    { detik: b(beats, "gaya", 1.98), id: "w-transform-grow", vol: 0.38 },
+    { detik: b(beats, "tersebar", 3.02), id: "w-shimmer-short-soft", vol: 0.4 },
+  ],
+  "lj-tengkurap": ({ beats }) => [
+    { detik: b(beats, "tengkurap", 0.62), id: "w-notification-error-soft", vol: 0.46 },
+    { detik: b(beats, "organ", 1.72) + 0.5, id: "w-notification-success-clear", vol: 0.44 },
+  ],
+  "lj-bantal": ({ beats }) => [
+    { detik: b(beats, "tas", 1.46), id: "w-foley-fabric-slide", vol: 0.48 },
+    { detik: b(beats, "hantaman", 3.24), id: "w-impact-medium-soft", vol: 0.42 },
+  ],
+  "lj-plafon": ({ beats }) => [
+    { detik: b(beats, "panel", 3.24), id: "k-rpg-metal-click", vol: 0.46 },
+    { detik: b(beats, "lepas", 3.92), id: "w-impact-medium-soft", vol: 0.42 },
+  ],
+  "lj-penuh": ({ beats }) => [
+    { detik: b(beats, "duduk", 3.18), id: "w-foley-fabric-slide", vol: 0.44 },
+    { detik: b(beats, "lindungi", 6.7), id: "w-notification-success-clear", vol: 0.42 },
+  ],
+  "lj-kabel": ({ beats }) => [
+    { detik: 0.45, id: "w-mechanical-ratchet-light", vol: 0.48 },
+    { detik: b(beats, "kabin", 4.44), id: "w-mechanical-slider-heavy", vol: 0.44 },
+  ],
+  "lj-satukabel": ({ beats }) => [{ detik: b(beats, "kuat", 1.72), id: "w-shimmer-medium-soft", vol: 0.42 }],
+  "lj-rem": ({ beats }) => [
+    { detik: b(beats, "seratus", 1.88), id: "w-mechanical-latch-light", vol: 0.48 },
+    { detik: b(beats, "mencengkeram", 4.04), id: "w-click-latch-firm", vol: 0.58 },
+    { detik: b(beats, "peredam", 10.04), id: "w-impact-deep-soft", vol: 0.46 },
+  ],
+  "lj-empire": ({ beats }) => [
+    { detik: 0.35, id: "w-whoosh-slow-soft", vol: 0.38 },
+    { detik: b(beats, "jatuh", 3.12), id: "w-impact-deep-soft", vol: 0.48 },
+  ],
+  "lj-penutup": ({ beats, dur }) => [
+    { detik: b(beats, "rebahan", 2.38), id: "w-notification-success-clear", vol: 0.45 },
+    { detik: Math.max(0.5, dur - 0.9), id: "w-whoosh-fast-medium", vol: 0.38 },
+  ],
 };
 
 /** id SFX yang dipakai peta bunyi (untuk uji keberadaan file di katalog) */

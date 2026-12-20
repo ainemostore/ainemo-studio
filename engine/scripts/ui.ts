@@ -18,9 +18,10 @@ import { basename, extname, join, resolve, sep } from "node:path";
 import { CATEGORIES, CATEGORY_NAMES, SET_NAMES, STYLES, VIDEO } from "../src/scene/catalog.ts";
 import { projectSchema, tailSec, type CaptionWord } from "../src/scene/schema.ts";
 import { isStudio, STUDIOS, studioDariNaskah, tebakStudioJudul, type StudioId } from "../src/scene/studios.ts";
-import { FORMAT_IDS, FORMATS, formatDariNaskah, isFormat, tebakFormatJudul } from "../src/scene/format.ts";
+import { FORMAT_IDS, FORMATS, formatDariNaskah, isFormat, tebakFormatJudul, type FormatId } from "../src/scene/format.ts";
 import { resolveProject } from "../src/scene/timing.ts";
 import { narrationText, readNarration } from "./lib/captions.ts";
+import { POLA_HOOK, ringkasRiwayatHook } from "./lib/gaya-bahasa.ts";
 import { ainemoKey, anthropicKey, saveSecret, sketchfabToken } from "./lib/assets.ts";
 import { readMesin } from "./lib/mesin.ts";
 import { paketDir } from "./lib/paket.ts";
@@ -1091,20 +1092,28 @@ const lanjutPrompt = (slug: string, pend: Pending) =>
 /** pengaturan pemilik dari kepala script.md — disertakan di SETIAP tugas AI (naskah, animasi, revisi, paket) */
 const ownerSettings = (slug: string, b: Record<string, unknown>) => {
   const p = proj(slug);
-  const m = existsSync(p.script) ? scriptMeta(readFileSync(p.script, "utf8")) : null;
+  const md = existsSync(p.script) ? readFileSync(p.script, "utf8") : null;
+  const m = md ? scriptMeta(md) : null;
   const alur = String(b.alur ?? m?.alur ?? "beneran") === "absurd" ? "absurd" : "beneran";
   const gaya = String(b.bahasa ?? m?.bahasa ?? "formal");
+  const studio = isStudio(b.style) ? (b.style as StudioId) : studioDariNaskah(md);
+  const fmt: FormatId = isFormat(b.format) ? b.format : (m?.format ?? "penjelasan");
+  const fmtInfo = FORMATS[fmt];
+  const fmtLine = b.formatAuto
+    ? `format cerita otomatis (tebakan awal dari judul: "${fmt}" / ${fmtInfo.nama} — cek dan sesuaikan bila judul mengarah ke format lain);`
+    : `format cerita "${fmt}" (${fmtInfo.nama}: ${fmtInfo.ringkas}${fmtInfo.mood ? `; mood musik format: ${fmtInfo.mood}` : ""}) — wajib ikuti bagian "Format cerita" di styles/${studio}/STYLE.md & CLAUDE.md (berlaku untuk naskah, visual adegan 3D, warna/suasana babak, maupun revisi);`;
   return [
     "PENGATURAN PEMILIK PROYEK INI (wajib diikuti di langkah ini):",
     `judul "${String(b.title ?? m?.title ?? slug)}";`,
     `durasi ${String(b.duration ?? m?.duration ?? 80)} detik;`,
     `kategori ${b.category && b.category !== "auto" ? `"${String(b.category)}"` : m?.category && !(b.category === "auto") ? `"${m.category}"` : "otomatis (dipilih AI sesuai judul)"};`,
-    `gaya bahasa ${gaya};`,
-    studioLine(isStudio(b.style) ? (b.style as StudioId) : studioDariNaskah(existsSync(p.script) ? readFileSync(p.script, "utf8") : null)),
+    fmtLine,
+    `gaya bahasa ${gaya}${gaya === "formal" ? " (hook kuat 6–16 kata tanpa koma, 100% nyambung topik, TANPA analogi)" : alur === "beneran" ? " (lo-gue lisan ASLI bebas kata baku sudah/jika/bila/lalu/tidak/hanya/saja/sehingga/namun/agar/supaya/ketika/akan/dll., WAJIB 1 paragraf utuh tanpa baris kosong, WAJIB ada tanda koma alami untuk jeda napas TTS dengan maks. 1 koma di hook & maks. 2 koma di kalimat isi, hook kuat campuran 6–16 kata sesuai topik, 100% nyambung dengan judul & TANPA analogi baku maupun lisan)" : " (lo-gue lisan ASLI bebas kata baku, hook 6–16 kata tanpa koma, TANPA analogi)"};`,
+    studioLine(studio),
     alur === "absurd"
       ? `alur cerita ABSURD — naskah, revisi naskah, dan adegan/visualnya WAJIB mengikuti .claude/skills/ainemo/references/alur-absurd.md (TUTORIAL ABSURD BERANTAI: hook "Kalau…" + respons tenang, FULL ABSURD tanpa fakta/riset/sumber, rantai langkah absurd sebab-akibat yang boleh banyak kejutan & pindah lokasi, nada serius/datar, detail lokal spesifik, callback, tanpa gaya ceramah, ending balik ke masalah awal yang tuntas; kalimat sampai 18 kata tanpa koma; tidak memakai riset luas/bedah mekanisme milik cerita beneran).${catatanAbsurd(slug) ? ` Kerangka terkunci dari Catatan pemilik: «${catatanAbsurd(slug)}» — revisi tidak boleh menghapus urutan, kejutan, atau punchline-nya.` : ""}`
       : "alur cerita BENERAN — tanpa aturan alur tambahan.",
-    "Semua pengaturan ini juga tercatat di kepala script.md; jangan diubah kecuali kategori otomatis.",
+    "Semua pengaturan ini juga tercatat di kepala script.md; jangan diubah kecuali kategori/format otomatis.",
   ].join(" ");
 };
 
@@ -1145,7 +1154,7 @@ const naskahAbsurdPrompt = (slug: string, b: Record<string, unknown>) => {
     notes
       ? `KERANGKA TERKUNCI dari Catatan pemilik: «${notes}». Pertahankan urutan kejadian, kejutan absurd, dan punchline ending persis seperti catatan ini. Dilarang menghapus joke/ending-nya, dilarang menambah penjelasan teknis di luar yang tertulis; kamu hanya merangkai kalimat, menyesuaikan gaya bahasa, dan memenuhi jumlah kata.`
       : "Catatan pemilik kosong: susun cerita sendiri dengan struktur tutorial berantai di alur-absurd.md.",
-    "TAHAP 1 · PENULIS CERITA: tulis draf ## Narasi sebagai TUTORIAL ABSURD BERANTAI (hook 'Kalau <masalah> <respons tenang>' 12–18 kata tanpa koma → rantai langkah absurd sejak langkah pertama (tanpa fakta) yang tiap langkahnya dipicu langkah sebelumnya, makin gila, jumlah langkah sesuai durasi di alur-absurd.md → callback & ending 1–2 kalimat balik ke masalah awal yang tuntas). Nada narator serius dan datar seperti panduan resmi, kalimat perintah, detail lokal Indonesia yang spesifik.",
+    "TAHAP 1 · PENULIS CERITA: tulis draf ## Narasi sebagai TUTORIAL ABSURD BERANTAI (hook 'Kalau <masalah> <respons tenang>' singkat & nampol 6–16 kata tanpa koma → rantai langkah absurd sejak langkah pertama (tanpa fakta) yang tiap langkahnya dipicu langkah sebelumnya, makin gila, jumlah langkah sesuai durasi di alur-absurd.md → callback & ending 1–2 kalimat balik ke masalah awal yang tuntas). Nada narator serius dan datar seperti panduan resmi, kalimat perintah, detail lokal Indonesia yang spesifik.",
     `TAHAP 2 · EDITOR ANTI-CERAMAH: baca ulang draf, lalu BUANG/tulis ulang setiap kalimat gaya guru/ceramah ("sini gue kasih tahu", "bedanya dengan", "perlu kamu tahu", "secara ilmiah"), angka teknis (watt, derajat, suhu detail), istilah mesin/kimia rumit, perbandingan tambahan, lompatan tanpa sebab (pindah tempat/kejadian yang tidak dipicu langkah sebelumnya), efek bunyi tertulis, ajakan komentar, klise "teringat pesan guru/pelatih", warna/arahan visual di narasi, penutup template, dan kata sambung kaku di gaya informal/kasar. Pastikan bersih TTS (tanpa kutip, tanda seru, bintang, emoji, markdown) dan setiap kalimat sampai 18 kata tanpa koma (lebih dari 18 kata maksimal 1 koma). Ending harus tetap lucu, bukan datar.`,
     "Tulis script.md: ## Narasi (hasil Tahap 2), ## Catatan visual per kalimat (adegan sinematik literal & realistis sesuai STYLE.md — warna/efek cukup di sini, tidak di narasi). Tanpa ## Sumber (tidak ada fakta).",
     `Lalu jalankan \`npm run ainemo -- naskah ${slug}\` dari folder engine; perbaiki sampai lolos. Berhenti di situ (suara direkam pemilik di ElevenLabs).`,
@@ -1168,7 +1177,11 @@ const claudePrompt = (task: string, slug: string, b: Record<string, unknown>) =>
   const stagingAturan = ["video", "lanjut", "ask"].includes(task) && !geo
     ? `STAGING & QA (wajib): \`render ${slug}\` menulis lebih dulu ke \`projects/${slug}/build/render-kandidat.mp4\` lalu menjalankan penjaga frame + pemeriksa kedip. Bila 0 kedip, video otomatis diterbitkan ke output/. Bila muncul \`KANDIDAT DITAHAN QA\`, periksa kandidat di detik yang ditandai (\`build/kedip.json\`), perbaiki penyebabnya, lalu render ulang (maksimal 2 percobaan). Jika setelah diperiksa visual ternyata efek gerak wajar (mis. riak air/partikel) atau setelah percobaan 2/2 aman ditonton, terbitkan dengan \`npm run ainemo -- terbitkan ${slug} --catatan "<penjelasan singkat>"\`.`
     : "";
-  return [ownerSettings(slug, b), geoTugas, penanda, stagingAturan, claudePrompt0(task, slug, b)].filter(Boolean).join(" ");
+  // BEBAS EFEK SALJU (pemilik 2026-12-20, permanen di seluruh studio): larang Bokeh, debu melayang, dan hujan titik manual lewat <Dots>
+  const bebasSalju = ["video", "lanjut", "ask"].includes(task) && !geo
+    ? "BEBAS EFEK SALJU (wajib, keputusan pemilik 2026-12-20): DILARANG memakai <Bokeh>, butiran debu melayang, partikel snow/dust, atau membuat hujan/taburan titik melayang dekoratif secara manual lewat <Dots> di seluruh studio (bintang luar angkasa hanya untuk studio Geografi 3D; <Dots> hanya boleh untuk aliran fisik nyata di dalam pipa/organ/air)."
+    : "";
+  return [ownerSettings(slug, b), geoTugas, penanda, stagingAturan, bebasSalju, claudePrompt0(task, slug, b)].filter(Boolean).join(" ");
 };
 const claudePrompt0 = (task: string, slug: string, b: Record<string, unknown>) => {
   const p = proj(slug);
@@ -1186,7 +1199,13 @@ const claudePrompt0 = (task: string, slug: string, b: Record<string, unknown>) =
         ? `Format cerita belum dipilih pemilik (tebakan dari judul: "${String(b.format)}", baris "- Format:" di script.md): cek dengan pedoman "Format cerita" di CLAUDE.md (${FORMAT_IDS.join(" / ")}); bila kurang cocok, ganti baris "- Format:" (dan "- Mood musik:" bila format itu punya mood sendiri) lalu sebutkan di ringkasan.`
         : `Format cerita pilihan pemilik: "${String(b.format ?? "penjelasan")}" (${FORMATS[(isFormat(b.format) ? b.format : "penjelasan")].nama}, baris "- Format:" sudah ada di script.md) — susun naskah & Catatan visual dengan pola format ini (pedoman "Format cerita" di CLAUDE.md dan bagian format di STYLE.md studio).`,
       `Style video proyek: "${String(b.style ?? "sinematik-manekin")}" (baris "- Style video:" sudah ada di script.md) — baca styles/${String(b.style ?? "sinematik-manekin")}/STYLE.md; Catatan visual naskah wajib sesuai style ini.`,
-      `Gaya bahasa pilihan pemilik: "${String(b.bahasa ?? "formal")}" (baris "- Gaya bahasa:" sudah ada di script.md). WAJIB patuhi ATURAN MUTLAK "Gaya bahasa naskah" di CLAUDE.md & references/naskah.md; perintah naskah menolak naskah yang melanggar, jadi perbaiki sampai lolos.`,
+      (() => {
+        const bahasa = String(b.bahasa ?? "formal");
+        const isLogueBeneran = bahasa !== "formal" && b.alur !== "absurd";
+        const bankHook = POLA_HOOK.map((h) => `${h.label}`).join(" | ");
+        const rotasi = isLogueBeneran ? ringkasRiwayatHook(slug) : "";
+        return `Gaya bahasa pilihan pemilik: "${bahasa}" (baris "- Gaya bahasa:" sudah ada di script.md). WAJIB patuhi ATURAN MUTLAK "Gaya bahasa naskah" di CLAUDE.md & references/naskah.md (revisi 2026-12-20, berlaku di SEMUA studio): ${bahasa === "formal" ? 'bahasa Indonesia baku dengan sapaan "kamu" (bukan "Anda"), tanpa lo/gue; hook kuat 6–16 kata tanpa koma; kalimat ≤ 18 kata tanpa koma, > 18 kata maks. 1 koma' : `WAJIB bahasa lo-gue lisan ASLI — DILARANG menulis gaya buku/artikel lalu cuma ganti kamu→lo; DILARANG kata baku (sudah, telah, jika, bila, apabila, tidak, lalu, kemudian, hanya, saja, sangat, tetapi, namun, sehingga, melainkan, akibatnya, oleh karena itu, selain itu, pada saat, serta, tersebut, yakni, yaitu, merupakan, sebaiknya, seolah-olah, agar, supaya, mengapa, ketika, memiliki, menggunakan, membuat, menjadi, terjadi, menyebabkan, disebabkan, mengandung, menghasilkan, mengakibatkan, ingin, akan, dapat <kata kerja>, kamu/Anda/saya/aku) — ganti ke udah, nggak, kalau, terus/habis itu, cuma, aja, banget, biar, pas, bakal, bikin, jadi, kejadian, punya, pakai, berisi, bisa, soalnya, makanya, belum lagi; WAJIB 1 PARAGRAF UTUH (jangan dipecah banyak paragraf, tanpa baris kosong di ## Narasi); WAJIB ADA TANDA KOMA ALAMI untuk jeda napas ElevenLabs (mis. "Kalau lo…, …", "Pas…, …", sebelum "soalnya/biar/sementara/padahal"; hook maks. 1 koma, kalimat isi maks. 2 koma, tanpa koma setelah kata sambung pembuka pendek di awal kalimat); HOOK KUAT & CAMPURAN SESUAI TOPIK (6–16 kata) — pilih pola yang paling nampol dari Bank 6 Pola Hook: ${bankHook}${rotasi ? `. ${rotasi}` : ""}`}; DILARANG analogi/perumpamaan (baik kata baku: ibarat, bayangkan, bagaikan, laksana maupun lisan: kayak/mirip/seperti + kiasan seperti jalan tol/pompa/pabrik/polisi/tentara/komputer); seluruh kalimat WAJIB 100% nyambung langsung dengan topik judul secara runtut sebab-akibat tanpa fakta melebar atau tempelan brosur. Sunting ulang seluruh narasi sebelum menjalankan perintah naskah; perintah naskah menolak pelanggaran keras, jadi perbaiki sampai lolos.`;
+      })(),
       b.alur === "absurd"
         ? `Alur cerita pilihan pemilik: ABSURD (baris "- Alur cerita: absurd" sudah ada di script.md). WAJIB baca & ikuti .claude/skills/ainemo/references/alur-absurd.md sepenuhnya (TUTORIAL ABSURD BERANTAI: hook 'Kalau…' + respons tenang, FULL ABSURD tanpa fakta, rantai langkah absurd sebab-akibat yang boleh banyak kejutan & pindah lokasi, nada serius/datar, callback, kata sambung khas per gaya bahasa, tanpa "Anda", jumlah kata wajib per durasi, ending balik ke masalah awal berupa kalimat utuh yang tuntas).`
         : `Alur cerita pilihan pemilik: cerita beneran (baris "- Alur cerita: beneran") — tulis seperti biasa, tanpa aturan alur tambahan.`,
@@ -2067,7 +2086,7 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
       sets: SET_NAMES,
       durations: VIDEO.durations,
       words: VIDEO.words,
-      formats: FORMAT_IDS.map((id) => ({ id, nama: FORMATS[id].nama, ringkas: FORMATS[id].ringkas })),
+      formats: FORMAT_IDS.map((id) => ({ id, nama: FORMATS[id].nama, ringkas: FORMATS[id].ringkas, mood: FORMATS[id].mood })),
       root: PROJECTS,
       claude: aiAvailable(),
       ai: aiInfo(),

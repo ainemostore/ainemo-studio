@@ -1,4 +1,4 @@
-# ainemo Studio 1.2.5 — mulai di sini
+# ainemo Studio 1.2.6 — mulai di sini
 
 Pabrik video edukasi vertikal (9:16) bergaya **3D sinematik**. Kamu cukup menulis judul. Claude meriset dan menulis
 naskah; kamu merekam suaranya; lalu adegan 3D realistis, musik, efek suara, subtitle per kata, dan MP4 dibuat
@@ -60,7 +60,7 @@ Butuh bantuan? Kirim file **install-log.txt** (di folder aplikasi) ke penjual be
    video**. Studio membuka beranda dan langsung menawarkan **Buat proyek baru**.
 
 ## Studio gaya
-Aplikasi ini punya beberapa studio gaya animasi. Semuanya memakai gaya sinematik modern yang sama (latar gelap, bokeh,
+Aplikasi ini punya beberapa studio gaya animasi. Semuanya memakai gaya sinematik modern yang sama (latar gelap bersih,
 kamera bergerak, depth of field, bingkai HUD tipis); yang berbeda warna, elemen latar, kategori, dan templatnya.
 
 | Studio | Untuk video tentang | Kategori |

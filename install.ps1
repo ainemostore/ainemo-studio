@@ -1,4 +1,4 @@
-﻿# ainemo Studio 1.2.5 - installer Windows 10/11 (dijalankan oleh Install.cmd)
+﻿# ainemo Studio 1.2.6 - installer Windows 10/11 (dijalankan oleh Install.cmd)
 # Memasang: Node.js LTS, FFmpeg, Git for Windows, Claude Code, dependensi engine (npm ci),
 # lalu cek komputer (mode GPU, render uji 3 detik, unduh model Whisper) -> engine\.mesin.json.
 # Aman diulang: yang sudah terpasang dilewati.

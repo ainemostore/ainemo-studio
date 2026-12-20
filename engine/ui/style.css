@@ -246,6 +246,9 @@ label.inline input[type="checkbox"], .check input[type="checkbox"] { width: 17px
 .adv-opts summary small { font-weight: 500; color: var(--muted); }
 .adv-opts[open] summary { margin-bottom: 12px; }
 .adv-inner { display: flex; flex-direction: column; gap: 12px; }
+.adv-hint { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--acc); font-size: 12.5px; line-height: 1.45; color: var(--ink2); }
+.adv-hint b { color: var(--ink); font-weight: 700; }
+.adv-hint .ah-item { display: inline; }
 
 /* ---------- tab pengaturan + kartu ringkasan komputer + panduan ---------- */
 .set-tabs { display: flex; gap: 6px; padding: 10px 26px; background: var(--surface2); border-bottom: 1px solid var(--line); overflow-x: auto; flex: none; }

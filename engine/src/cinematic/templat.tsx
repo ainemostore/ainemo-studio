@@ -42,7 +42,7 @@ import { clamp01, easeInOut, glowTex, ramp, rnd } from "./look.ts";
 import { manToWorld } from "./manekin.tsx";
 import { TokohUtama } from "./kapsul.tsx";
 import { Kardus, Kursi, Peti } from "./perabot.tsx";
-import { Backdrop, Bokeh, Camera, CineCanvas, Glow, GridWall, useSec, type CamKey, type V3 } from "./stage.tsx";
+import { Backdrop, Camera, CineCanvas, EFEK_SALJU_DEBU, Glow, GridWall, useSec, type CamKey, type V3 } from "./stage.tsx";
 import { PALETTES, type CineProps, type PaletteName } from "./templates.tsx";
 
 const pal = (p: Record<string, unknown> | undefined) => PALETTES[(p?.palette as PaletteName) ?? "blue"] ?? PALETTES.blue;
@@ -152,7 +152,7 @@ const beamMat = (color: string) =>
       "uniform vec3 uColor; uniform float uOpacity; varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ float rim=pow(abs(dot(vN,vV)),1.6); float fall=(1.-vUv.y); float a=uOpacity*rim*fall*fall*smoothstep(0.,0.08,vUv.y); gl_FragColor=vec4(uColor*a,a); }",
   });
 
-/** berkas cahaya kerucut dari `from` ke `to` + debu melayang perlahan di dalamnya (deterministik dari t) */
+/** berkas cahaya kerucut dari `from` ke `to` (butiran debu/salju melayang dimatikan permanen lewat EFEK_SALJU_DEBU) */
 export const SinarDebu: React.FC<{ from: V3; to: V3; radius?: number; color?: string; count?: number; t: number; opacity?: number }> = ({
   from,
   to,
@@ -180,14 +180,16 @@ export const SinarDebu: React.FC<{ from: V3; to: V3; radius?: number; color?: st
   const spriteMat = useMemo(() => new THREE.SpriteMaterial({ map: glowTex(), color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), [color]);
   const motes = useMemo(
     () =>
-      Array.from({ length: count }, (_, i) => ({
-        u: rnd(i, 11),
-        r: Math.sqrt(rnd(i, 12)),
-        ang: rnd(i, 13) * Math.PI * 2,
-        sp: 0.02 + rnd(i, 14) * 0.05,
-        s: 0.012 + rnd(i, 15) * 0.02,
-        ph: rnd(i, 16) * 6.28,
-      })),
+      EFEK_SALJU_DEBU
+        ? Array.from({ length: count }, (_, i) => ({
+            u: rnd(i, 11),
+            r: Math.sqrt(rnd(i, 12)),
+            ang: rnd(i, 13) * Math.PI * 2,
+            sp: 0.02 + rnd(i, 14) * 0.05,
+            s: 0.012 + rnd(i, 15) * 0.02,
+            ph: rnd(i, 16) * 6.28,
+          }))
+        : [],
     [count],
   );
   const side = new THREE.Vector3(1, 0, 0);
@@ -197,14 +199,16 @@ export const SinarDebu: React.FC<{ from: V3; to: V3; radius?: number; color?: st
   return (
     <group>
       <mesh geometry={geo} material={mat} position={from} quaternion={q} renderOrder={5} />
-      {motes.map((m, i) => {
-        const u = (m.u + t * m.sp) % 1;
-        const rad = 0.04 + (radius - 0.04) * u;
-        const ang = m.ang + Math.sin(t * 0.4 + m.ph) * 0.3;
-        const p = a.clone().addScaledVector(dir, u * len).addScaledVector(s1, Math.cos(ang) * m.r * rad).addScaledVector(s2, Math.sin(ang) * m.r * rad);
-        const tw = 0.55 + 0.45 * Math.sin(t * 2.1 + m.ph);
-        return <sprite key={i} material={spriteMat} position={p.toArray()} scale={m.s * (0.8 + tw * 0.4)} renderOrder={6} />;
-      })}
+      {EFEK_SALJU_DEBU
+        ? motes.map((m, i) => {
+            const u = (m.u + t * m.sp) % 1;
+            const rad = 0.04 + (radius - 0.04) * u;
+            const ang = m.ang + Math.sin(t * 0.4 + m.ph) * 0.3;
+            const p = a.clone().addScaledVector(dir, u * len).addScaledVector(s1, Math.cos(ang) * m.r * rad).addScaledVector(s2, Math.sin(ang) * m.r * rad);
+            const tw = 0.55 + 0.45 * Math.sin(t * 2.1 + m.ph);
+            return <sprite key={i} material={spriteMat} position={p.toArray()} scale={m.s * (0.8 + tw * 0.4)} renderOrder={6} />;
+          })
+        : null}
     </group>
   );
 };
@@ -354,7 +358,7 @@ export const IkonKaca: React.FC<{ bentuk: BentukIkon; color?: string; glow?: num
 };
 
 // =====================================================================================================
-// panggung bersama templat (gaya sinematik: gradien gelap + grid pemindai + bokeh + HUD)
+// panggung bersama templat (gaya sinematik: gradien gelap + grid pemindai + HUD, tanpa efek salju/bokeh)
 // =====================================================================================================
 const Panggung: React.FC<{ p: ReturnType<typeof pal>; shots: CamKey[][]; overlay: React.ReactNode; children: React.ReactNode; lantai?: boolean }> = ({ p, shots, overlay, children, lantai }) => (
   <CineCanvas bg={p.bottom} fx={{ dof: 0.8, bloom: 0.35 }} overlay={<><Hud opacity={0.35} color={p.hud} />{overlay}</>}>
@@ -364,7 +368,6 @@ const Panggung: React.FC<{ p: ReturnType<typeof pal>; shots: CamKey[][]; overlay
     <directionalLight position={[-4, 2, -4]} intensity={1.4} color={p.accent} />
     <Backdrop top={p.top} bottom={p.bottom} glow={p.glow} />
     <GridWall at={[0, 0.8, -3.2]} color={p.grid} />
-    <Bokeh color={p.bokeh} radius={7} alpha={0.35} count={360} size={0.1} />
     {lantai ? (
       <>
         <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
@@ -373,7 +376,6 @@ const Panggung: React.FC<{ p: ReturnType<typeof pal>; shots: CamKey[][]; overlay
         </mesh>
         {/* lantai grid pemindai: bagian bawah layar tidak pernah polos */}
         <GridWall at={[0, 0.004, 1.2]} rot={[-Math.PI / 2, 0, 0]} color={p.grid} size={7} />
-        <Bokeh color={p.bokeh} center={[0, 0.25, 1.5]} radius={2.5} alpha={0.3} count={160} size={0.06} seed={7} />
       </>
     ) : null}
     {children}

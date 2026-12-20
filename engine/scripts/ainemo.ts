@@ -15,7 +15,7 @@ import { downloadAsset, downloadSketchfab, searchAssets, searchSketchfab } from 
 import { analyzeCoverage, coverageProblem } from "./lib/coverage.ts";
 import { alignToScript, dedupeOverlaps, narrationText, readJson, readNarration, transcribeVoice } from "./lib/captions.ts";
 import { generateMusic } from "./lib/music.ts";
-import { checkGaya, GAYA_LABEL } from "./lib/gaya-bahasa.ts";
+import { catatRiwayatHook, checkGaya, GAYA_LABEL, POLA_HOOK } from "./lib/gaya-bahasa.ts";
 import { BRAND, ENGINE, OUTPUT, PROJECTS, PUBLIC, ROOT, findStrayVoice, findUserMusic, proj } from "./lib/paths.ts";
 import { requireLicense, requireStudio } from "./lib/license.ts";
 import { narasiDariCaption, pindahProyekSuara, tulisNarasi } from "./lib/pindah-suara.ts";
@@ -462,14 +462,17 @@ const main = async () => {
       if (!text) die("bagian ## Narasi di script.md masih kosong");
       // aturan mutlak gaya bahasa (pemilik 2026-12-13)
       const gb = checkGaya(md);
+      const polaLbl = POLA_HOOK.find((x) => x.id === gb.polaHook)?.label ?? gb.polaHook;
       log(`• gaya bahasa: ${GAYA_LABEL[gb.gaya]}`);
+      log(`• pola hook: ${polaLbl}`);
       // format cerita (2026-12-17)
       const fmLine = /^-\s*Format:\s*(.*)$/im.exec(md)?.[1]?.trim();
       if (fmLine && !isFormat(fmLine)) die(`baris "- Format: ${fmLine}" tidak dikenal. Pilihan: ${FORMAT_IDS.join(", ")}`);
       log(`• format cerita: ${FORMATS[formatDariNaskah(md)].nama}`);
       for (const w of gb.warn) log(`  ! ${w}`);
       // naskah dari suara pemilik (alur "Sudah punya MP3", 2026-12-14): narasi = transkrip rekaman, tidak bisa diubah → hanya peringatan
-      if (/^-\s*Sumber naskah:\s*suara pemilik/im.test(md) && gb.err.length) {
+      const dariRekaman = /^-\s*Sumber naskah:\s*suara pemilik/im.test(md);
+      if (dariRekaman && gb.err.length) {
         for (const e of gb.err) log(`  ! (suara pemilik) ${e}`);
         gb.err.length = 0;
       }
@@ -477,6 +480,9 @@ const main = async () => {
       mkdirSync(p.elevenDir, { recursive: true });
       mkdirSync(p.audioDir, { recursive: true });
       writeFileSync(p.narasiTxt, `${text}\n`, "utf8");
+      if (!dariRekaman && !slug.startsWith("uji-") && gb.firstSent) {
+        catatRiwayatHook({ slug, judul: gb.judul || slug, pola: gb.polaHook, hook: gb.firstSent, gaya: gb.gaya, alur: gb.alur });
+      }
       const words = readNarration(md).length;
       log(`✔ naskah ElevenLabs → ${p.narasiTxt}`);
       log(`  ${words} kata, ${text.length} karakter, perkiraan durasi ±${Math.round(words / 2.3)} dtk`);

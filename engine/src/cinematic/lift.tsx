@@ -11,7 +11,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { AbsoluteFill } from "remotion";
 import { noise2D } from "@remotion/noise";
 import { canvasTex, clamp01, easeInOut, easeOut, fbm, rnd } from "./look.ts";
-import { Dots, Glow, type V3 } from "./stage.tsx";
+import { Dots, EFEK_SALJU_DEBU, Glow, type V3 } from "./stage.tsx";
 import { XRay } from "./xray.tsx";
 
 /** Dimensi interior kabin penumpang standar (meter): alas lantai di y=0, plafon di y=2.24, dinding belakang di z=-0.72 */
@@ -457,18 +457,20 @@ export const ElevatorShaft: React.FC<{
       {cableGeos.map((g, i) => (
         <mesh key={i} geometry={g} material={m.cable} />
       ))}
-      {/* debu & garis kecepatan vertikal di dalam poros */}
-      <Dots
-        count={130}
-        color={accent}
-        fn={(i, tt) => {
-          const x = (rnd(i, 21) - 0.5) * (CAB.shaftW - 0.2);
-          const z = -0.95 + rnd(i, 22) * 1.9;
-          const sp = (1.6 + rnd(i, 23) * 3.8) * (0.25 + speed * 2.2);
-          const y = (((rnd(i, 24) * 14 + tt * sp) % 14) + 14) % 14 - 5;
-          return { p: [x, y, z], size: 0.03 + rnd(i, 25) * 0.055, alpha: 0.28 + 0.35 * clamp01(speed) };
-        }}
-      />
+      {/* debu vertikal poros — dimatikan permanen lewat EFEK_SALJU_DEBU (keputusan pemilik 2026-12-20) */}
+      {EFEK_SALJU_DEBU ? (
+        <Dots
+          count={130}
+          color={accent}
+          fn={(i, tt) => {
+            const x = (rnd(i, 21) - 0.5) * (CAB.shaftW - 0.2);
+            const z = -0.95 + rnd(i, 22) * 1.9;
+            const sp = (1.6 + rnd(i, 23) * 3.8) * (0.25 + speed * 2.2);
+            const y = (((rnd(i, 24) * 14 + tt * sp) % 14) + 14) % 14 - 5;
+            return { p: [x, y, z], size: 0.03 + rnd(i, 25) * 0.055, alpha: 0.28 + 0.35 * clamp01(speed) };
+          }}
+        />
+      ) : null}
     </group>
   );
 };

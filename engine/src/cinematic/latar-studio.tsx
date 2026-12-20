@@ -1,20 +1,20 @@
 /**
  * Latar & palet khusus studio (keputusan pemilik 2026-12-16 — tiga studio; revisi: DNA SINEMATIK MODERN sama di semua studio,
- * pembeda hanya warna & elemen set). DNA: latar gelap bergradien + bokeh/debu, kamera bergerak + getar genggam, DOF, bloom,
- * vignette, bingkai HUD tipis tanpa tulisan, benda realistis.
+ * pembeda hanya warna & elemen set; revisi 2026-12-20: tanpa efek salju/bokeh/butiran debu melayang).
+ * DNA: latar gelap bergradien bersih, kamera bergerak + getar genggam, DOF, bloom, vignette, bingkai HUD tipis tanpa tulisan, benda realistis.
  *  - `PanggungBengkel` → studio Bedah Mekanisme: "bengkel teknik" (biru-baja + oranye, lantai grid ukur, landasan logam,
- *    rak komponen samar, cahaya studio dingin dari atas + debu di berkas lampu).
+ *    rak komponen samar, cahaya studio dingin dari atas).
  *  - `PanggungLab`     → studio Anatomi 3D (2026-12-17): "laboratorium hologram medis" (biru-hitam + tosca, dinding sel
- *    heksagon, meja pindai bercincin hologram, garis pindai naik-turun, bokeh tosca + merah darah lemah).
+ *    heksagon, meja pindai bercincin hologram, garis pindai naik-turun).
  *  - `PanggungAtlas`   → studio Geografi 3D: "angkasa & atlas" (biru laut tua, bintang, kabut/awan tipis, laut bergaris
  *    lintang-bujur emas di bawah peta).
- * Latar Sinematik (Backdrop + GridWall pemindai + Bokeh + HUD) TIDAK dipakai di sini.
+ * Latar Sinematik (Backdrop + GridWall pemindai + HUD) TIDAK dipakai di sini.
  */
 import React, { useMemo } from "react";
 import * as THREE from "three";
 import { canvasTex, glowTex, rnd, smokeTex } from "./look.ts";
 import { Hud } from "./labels.tsx";
-import { Backdrop, Bokeh, Camera, CineCanvas, Dots, Glow, useSec, type CamKey, type V3 } from "./stage.tsx";
+import { Backdrop, Camera, CineCanvas, Dots, Glow, useSec, type CamKey, type V3 } from "./stage.tsx";
 import { SinarDebu } from "./templat.tsx";
 
 export const PALET_STUDIO = {
@@ -54,16 +54,80 @@ const gridUkurTex = () => {
   return t;
 };
 
-/** landasan kerja logam: daun meja + bibir tepi + kaki + baut (gabungan, bukan primitif tunggal) */
+/** tekstur permukaan meja kerja bengkel: baja brushed + grid ukur & lingkaran bidik teknik (anti polos & anti kedip) */
+const landasanTex = () => {
+  const t = canvasTex("studio-landasan-meja", 1024, (ctx, s) => {
+    ctx.fillStyle = "#1d2b38";
+    ctx.fillRect(0, 0, s, s);
+    // guratan baja brushed lembut (lebar 2–3 px agar bebas kedip sub-piksel)
+    for (let i = 0; i < 650; i++) {
+      const y = rnd(i, 81) * s;
+      const x = rnd(i, 82) * s;
+      const w = 80 + rnd(i, 83) * 280;
+      const terang = rnd(i, 84) > 0.5;
+      ctx.fillStyle = terang ? `rgba(180,210,235,${0.03 + 0.04 * rnd(i, 85)})` : `rgba(8,14,20,${0.05 + 0.05 * rnd(i, 85)})`;
+      ctx.fillRect(x, y, w, 2.5);
+    }
+    // grid ukur teknik (garis mayor tiap 4 petak)
+    const step = s / 16;
+    for (let k = 0; k <= 16; k++) {
+      const major = k % 4 === 0;
+      ctx.strokeStyle = major ? "rgba(148,188,218,.48)" : "rgba(102,146,182,.26)";
+      ctx.lineWidth = major ? 4 : 2;
+      ctx.beginPath();
+      ctx.moveTo(k * step, 0);
+      ctx.lineTo(k * step, s);
+      ctx.moveTo(0, k * step);
+      ctx.lineTo(s, k * step);
+      ctx.stroke();
+    }
+    // tanda silang kecil di tiap persimpangan mayor
+    ctx.strokeStyle = "rgba(190,224,248,.62)";
+    ctx.lineWidth = 3;
+    for (let y = 0; y <= 16; y += 4)
+      for (let x = 0; x <= 16; x += 4) {
+        const cx = x * step;
+        const cy = y * step;
+        ctx.beginPath();
+        ctx.moveTo(cx - 10, cy);
+        ctx.lineTo(cx + 10, cy);
+        ctx.moveTo(cx, cy - 10);
+        ctx.lineTo(cx, cy + 10);
+        ctx.stroke();
+      }
+    // lingkaran kalibrasi pusat meja + skala tepi oranye halus
+    ctx.strokeStyle = "rgba(143,179,204,.35)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(s / 2, s / 2, s * 0.28, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(255,122,26,.45)";
+    ctx.lineWidth = 3;
+    for (let k = 1; k < 32; k++) {
+      const x = (k / 32) * s;
+      const len = k % 4 === 0 ? 22 : 11;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, len);
+      ctx.moveTo(x, s);
+      ctx.lineTo(x, s - len);
+      ctx.stroke();
+    }
+  });
+  t.anisotropy = 8;
+  return t;
+};
+
+/** landasan kerja logam: daun meja brushed bergrid ukur + bibir tepi + kaki + baut (gabungan, bukan primitif tunggal) */
 const Landasan: React.FC<{ w: number; d: number; y: number }> = ({ w, d, y }) => {
   const P = PALET_STUDIO.bengkel;
+  const matMeja = useMemo(() => new THREE.MeshStandardMaterial({ map: landasanTex(), color: "#b6cadb", roughness: 0.44, metalness: 0.62 }), []);
   const legX = w / 2 - 0.12;
   const legZ = d / 2 - 0.12;
   return (
     <group position={[0, y, 0]}>
-      <mesh position={[0, -0.05, 0]} receiveShadow castShadow>
+      <mesh position={[0, -0.05, 0]} material={matMeja} receiveShadow castShadow>
         <boxGeometry args={[w, 0.1, d]} />
-        <meshStandardMaterial color="#2a3a48" roughness={0.38} metalness={0.85} />
       </mesh>
       {/* bibir tepi oranye tipis */}
       {([[0, d / 2], [0, -d / 2]] as const).map(([x, z], i) => (
@@ -88,9 +152,8 @@ const Landasan: React.FC<{ w: number; d: number; y: number }> = ({ w, d, y }) =>
   );
 };
 
-/** rak komponen di latar belakang (samar oleh DOF): rangka + kotak suku cadang + gulungan kabel */
+/** rak komponen di latar belakang (samar oleh DOF): rangka + kotak suku cadang bersih tanpa titik LED berpendar */
 const Rak: React.FC<{ at: V3; seed: number }> = ({ at, seed }) => {
-  const P = PALET_STUDIO.bengkel;
   const rows = [0.4, 1.3, 2.2, 3.1];
   return (
     <group position={at}>
@@ -110,20 +173,12 @@ const Rak: React.FC<{ at: V3; seed: number }> = ({ at, seed }) => {
             const k = rnd(i + r * 7, seed);
             const w = 0.3 + 0.25 * k;
             const h = 0.22 + 0.35 * rnd(i + r * 7, seed + 1);
-            const led = rnd(i + r * 7, seed + 2) > 0.55;
             return (
               <group key={i} position={[-0.85 + i * 0.56, 0.03 + h / 2, 0]}>
                 <mesh>
                   <boxGeometry args={[w, h, 0.36]} />
                   <meshStandardMaterial color={i % 2 ? "#253545" : "#2d3e4f"} roughness={0.45} metalness={0.6} />
                 </mesh>
-                {/* lampu indikator kecil: titik cahaya yang jadi bokeh di DOF */}
-                {led ? (
-                  <mesh position={[w * 0.3, h * 0.25, 0.185]}>
-                    <sphereGeometry args={[0.025, 10, 8]} />
-                    <meshBasicMaterial color={rnd(i, seed + 9) > 0.5 ? P.accent : P.cyan} toneMapped={false} />
-                  </mesh>
-                ) : null}
               </group>
             );
           })}
@@ -253,10 +308,8 @@ export const PanggungBengkel: React.FC<{ shots: CamKey[][]; children: React.Reac
       </group>
       <LampuGantung at={[0.4 * L, alas + 4.6 * L, 0.6 * L]} s={L} />
       <Glow at={[0.4 * L, alas + 4.45 * L, 0.6 * L]} size={1.6 * L} color="#fff1dc" opacity={0.55} />
-      {/* berkas lampu berdebu + debu/bokeh sinematik di seluruh ruang */}
-      <SinarDebu from={[0.4 * L, alas + 4.4 * L, 0.6 * L]} to={[0, alas, 0]} radius={1.2 * L} color="#e6f1ff" count={170} t={t} opacity={0.6} />
-      <Bokeh color={P.baja} center={[0, alas + 2 * L, -2.5 * L]} radius={7 * L} alpha={0.38} count={380} size={0.11 * L} seed={5} />
-      <Bokeh color={P.accent} center={[0, alas + 1.5 * L, -4 * L]} radius={5 * L} alpha={0.25} count={90} size={0.12 * L} seed={13} />
+      {/* berkas cahaya lampu studio bersih (tanpa butiran debu/salju melayang) */}
+      <SinarDebu from={[0.4 * L, alas + 4.4 * L, 0.6 * L]} to={[0, alas, 0]} radius={1.2 * L} color="#e6f1ff" count={0} t={t} opacity={0.55} />
       <Glow at={[0, alas + 0.6 * L, -2.2 * L]} size={4 * L} color={P.accent} opacity={0.06} />
       {children}
     </CineCanvas>
@@ -466,9 +519,6 @@ export const PanggungAtlas: React.FC<{ shots: CamKey[][]; children: React.ReactN
         </mesh>
       ) : null}
       {awan !== undefined ? <Awan y={awan} spread={skala} opacity={0.08} /> : null}
-      {/* debu/bokeh sinematik: dekat kamera & di belakang subjek */}
-      <Bokeh color="#bcd7f5" center={[0, 2, -6]} radius={10} count={460} alpha={0.36} size={0.13} seed={9} />
-      <Bokeh color={P.accent} center={[0, 1.5, -3]} radius={8} count={120} alpha={0.22} size={0.12} seed={19} />
       {children}
     </CineCanvas>
   );
@@ -635,11 +685,6 @@ export const PanggungLab: React.FC<{
       ) : null}
       {/* mode dekat: cahaya lantai tidak digambar — dari dalam tubuh tampak sebagai bercak putih besar */}
       {dekat ? null : <Glow at={[0, kaki + 0.05, 0]} size={3.2 * L} color={P.accent} opacity={0.22} />}
-      {/* bokeh: partikel tosca (sel) + sedikit merah darah */}
-      {dekat ? null : <Bokeh color={P.accent} center={[0, kaki + 2 * L, -2.5 * L]} radius={7 * L} alpha={0.36} count={360} size={0.1 * L} seed={41} />}
-      <Bokeh color={P.merah} center={[0, kaki + 1.6 * L, -4 * L]} radius={5 * L} alpha={0.16} count={70} size={0.12 * L} seed={43} />
-      {/* bagian bawah layar tidak pernah polos: bokeh + cahaya rendah di depan dinding sel */}
-      {dekat ? null : <Bokeh color={P.accent} center={[0, kaki + 1.2 * L, -1.5 * L]} radius={3.5 * L} alpha={0.3} count={200} size={0.07 * L} seed={47} />}
       <Glow at={[0, kaki + 1.4 * L, -3 * L]} size={6 * L} color={P.accent} opacity={0.12} />
       {children}
     </CineCanvas>

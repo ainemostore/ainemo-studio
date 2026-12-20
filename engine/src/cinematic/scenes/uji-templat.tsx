@@ -2,7 +2,7 @@
 import React, { useMemo } from "react";
 import { Headline, Hud } from "../labels.tsx";
 import { Kardus, Kursi, Peti } from "../perabot.tsx";
-import { Backdrop, Bokeh, Camera, CineCanvas, GridWall, type CamKey } from "../stage.tsx";
+import { Backdrop, Camera, CineCanvas, GridWall, type CamKey } from "../stage.tsx";
 import { Bongkar, Cutaway, SinarDebu } from "../templat.tsx";
 import { PALETTES } from "../templates.tsx";
 import type { CineProps } from "../templates.tsx";
@@ -20,7 +20,6 @@ export const UjiTemplat: React.FC<CineProps> = ({ params, dur }) => {
       <directionalLight position={[-4, 2, -4]} intensity={1.2} color={p.accent} />
       <Backdrop top={p.top} bottom={p.bottom} glow={p.glow} />
       <GridWall at={[0, 0.8, -3.2]} color={p.grid} />
-      <Bokeh color={p.bokeh} radius={7} alpha={0.35} count={300} size={0.1} />
       <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <circleGeometry args={[6, 64]} />
         <meshStandardMaterial color="#120e0a" roughness={0.4} metalness={0.3} />

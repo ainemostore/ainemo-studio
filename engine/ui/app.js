@@ -1,6 +1,7 @@
 // studio — antarmuka localhost (edisi pribadi & edisi jual). Tanpa framework: render ulang per bagian dari data /api.
 // Tampilan "Meja Studio" (rombak pemilik 2026-12-14): header atas, popup proyek baru (punya MP3 / belum), Mesin AI di Pengaturan.
 const $ = (s, el = document) => el.querySelector(s);
+const fld = (f, n) => f?.querySelector(`[name="${n}"]`) ?? null;
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const api = async (path, opts = {}) => {
   const r = await fetch(path, { headers: opts.body && typeof opts.body === "string" ? { "Content-Type": "application/json" } : {}, ...opts });
@@ -495,6 +496,82 @@ const durOptions = () => S.meta.durations.map((d) => `<option value="${d}">${d} 
 // format cerita (pemilik 2026-12-17): terpisah dari kategori, berlaku di semua studio
 const formatOptions = () => `<option value="auto">Otomatis (dari judul)</option>${(S.meta.formats ?? []).map((f) => `<option value="${esc(f.id)}" title="${esc(f.ringkas)}">${esc(f.nama)}</option>`).join("")}`;
 const formatNama = (id) => (S.meta?.formats ?? []).find((f) => f.id === id)?.nama ?? id;
+const FORMAT_GAYA = {
+  "anatomi-3d": {
+    penjelasan: "tubuh utuh → masuk organ → cara kerja → kesimpulan",
+    "mitos-fakta": "klaim kesehatan (merah/amber) → bukti di organ → putusan (tosca)",
+    "what-if": "pengandaian pada tubuh → akibat berantai organ demi organ",
+    "how-to": "langkah kebiasaan sehat + efek nyatanya di organ",
+    kisah: "kronologi sejarah penemuan atau perjalanan kasus medis",
+  },
+  "sinematik-manekin": {
+    penjelasan: "apa/kenapa/bagaimana topik dengan tokoh kapsul & visual 3D",
+    "mitos-fakta": "klaim populer (merah/ungu) → banding benar vs salah → fakta (tosca)",
+    "what-if": "skenario pengandaian ekstrem → akibat berantai & skala VFX 3D",
+    "how-to": "langkah nyata tokoh berurutan, banding cara salah vs benar",
+    kisah: "rekonstruksi kronologis: awal → titik balik → akhir",
+  },
+  "bedah-mekanisme": {
+    penjelasan: "bongkar casing → komponen satu per satu → aliran kerja → kesimpulan",
+    "mitos-fakta": "klaim populer soal mesin → bongkar bukti komponen → putusan",
+    "what-if": "pengandaian ekstrem pada mesin → akibat berantai di komponen dalam",
+    "how-to": "perawatan/pemakaian benar → sorot komponen (cara salah vs benar)",
+    kisah: "evolusi mesin/teknologi dari versi awal ke versi modern",
+  },
+  "geografi-3d": {
+    penjelasan: "peta/globe Buku Visual sesuai kategori topik",
+    "mitos-fakta": "mitos peta/ukuran → pembuktian skala & overlay di peta",
+    "what-if": "pengandaian geografis → dampak berantai di peta & rute dunia",
+    "how-to": "rute perjalanan langkah demi langkah di atas peta",
+    kisah: "kronologi peristiwa sejarah di atas peta",
+  },
+  "explainer-dokumenter": {
+    penjelasan: "hook angka/foto → kartu bukti berita & data → kesimpulan",
+    "mitos-fakta": "klaim populer → uji dengan kliping berita/data asli → putusan",
+    "what-if": "pengandaian → dampak berantai lewat grafik angka & lini masa",
+    "how-to": "langkah praktis berbentuk kartu bukti berurutan di meja investigasi",
+    kisah: "kronologi dengan lini masa benang merah + foto/arsip nyata",
+  },
+};
+const tebakFormatUi = (judul) => {
+  const j = ` ${String(judul ?? "").toLowerCase().replace(/[^a-z0-9à-ÿ\s-]/g, " ").replace(/\s+/g, " ")} `;
+  if (/ (benarkah|mitos|hoaks|hoax|apakah benar|fakta atau mitos|beneran nggak|benar nggak) /.test(j)) return "mitos-fakta";
+  if (/ (bagaimana jika|apa yang terjadi (jika|kalau)|what if|seandainya|andaikan|kalau saja) /.test(j)) return "what-if";
+  if (/ (kisah|tragedi|tenggelamnya|runtuhnya|asal-usul|asal usul|kronologi|detik-detik) /.test(j)) return "kisah";
+  if (/ (cara (?!kerja)\S+|langkah|tips|trik|apa yang harus dilakukan) /.test(j)) return "how-to";
+  return null;
+};
+const advHintHtml = (styleId, catVal, fmtVal, alurVal, titleVal) => {
+  const st = studioOf(styleId);
+  const gayaMap = FORMAT_GAYA[styleId] ?? FORMAT_GAYA["sinematik-manekin"];
+  const catAuto = !catVal || catVal === "auto";
+  const catObj = catAuto ? null : (S.meta?.categories ?? []).find((c) => c.name === catVal);
+  const fmtAuto = !fmtVal || fmtVal === "auto";
+  const tebak = fmtAuto ? tebakFormatUi(titleVal) : null;
+  const effFmt = fmtAuto ? (tebak ?? "penjelasan") : fmtVal;
+  const fmtObj = (S.meta?.formats ?? []).find((x) => x.id === effFmt);
+  const gayaTxt = gayaMap[effFmt] ?? fmtObj?.ringkas ?? "";
+  const topikHtml = catAuto
+    ? `Otomatis (${st.kategori.length} kategori ${esc(st.nama)})`
+    : `<b>${esc(catVal)}</b>`;
+  const fmtHtml = fmtAuto
+    ? tebak
+      ? `<b>${esc(formatNama(tebak))}</b> (tebakan judul) — ${esc(gayaTxt)}`
+      : `Otomatis dari judul (bawaan: <b>Penjelasan</b> — ${esc(gayaTxt)})`
+    : `<b>${esc(formatNama(effFmt))}</b> — ${esc(gayaTxt)}`;
+  const musikHtml = fmtObj?.mood
+    ? `<b>${esc(fmtObj.mood)}</b> (dari Format${catObj?.mood && catObj.mood !== fmtObj.mood ? ", menimpa bawaan Kategori" : ""})`
+    : catObj?.mood
+      ? `<b>${esc(catObj.mood)}</b> (dari Kategori)`
+      : `ikut mood Kategori yang dipilih AI`;
+  const items = [
+    `<span class="ah-item">🗂 <b>Topik:</b> ${topikHtml}</span>`,
+    `<span class="ah-item">🧩 <b>Gaya cerita:</b> ${fmtHtml}</span>`,
+    `<span class="ah-item">🎵 <b>Musik:</b> ${musikHtml}</span>`,
+  ];
+  if (alurVal === "absurd") items.push(`<span class="ah-item">🎭 <b>Alur:</b> Tutorial absurd berantai (tanpa fakta/riset, nada serius datar)</span>`);
+  return items.join("");
+};
 const alurOptions = () => `<option value="beneran">Cerita beneran</option><option value="absurd">Cerita absurd</option>`;
 const bahasaOptions = () => `<option value="formal">Bahasa formal</option><option value="informal">Santai (lo-gue)</option><option value="kasar">Santai berani (lo-gue)</option>`;
 const catOptions = () => {
@@ -538,7 +615,7 @@ const projectCardHtml = (p) => {
         ? `⏳ Giliranmu · ${next.label}`
         : `🤖 ${next.label}`
       : "✔ Selesai · Siap unggah";
-  const subParts = [p.category, p.bahasa ? GAYA_TXT[p.bahasa] ?? p.bahasa : null, p.alur === "absurd" ? "Cerita absurd" : null, p.duration ? `${p.duration} dtk` : null].filter(Boolean);
+  const subParts = [p.category, p.format && p.format !== "penjelasan" ? formatNama(p.format) : null, p.bahasa ? GAYA_TXT[p.bahasa] ?? p.bahasa : null, p.alur === "absurd" ? "Cerita absurd" : null, p.duration ? `${p.duration} dtk` : null].filter(Boolean);
   const cta = st === "active" ? "Lanjutkan →" : st === "wait" ? "Pantau proses →" : "Lihat paket →";
   const targetHash = next ? `#/p/${p.slug}/${next.key}` : `#/p/${p.slug}/final`;
   return `<article class="pc ${st}">
@@ -674,6 +751,7 @@ const renderNewNaskah = (keep = null) => {
               <label class="opt"><span>🧩 Format</span><select name="format">${formatOptions()}</select></label>
               <label class="opt"><span>🎭 Alur cerita</span><select name="alur">${alurOptions()}</select></label>
             </div>
+            <div class="adv-hint" id="adv-hint" aria-live="polite"></div>
             <textarea name="notes" rows="3" maxlength="600" placeholder="Catatan khusus (opsional): sudut pandang, fakta wajib, karakter 3D, atau seri khusus"></textarea>
           </div>
         </details>
@@ -688,34 +766,53 @@ const renderNewNaskah = (keep = null) => {
       <li><b>Tinjau & final</b><span>Tonton, revisi bila perlu, lalu ambil paket siap unggah</span></li></ol></aside>
   </section>`;
   const f = $("#quick-new");
+  const elTitle = fld(f, "title");
+  const elDur = fld(f, "duration");
+  const elBahasa = fld(f, "bahasa");
+  const elCat = fld(f, "category");
+  const elFmt = fld(f, "format");
+  const elAlur = fld(f, "alur");
+  const elNotes = fld(f, "notes");
   if (keep) {
-    if (keep.title) f.title.value = keep.title;
-    if (keep.duration) f.duration.value = String(keep.duration);
-    if (keep.bahasa) f.bahasa.value = keep.bahasa;
-    if (keep.alur) f.alur.value = keep.alur;
-    if (keep.format && f.format) f.format.value = keep.format;
-    if (keep.notes) f.notes.value = keep.notes;
+    if (keep.title && elTitle) elTitle.value = keep.title;
+    if (keep.duration && elDur) elDur.value = String(keep.duration);
+    if (keep.bahasa && elBahasa) elBahasa.value = keep.bahasa;
+    if (keep.alur && elAlur) elAlur.value = keep.alur;
+    if (keep.format && elFmt) elFmt.value = keep.format;
+    if (keep.notes && elNotes) elNotes.value = keep.notes;
   }
   const syncAdv = () => {
+    const catVal = elCat?.value ?? "auto";
+    const fmtVal = elFmt?.value ?? "auto";
+    const alurVal = elAlur?.value ?? "beneran";
+    const notesVal = elNotes?.value ?? "";
+    const titleVal = elTitle?.value ?? "";
     const sum = $("#adv-summary");
-    if (!sum) return;
-    const cat = f.category.value === "auto" ? "Otomatis" : f.category.value;
-    const fmt = f.format.value === "auto" ? "Otomatis" : formatNama(f.format.value);
-    const alur = f.alur.value === "absurd" ? "Cerita absurd" : "Cerita beneran";
-    const note = f.notes.value.trim() ? " · +Catatan" : "";
-    sum.textContent = `Kategori: ${cat} · Format: ${fmt} · ${alur}${note}`;
+    if (sum) {
+      const cat = catVal === "auto" ? "Otomatis" : catVal;
+      const fmt = fmtVal === "auto" ? "Otomatis" : formatNama(fmtVal);
+      const alur = alurVal === "absurd" ? "Cerita absurd" : "Cerita beneran";
+      const note = notesVal.trim() ? " · +Catatan" : "";
+      sum.textContent = `Kategori: ${cat} · Format: ${fmt} · ${alur}${note}`;
+    }
+    const hint = $("#adv-hint");
+    if (hint) hint.innerHTML = advHintHtml(curStyle(), catVal, fmtVal, alurVal, titleVal);
   };
-  for (const el of [f.category, f.format, f.alur, f.notes]) el.addEventListener("change", syncAdv);
-  f.notes.addEventListener("input", syncAdv);
+  for (const el of [elCat, elFmt, elAlur, elNotes].filter(Boolean)) el.addEventListener("change", syncAdv);
+  elNotes?.addEventListener("input", syncAdv);
+  elTitle?.addEventListener("input", syncAdv);
   syncAdv();
   f.querySelectorAll("[data-fill-title]").forEach((b) => {
     b.onclick = () => {
-      f.title.value = b.dataset.fillTitle;
-      f.title.focus();
+      if (elTitle) {
+        elTitle.value = b.dataset.fillTitle;
+        syncAdv();
+        elTitle.focus();
+      }
     };
   });
   f.onsubmit = (e) => (e.preventDefault(), createVideo(e.currentTarget, $("#quick-err")));
-  if (!keep) f.title.focus();
+  if (!keep) elTitle?.focus();
   brandAI();
 };
 
@@ -880,7 +977,7 @@ const renderNewSuara = (keepNotes = "") => {
 };
 
 const createVideo = async (f, errEl) => {
-  const body = { title: f.title.value.trim(), duration: Number(f.duration.value), category: f.category.value, bahasa: f.bahasa ? f.bahasa.value : "formal", alur: f.alur ? f.alur.value : "beneran", format: f.format ? f.format.value : "auto", style: curStyle(), notes: f.notes ? f.notes.value.trim() : "" };
+  const body = { title: (fld(f, "title")?.value ?? "").trim(), duration: Number(fld(f, "duration")?.value ?? 80), category: fld(f, "category")?.value ?? "auto", bahasa: fld(f, "bahasa")?.value ?? "formal", alur: fld(f, "alur")?.value ?? "beneran", format: fld(f, "format")?.value ?? "auto", style: curStyle(), notes: (fld(f, "notes")?.value ?? "").trim() };
   const btn = f.querySelector("button.primary");
   btn.disabled = true;
   try {
@@ -930,6 +1027,7 @@ const renderProject = () => {
       <h1>${esc(d.title)}</h1>
       <div class="chips">
         <span class="chip">${esc(d.category ?? "kategori?")}</span>
+        ${d.format ? `<span class="chip" title="Format cerita: ${esc((S.meta?.formats ?? []).find((x) => x.id === d.format)?.ringkas ?? "")}">🧩 ${esc(formatNama(d.format))}</span>` : ""}
         ${(() => { const st = styleOf(/^-\s*Style video:\s*([\w-]+)/im.exec(d.script?.md ?? "")?.[1] ?? S.styles?.default ?? "sinematik-manekin"); return `<span class="chip accent">${esc(st.icon ?? "🎞")} ${esc(st.name)}</span>`; })()}
         ${g ? `<span class="chip lang">🗣 ${GAYA_TXT[g] ?? g}</span>` : ""}
         <span class="chip ${alurOf(d.script?.md) === "absurd" ? "warn" : ""}">${ALUR_TXT[alurOf(d.script?.md)]}</span>
@@ -2048,7 +2146,7 @@ document.addEventListener("click", (e) => {
       if (!S.slug && !location.hash.startsWith("#/baru")) renderHome();
     } else if (bar === "naskah") {
       const f = $("#quick-new");
-      const keep = f ? { title: f.title.value, duration: f.duration.value, bahasa: f.bahasa.value, alur: f.alur.value, format: f.format?.value, notes: f.notes.value } : null;
+      const keep = f ? { title: fld(f, "title")?.value ?? "", duration: fld(f, "duration")?.value ?? "80", bahasa: fld(f, "bahasa")?.value ?? "formal", alur: fld(f, "alur")?.value ?? "beneran", format: fld(f, "format")?.value ?? "auto", notes: fld(f, "notes")?.value ?? "" } : null;
       renderNewNaskah(keep);
     } else if (bar === "suara") {
       const notes = $("#new-notes")?.value ?? "";

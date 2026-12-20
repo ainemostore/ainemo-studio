@@ -47,7 +47,7 @@ Adegan WAJIB menggambarkan isi naskah secara nyata: tokoh melakukan aksi yang di
 
 ## Gaya visual: SINEMATIK
 Pemilik channel menetapkan gaya video *Bahaya Merokok* sebagai standar semua topik: subjek literal 3D realistis-modern,
-latar gelap tenang (gradien + grid pemindai + bokeh), kamera selalu bergerak; di layar hanya logo + subtitle. Panduan lengkap:
+latar gelap tenang (gradien + grid pemindai, bersih tanpa efek salju/titik bokeh melayang), kamera selalu bergerak; di layar hanya logo + subtitle. Panduan lengkap:
 `.claude/skills/ainemo/references/sinematik.md`. Palet per kategori ada di sana. Tabel gaya lama di bawah hanya
 dipakai bila pengguna memintanya secara eksplisit.
 
@@ -67,7 +67,7 @@ dipakai bila pengguna memintanya secara eksplisit.
   `Headline`, `Legend`, `Verdict`, `Steps`, `Countdown`, `TempHud`, `CompareBars`, `Loop`, `BigBit`, `LabelColumn`) mati
   otomatis (`TEKS_LAYAR = false`); jangan membuat teks overlay baru. Informasi lewat narasi + subtitle + visual 3D.
 - Interior/ruang sempit dibingkai dengan **potongan (cutaway)** bertepi cahaya agar subjek & manusia terlihat utuh di 9:16.
-- Pertahankan gaya video ini: latar gelap tenang + grid pemindai + bokeh, bingkai HUD tanpa tulisan, kamera selalu bergerak, objek nyata PBR.
+- Pertahankan gaya video ini: latar gelap tenang + grid pemindai (tanpa efek salju/titik bokeh melayang), bingkai HUD tanpa tulisan, kamera selalu bergerak, objek nyata PBR.
 
 ## "Karakter 3D" di style ini
 Kata "Karakter 3D" / "karakter" / "orang" di Catatan pemilik atau naskah = **TOKOH UTAMA KAPSUL** (`TokohUtama`).
@@ -117,7 +117,7 @@ Palet dasar tetap mengikuti kategori; palet format di atas dipakai di babak yang
 
 ## Paket tambahan Remotion (terpasang 2026-12-14) — cara pakai di style ini
 Tujuannya memperhalus style yang sudah disetujui, bukan mengubahnya. Objek utama tetap 3D nyata (three.js, PBR).
-- **`@remotion/noise`** — DIPAKAI: goyang kamera genggam yang organik, drift asap/partikel/debu, kedip lampu, riak air
+- **`@remotion/noise`** — DIPAKAI: goyang kamera genggam yang organik, drift asap/partikel subjek nyata, kedip lampu, riak air
   (noise2D/noise3D deterministik dari frame; pengganti sin() berulang yang terasa mekanis).
 - **`@remotion/paths` + `@remotion/shapes`** — DIPAKAI di lapisan overlay/HUD: panah tekanan, garis penunjuk ke objek,
   lingkaran sorot, garis timer melingkar, ikon larangan; digambar bertahap (evolvePath) sinkron dengan kata kunci.
@@ -145,7 +145,7 @@ Delapan program pengembangan berikut berlaku permanen; setiap video baru wajib m
 - **D. Pemeriksa otomatis gerak & tata letak** (SELESAI 2026-12-14) — QA di setiap still/render studio: manekin tembus,
   kepala/leher lepas, teks bertabrakan (`[QA]`, `qa.json`, gerbang render menolak); kaki meluncur & tembus benda lewat
   `checkMotion`/`footSlip` untuk gerak baru.
-- **E. Peningkatan visual** (SELESAI 2026-12-14) — partikel volumetrik `SinarDebu`, `KurvaData3D`, `IkonKaca` (baru);
+- **E. Peningkatan visual** (SELESAI 2026-12-14; revisi 2026-12-20: butiran debu melayang dimatikan) — berkas cahaya `SinarDebu` bersih, `KurvaData3D`, `IkonKaca` (baru);
   match-cut, sinar-X, depth-of-field sudah ada. Pakai di video berikutnya agar kualitas naik.
 - **F. Interaksi dua manekin** — CPR, menolong tersedak, membopong korban (Survival).
 - **G. Galeri katalog visual** — `docs/katalog-visual.html` (SELESAI 2026-12-14): gambar semua gerak, objek, dan templat

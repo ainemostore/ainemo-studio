@@ -1,4 +1,4 @@
-# ainemo Studio 1.2.5 — pabrik video animasi 3D (Remotion + three.js)
+# ainemo Studio 1.2.6 — pabrik video animasi 3D (Remotion + three.js)
 
 Ini edisi jual ainemo Studio yang dipasang oleh pembeli. "Pemilik channel" / "pengguna" di bawah berarti pembeli ini.
 Baca seluruhnya sebelum bekerja di folder ini.
@@ -48,12 +48,14 @@ Setiap aksi karakter utama dipecah menjadi langkah nyata berurutan
 (raih → pegang → tarik/dorong → lepas, tumpuan diam) dan dibuat sebagai gerak prosedural; aksi yang belum ada di pustaka
 wajib lolos klip uji dulu. Detail per style: `styles/<id>/STYLE.md`.
 
-## Gaya bahasa naskah — ATURAN MUTLAK (ditetapkan pemilik 2026-12-13, berlaku permanen)
+## Gaya bahasa naskah — ATURAN MUTLAK (ditetapkan pemilik 2026-12-13; diperkuat 2026-12-20, berlaku permanen di SEMUA studio)
 Pemilik memilih satu dari tiga gaya (studio: pilihan "Gaya bahasa"; chat: baris `Bahasa`). Kosong = formal.
 Gaya dicatat di kepala script.md sebagai `- Gaya bahasa: formal|informal|kasar`.
-1. **formal** — Bahasa Indonesia baku, sapaan "kamu", tanpa slang, tanpa lo/gue, tanpa kata kasar.
-2. **informal** — lisan santai **lo-gue** (lo, gue, nggak, aja, sih, kok, deh), TANPA kata kasar.
-3. **kasar** — informal lo-gue **ditambah kata kasar** dari daftar ini saja: **bego, tolol, idiot, bodoh** (revisi pemilik 2026-12-13: "kampungan" & "dungu" DIHAPUS, dilarang dipakai).
+1. **formal** — Bahasa Indonesia baku, sapaan "kamu" (bukan "Anda"), tanpa slang, tanpa lo/gue, tanpa kata kasar.
+2. **informal** — bahasa **lo-gue lisan asli**, TANPA kata kasar. DILARANG menulis teks buku/artikel baku lalu cuma mengganti "kamu" → "lo".
+   - Wajib pakai diksi lo-gue asli: `lo`/`gue`, `nggak`, `udah`, `kalau`, `terus`/`habis itu`/`nggak lama`, `cuma`, `aja`, `banget`, `biar`, `pas`, `bakal`, `bikin`, `punya`, `pakai`, `bisa`, `soalnya`, `makanya`, `gara-gara`, `padahal`, `malah`, `emang`.
+   - **DILARANG kata/frasa baku atau buku di gaya informal & kasar** (ditolak keras oleh perintah `naskah` di SEMUA alur, baik cerita beneran maupun absurd — daftar pusat `KATA_BAKU_INFORMAL` di `engine/scripts/lib/gaya-bahasa.ts`): `tidak`, `sudah`, `telah`, `jika`, `bila`, `apabila`, `lalu` (sebagai kata sambung), `kemudian`, `hanya`, `saja`, `sangat`, `tetapi`, `namun`, `sehingga`, `melainkan`, `akibatnya`, `oleh karena itu`, `oleh sebab itu`, `dengan demikian`, `maka dari itu`, `selain itu`, `pada saat`, `serta`, `tersebut`, `yakni`, `yaitu`, `merupakan`, `sebaiknya`, `seolah-olah`, `agar`, `supaya`, `mengapa`, `ketika`, `memiliki`, `menggunakan`, `membuat`, `menjadi`, `terjadi`, `menyebabkan`, `disebabkan`, `mengandung`, `menghasilkan`, `mengakibatkan`, `ingin`, `akan`, `dapat <kata kerja>`, `kamu`, `Anda`, `saya`, `aku`, `fenomena ini disebut`, `sesaat kemudian`, `anjuran`, `kurang efektif`, `bersuhu`, frasa ceramah/artikel/brosur.
+3. **kasar** — informal lo-gue asli (mengikuti seluruh larangan kata baku di nomor 2) **ditambah kata kasar** dari daftar ini saja: **bego, tolol, idiot, bodoh** (revisi pemilik 2026-12-13: "kampungan" & "dungu" DIHAPUS, dilarang dipakai).
    - Kata kasar ini HANYA boleh di gaya nomor 3. Gaya 1 dan 2 dilarang memakainya.
    - **DILARANG meletakkan kata kasar di akhir kalimat** (sebelum titik/tanya/seru atau akhir paragraf). Selalu taruh di
      tengah kalimat, diikuti kata lain.
@@ -66,47 +68,54 @@ Gaya dicatat di kepala script.md sebagai `- Gaya bahasa: formal|informal|kasar`.
      DILARANG pola tempelan "Jangan bego/tolol/idiot/bodoh <kata kerja>…", kata kasar sebagai seruan/hiasan, dan
      menambah kata kasar ke kalimat yang tidak berargumen. Tidak ada kuota: lebih sedikit tapi pas lebih baik.
      `naskah` menolak pola "Jangan <kata kasar>", dan memperingatkan kalimat berkata kasar tanpa penanda argumen
-     (karena, soalnya, jadi, makanya, padahal, tapi, justru, bukan, kalau, bikin, artinya) agar dicek ulang — jangan
+     (karena, soalnya, jadi, makanya, padahal, tapi, justru, bukan, kalau, bikin, artinya, gara-gara) agar dicek ulang — jangan
      menambah "karena" secara paksa; tulis ulang kalimatnya supaya memang berargumen.
    **Kutipan asli pemilik (2026-12-13) — patokan utama bila ragu:**
    > Yang aku mau: kata-kata kasar ini kamu gunakan di kalimat yang sesuai dan masih ada hubungannya dengan narasi naskah.
    > Jangan memaksa atau dilarang memaksa kata-kata kasar yang terlalu dipaksakan.
    > Kata kasar wajib menyatu di dalam klausa argumentasi, penjelasan sebab-akibat, sanggahan, atau analisis kesalahan berpikir.
    > (Pemilik TIDAK suka pola: Jangan "bego/tolol/dungu/kampungan" … (kalimat lanjutan) — tidak nyambung & dipaksakan.)
-**Ritme kalimat & koma — SEMUA gaya, SEMUA alur (revisi pemilik 2026-12-15; revisi koma 2026-12-15 malam: kalimat sampai 18 kata TANPA koma di seluruh narasi):**
-Tujuan: voiceover ElevenLabs mengalir seperti orang bercerita, tidak patah-patah, hook tidak terasa kepotong.
-- **Hook (kalimat pertama): WAJIB 12–18 kata dalam 1 kalimat utuh TANPA koma** (±3,5–5 dtk audio) — masalah + pemicunya tersampaikan
-  dalam satu tarikan napas mulus.
-- **Kalimat isi: mayoritas 10–16 kata**, mengalir seperti obrolan santai.
-- **Kalimat pendek 5–8 kata HANYA sesekali** sebagai penekanan di momen kaget, twist, atau punchline akhir.
-- **Diet koma (seluruh narasi, bukan hanya hook):** kalimat sampai 18 kata = 0 koma — rangkaian 12–18 kata wajib mengalir tanpa
-  jeda koma; kalimat lebih dari 18 kata = maksimal 1 koma; DILARANG koma setelah
-  kata sambung pembuka (Eh, Nah, Tapi, Terus, Lalu, Soalnya, Makanya, Awalnya, Akhirnya, Gara-gara itu) — tulis langsung
-  mengalir ("Eh setengah jam kemudian kamar malah makin gerah.").
-- Tetap bersih TTS (tanpa tanda kutip, tanda seru, markdown, bintang, emoji).
-- Contoh salah: "Kamar lo gerah banget, jam dua siang. Lo buka pintu kulkas, lebar-lebar. Eh, lo malah kipasan."
-  Contoh benar: "Lagi kepanasan gara-gara AC kamar mati lo malah nekat buka pintu kulkas lebar-lebar biar sekamar adem.
-  Awalnya lo duduk santai sambil kipasan pakai tutup panci. Eh setengah jam kemudian kamar malah makin gerah."
-Perintah `naskah` MENOLAK: hook di luar 12–18 kata, koma pada kalimat sampai 18 kata (termasuk hook), > 1 koma pada kalimat > 18 kata, koma setelah
-kata sambung pembuka. MEMPERINGATKAN: kalimat pendek (< 10 kata) lebih dari 25% naskah, kalimat > 22 kata. Aturan keras lain
-tetap (kata kasar hanya gaya 3, tidak di akhir kalimat, tanpa pola "Jangan <kata kasar>", akhir tuntas).
+
+**Alur lurus nyambung & TANPA ANALOGI — SEMUA gaya, SEMUA studio (keputusan pemilik 2026-12-20, permanen):**
+- **Wajib 100% nyambung terus dengan judul dan isi:** setiap kalimat wajib langsung menjelaskan inti judul secara runtut sebab-akibat (A memicu B → B memicu C → jawaban tuntas). DILARANG melenceng ke fakta tempelan, info brosur/iklan layanan masyarakat, atau kalimat pengisi di luar topik judul.
+- **DILARANG analogi-analogi / perumpamaan:** jangan memakai perbandingan mengada-ada baik kata baku (*ibarat, bayangkan, bagaikan, laksana, umpamakan*) maupun kiasan lisan (*kayak/mirip/seperti jalan tol, pompa, pabrik, polisi, tentara, komputer, benteng, roket, magnet, baterai, bom waktu*). Jelaskan langsung mekanisme dan fakta yang sebenarnya terjadi secara jelas dan mudah dipahami.
+
+**Hook kuat & campuran + koma natural & 1 paragraf — revisi pemilik 2026-12-20, permanen di SEMUA studio:**
+Tujuan: menahan scroll seketika di 2–4 detik pertama dengan variasi pembuka yang selalu segar sesuai topik, dan membuat voiceover ElevenLabs mengalir alami dengan jeda napas yang tepat.
+- **Hook (kalimat pertama): WAJIB kuat & nampol, 6–16 kata** (menggantikan aturan lama 6–14 kata). DILARANG hanya mengulang judul mentah-mentah atau memakai pembuka datar/template (*"Lagi kepanasan… lo langsung…"*, *"Pernah nggak sih…"*, *"Tahukah lo…"*). Kalimat ke-2 langsung mengunci rasa penasaran dan menyambung ke proses inti.
+- **Bank 6 Pola Hook Campuran sesuai topik** (`POLA_HOOK` di `gaya-bahasa.ts`, rotasi otomatis lewat `aset-saya/riwayat-hook.json` agar 3 video terakhir tidak memakai pola yang sama):
+  1. Skenario langsung: *"Kalau lo [situasi topik], [konsekuensi mengejutkan]."*
+  2. Pengandaian ekstrem: *"Gimana jadinya kalau lo [skenario topik]?"*
+  3. Kebiasaan harian: *"Setiap kali lo [aksi harian], [efek tersembunyi di topik]."*
+  4. Bongkar anggapan/mitos: *"Kebanyakan orang mikir [mitos], padahal [fakta tajam]."*
+  5. Angka/waktu menohok: *"Cuma butuh [waktu/angka kecil] buat [efek besar di topik]."*
+  6. Pertanyaan / kontradiksi tajam: *"Kenapa [fenomena nyata] bisa [akibat ekstrem]?"* atau *"Yang… malah…"*
+- **KHUSUS narasi lo-gue (`informal` & `kasar`) + Cerita Beneran (aturan permanen 2026-12-20):**
+  - **WAJIB 1 paragraf utuh:** seluruh `## Narasi` ditulis menyambung dalam **1 paragraf tunggal** tanpa baris kosong pemecah paragraf (mencegah jeda mati & perubahan intonasi mendadak di ElevenLabs).
+  - **WAJIB ada tanda koma alami** (Validator Koma Cerdas — anti-0-koma & anti-overkoma): pakai koma natural untuk jeda napas TTS (mis. *"Kalau lo…, …"*, *"Pas…, …"*, sebelum *"soalnya/biar/sementara/padahal"*, atau rincian). Hook boleh **maks. 1 koma alami**, kalimat isi **maks. 2 koma**, minimal ~1 koma per 55 kata (menolak 0 koma atau terlalu kering), tetap DILARANG koma setelah kata sambung pembuka pendek di awal kalimat (*Eh, Nah, Tapi, Terus, Soalnya, Makanya, Awalnya, Akhirnya*).
+- **Formal & Alur Absurd:** tetap memakai aturan diet koma sebelumnya (kalimat sampai 18 kata = 0 koma, termasuk hook; kalimat lebih dari 18 kata = maksimal 1 koma; tanpa koma setelah kata sambung pembuka), dan tidak dibatasi 1 paragraf.
+- **Kalimat isi:** mengalir wajar 8–16 kata, satu gagasan jelas per kalimat, saling menyambung sebab-akibat. Tetap bersih TTS (tanpa tanda kutip, tanda seru, markdown, bintang, emoji).
+- Contoh narasi lo-gue cerita beneran yang benar (1 paragraf, hook campuran kuat, ada koma natural, tanpa analogi): *"Kalau lo terjebak di lift yang jatuh, lompat malah bikin kepala lo hancur duluan. Soalnya lift yang jatuh bebas meluncur sekitar delapan puluh kilometer per jam, sementara dorongan lompat terkuat kaki manusia cuma sekitar delapan kilometer per jam. Kalau lo tetap berdiri tegak, seluruh hentakan benturan bakal numpuk di kaki terus ngeremukin panggul dan tulang belakang lo."*
+Perintah `naskah` MENOLAK: hook di luar 6–16 kata, hook pembuka template, kata baku di gaya informal/kasar (SEMUA alur), kata ganti bukan lo-gue di informal/kasar, analogi baku maupun lisan, narasi lo-gue cerita beneran > 1 paragraf atau 0 koma/terlalu kering atau > 1 koma di hook / > 2 koma di kalimat isi, pelanggaran diet koma pada formal/absurd, serta koma setelah kata sambung pembuka. MEMPERINGATKAN: kalimat sangat pendek (< 8 kata) lebih dari 35% naskah, kalimat > 22 kata, koma terlalu rapat di lo-gue cerita beneran, atau diksi lisan informal terlalu tipis. Aturan keras lain tetap (kata kasar hanya gaya 3, tidak di akhir kalimat, tanpa pola "Jangan <kata kasar>", akhir tuntas).
 
 **Alur cerita (pemilik 2026-12-15):** pilihan "Alur cerita" di studio (chat: baris `Alur : beneran / absurd`, kosong = beneran),
-dicatat di kepala script.md `- Alur cerita: beneran|absurd`. Beneran = tanpa aturan tambahan. Absurd = WAJIB ikuti
+dicatat di kepala script.md `- Alur cerita: beneran|absurd`. Beneran = tanpa aturan alur tambahan (untuk gaya lo-gue mengikuti aturan 1 paragraf + koma natural + hook campuran di atas). Absurd = WAJIB ikuti
 `.claude/skills/ainemo/references/alur-absurd.md` (revisi pemilik 2026-12-15 malam "TUTORIAL ABSURD BERANTAI" dari 5 video
-referensi: hook "Kalau…" + respons tenang, FULL ABSURD TANPA FAKTA, rantai langkah absurd sebab-akibat yang boleh
+referensi: hook "Kalau…" + respons tenang 6–16 kata tanpa koma, FULL ABSURD TANPA FAKTA, rantai langkah absurd sebab-akibat yang boleh
 banyak kejutan & pindah lokasi, nada serius/datar, detail lokal spesifik, callback; kata sambung khas per gaya bahasa, "Anda" dilarang di semua gaya; disetujui 2026-12-15: kata kasar HANYA daftar lama
 bego/tolol/idiot/bodoh maks. 4 di kalimat berargumen — umpatan lain dilarang; ending kembali ke masalah awal dengan
 nasib konyol lewat callback/twist, wajib kalimat utuh yang tuntas).
 Revisi naskah juga mengikuti alur yang tercatat di script.md.
 
-**Hook & akhir (aturan pemilik 2026-12-13):** hook wajib menahan scroll di 3–5 detik pertama (kalimat 1 = 12–18 kata, 1 kalimat utuh yang
-menempatkan penonton di situasi nyata — revisi pemilik 2026-12-15, kalimat 2 menaikkan taruhan dengan fakta bersumber). Akhir narasi WAJIB tuntas: DILARANG kata/kalimat
-menggantung yang disambung ke awal video (aturan loop naskah lama dihapus). Detail: `references/naskah.md` → Struktur.
+**Hook & akhir (aturan pemilik 2026-12-13; diperbarui 2026-12-20):** hook wajib kuat & campuran sesuai topik di 2–4 detik pertama (kalimat 1 = 6–16 kata; lo-gue cerita beneran boleh maks. 1 koma alami, formal/absurd tanpa koma; rotasi pola otomatis lewat `aset-saya/riwayat-hook.json`; kalimat 2 langsung menyambung & mengunci rasa penasaran). Akhir narasi WAJIB tuntas: DILARANG kata/kalimat
+menggantung yang disambung ke awal video (aturan loop naskah lama dihapus) dan hindari penutup gaya brosur. Detail: `references/naskah.md` → Struktur.
 
-### Format cerita (keputusan pemilik 2026-12-17, berlaku di SEMUA studio)
+### Format cerita (keputusan pemilik 2026-12-17, berlaku di SEMUA studio; diperkuat 2026-12-20)
 Format = CARA bercerita, terpisah dari kategori (topik) dan studio. Dicatat di kepala script.md `- Format: <id>`
 (studio: pilihan "🧩 Format"; chat: baris `Format`; kosong/otomatis = Claude memilih dari judul). Daftar resmi: `engine/src/scene/format.ts`.
+Di studio (`ownerSettings`, `engine/scripts/ui.ts`), format cerita WAJIB diteruskan ke SETIAP tahap AI (naskah, animasi & render,
+revisi, lanjut, paket) agar pola visual & warna babak di `styles/<id>/STYLE.md` selalu diikuti sampai render; tampil sebagai chip `🧩`
+di halaman proyek dan dilengkapi keterangan korelasi dinamis (`#adv-hint`: Topik × Gaya cerita × Mood musik) di form Proyek Baru.
 | id | Nama | Pola naskah & visual | Mood musik |
 |---|---|---|---|
 | `penjelasan` | Penjelasan (bawaan) | apa/kenapa/bagaimana sebuah topik | ikut kategori |
@@ -230,7 +239,7 @@ Daftar resmi kategori & templat per studio: `engine/src/scene/studios.ts` (dipak
   tombol 📁 Aset → centang pustaka). Folder milik pemilik: TIDAK ikut edisi jual (pembeli mendapat fiturnya, foldernya kosong).
   **Pengecualian teks layar & DNA:** teks bukti/judul kinetik boleh (hanya lewat templat dok-*, ditandai `data-qa-teks-studio`),
   latar terang abu/sepia boleh; logo & subtitle tetap wajib. Detail: `styles/explainer-dokumenter/STYLE.md`.
-- **DNA SINEMATIK MODERN wajib di kelima studio** (pemilik 2026-12-16; pengecualian studio 3D Explainer Documentary di atas): latar gelap bergradien + bokeh/debu, kamera selalu
+- **DNA SINEMATIK MODERN wajib di kelima studio** (pemilik 2026-12-16; pengecualian studio 3D Explainer Documentary di atas; revisi pemilik 2026-12-20: **TANPA efek salju / titik bokeh / butiran debu melayang**): latar gelap bergradien bersih (dilarang memakai `<Bokeh>`, butiran debu melayang, partikel `snow`/`dust`, titik LED rak berpendar di `PanggungBengkel`, maupun membuat hujan/taburan titik melayang dekoratif secara manual lewat `<Dots>` — dimatikan permanen lewat `EFEK_SALJU_DEBU = false` di `engine/src/cinematic/stage.tsx`; bintang luar angkasa di belakang globe studio Geografi 3D tetap dipertahankan), kamera selalu
   bergerak + getar genggam, depth of field, bloom, vignette, bingkai HUD tipis tanpa tulisan, benda 3D realistis, di layar hanya
   logo + subtitle. Pembeda studio HANYA warna & elemen set (`engine/src/cinematic/latar-studio.tsx`). Templat studio lain DITOLAK validator; kategori di
   luar studio DITOLAK validator.

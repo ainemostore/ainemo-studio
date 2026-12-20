@@ -12,7 +12,7 @@ import { Hall } from "./hall.tsx";
 import { HALL_D, useHotelMats } from "./hotel.tsx";
 import { Hud } from "./labels.tsx";
 import { canvasTex, fbm, rnd } from "./look.ts";
-import { Backdrop, Bokeh, Camera, CineCanvas, GridWall, type CamKey, type V3 } from "./stage.tsx";
+import { Backdrop, Camera, CineCanvas, GridWall, type CamKey, type V3 } from "./stage.tsx";
 import { PALETTES } from "./templates.tsx";
 
 export type LatarId = "rumah" | "dapur" | "lorong" | "studio";
@@ -357,12 +357,11 @@ export const PanggungRuang: React.FC<{ shots: CamKey[][]; children: React.ReactN
     <directionalLight position={[-3.5, 2.8, 2.5]} intensity={0.85} color="#7dc4ff" />
     <Backdrop top="#0b1a34" bottom="#03050a" glow="#1a4a82" />
     <GridWall at={[0, 1.2, -3.8]} size={14} color="#3fa6ff" />
-    <Bokeh color="#9ad2ff" center={[0, 1.4, -4.2]} radius={3.0} count={380} alpha={0.42} size={0.12} />
     {children}
   </CineCanvas>
 );
 
-/** studio netral: lantai mengilap + grid pemindai dinding & lantai + bokeh, warna mengikuti palet */
+/** studio netral: lantai mengilap + grid pemindai dinding & lantai, warna mengikuti palet (tanpa efek salju/bokeh) */
 export const PanggungStudio: React.FC<{ shots: CamKey[][]; palet?: keyof typeof PALETTES; children: React.ReactNode }> = ({ shots, palet = "blue", children }) => {
   const p = PALETTES[palet] ?? PALETTES.blue;
   const floor = useMemo(() => new THREE.MeshStandardMaterial({ color: "#0b0f18", metalness: 0.3, roughness: 0.55 }), []);
@@ -386,8 +385,6 @@ export const PanggungStudio: React.FC<{ shots: CamKey[][]; palet?: keyof typeof 
       {[-5, -3, 3, 5].map((x) => (
         <mesh key={x} geometry={rb(0.08, 3.2, 0.08, 0.01)} position={[x, 1.6, -3.6]} material={ring} />
       ))}
-      {/* bokeh hanya di belakang area aksi (jauh dari lensa) */}
-      <Bokeh color={p.bokeh} center={[0, 1.4, -4.5]} radius={3.2} count={360} alpha={0.42} size={0.11} />
       {children}
     </CineCanvas>
   );

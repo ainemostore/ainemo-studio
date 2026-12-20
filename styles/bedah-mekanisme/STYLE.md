@@ -31,14 +31,14 @@ Format berlaku di semua studio; di sini tetap TANPA tokoh dan hanya templat stud
 - `how-to`: perawatan/pemakaian benar → langkah pada komponen yang disorot (cara salah vs benar).
 - `kisah`: sejarah sebuah mesin/penemuan → model berevolusi dari versi awal ke versi kini.
 
-## DNA sinematik modern (sama di kelima studio, pemilik 2026-12-16; pengecualian Explainer di CLAUDE.md)
-Latar gelap bergradien + bokeh/debu, kamera selalu bergerak + getar genggam, depth of field, bloom, vignette, bingkai HUD tipis
+## DNA sinematik modern (sama di kelima studio, pemilik 2026-12-16; pengecualian Explainer di CLAUDE.md; revisi 2026-12-20: tanpa efek salju/titik melayang)
+Latar gelap bergradien bersih (tanpa titik bokeh/butiran debu melayang), kamera selalu bergerak + getar genggam, depth of field, bloom, vignette, bingkai HUD tipis
 tanpa tulisan, benda 3D realistis, di layar hanya logo + subtitle. Studio ini hanya berbeda di warna & elemen set berikut.
 
 ## Warna & elemen set: "BENGKEL TEKNIK"
 - **Elemen set:** ruang kerja teknik gelap — gradien `#04070b` → `#13202d`, dinding pegboard logam, lampu gantung industri, **lantai kerja berpola grid ukur** (garis
-  tipis biru-baja `#2a4258`, garis mayor tiap 5 petak), meja/landasan logam tempat benda dibongkar, rak komponen & kabel
-  samar di latar belakang (bokeh), debu halus di berkas lampu.
+  tipis biru-baja `#2a4258`, garis mayor tiap 5 petak), meja/landasan logam brushed bergrid ukur & lingkaran kalibrasi tempat benda dibongkar, rak komponen & kabel
+  samar di latar belakang (buram DOF lensa, tanpa titik LED berpendar), berkas lampu bersih tanpa partikel debu/salju melayang.
 - **Cahaya:** kunci putih-dingin dari atas (lampu studio teknik), rim light biru-baja, pantulan logam PBR tegas.
 - **Palet aksen:** ORANYE TEKNIK `#ff7a1a` (komponen yang sedang dibahas, panas, gesekan, aliran energi), BAJA `#8fb3cc`
   (komponen pendukung), PUTIH `#eef4f8` (garis potong & sorot), CYAN `#6fd3ff` (dingin/sinyal/data). Merah `#ff3b4f`
@@ -56,7 +56,7 @@ tanpa tulisan, benda 3D realistis, di layar hanya logo + subtitle. Studio ini ha
 - Pustaka benda mesin yang sudah jadi (dipakai ulang): kulkas + aliran refrigeran + kompresor + termostat (`fridge.tsx`),
   mesin & kabin mobil (`car.tsx`), lift + rem darurat/governor (`lift.tsx`), jam tangan mekanik + escapement (`watch.tsx`),
   chip/CPU, transistor, wafer, RAM, alur data (`tech.tsx`).
-- Efek bersama yang boleh: `SinarDebu`, `KurvaData3D`, `IkonKaca`, sinar-X `XRay`, DOF, match-cut, motion-blur hemat.
+- Efek bersama yang boleh: `SinarDebu` (berkas cahaya bersih tanpa butiran debu), `KurvaData3D`, `IkonKaca`, sinar-X `XRay`, DOF, match-cut, motion-blur hemat. Dilarang memasang titik bokeh/partikel salju melayang.
 - Templat tokoh (`manekin-aksi`, `benar-salah`, `xray-organ`) dan templat geografi TIDAK boleh dipakai di studio ini.
 
 ## Pola adegan studio ini

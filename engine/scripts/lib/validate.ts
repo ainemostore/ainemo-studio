@@ -146,6 +146,9 @@ export const validateProject = (opts: {
 
   // lapisan & isi per adegan
   for (const s of p.scenes) {
+    if (s.atmosphere.particles?.type === "snow" || s.atmosphere.particles?.type === "dust") {
+      errors.push(`adegan "${s.id}": partikel atmosfer "${s.atmosphere.particles.type}" (efek salju/debu) DILARANG di seluruh studio (keputusan pemilik 2026-12-20).`);
+    }
     const all = [...s.background, ...s.midground, ...s.foreground];
     const ids = all.map((o) => o.id).filter(Boolean) as string[];
     const dup = ids.filter((x, i) => ids.indexOf(x) !== i);

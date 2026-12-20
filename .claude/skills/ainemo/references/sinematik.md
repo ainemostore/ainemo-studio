@@ -17,9 +17,8 @@ grid pemindai, panel data, angka berhitung) dalam palet gelap "tech". Disingkat:
    terbaca di subtitle; layar memperlihatkannya lewat visual 3D yang akurat (16 dari 70 ikon = 1,6 juta dari 7 juta; 9 dari
    10 menyala; kurva 3D tumbuh; ikon kaca ✓/✗/peringatan). Di layar hanya logo + subtitle — `Stat`/`Headline`/label
    lain mati otomatis (`TEKS_LAYAR = false`). Jangan mengarang angka yang tidak ada di naskah.
-3. **Latar kontekstual & tenang.** Gelap bergradien (`Backdrop`) + grid pemindai (`GridWall`) + bokeh
-   halus (`Bokeh`) + elemen yang relevan (asap, sel darah, jaringan). DILARANG dekor acak (bentuk
-   geometris melayang, pohon/rumah/pulau, perabot) — layar penuh harus dicapai dengan isi yang relevan.
+3. **Latar kontekstual & tenang.** Gelap bergradien (`Backdrop`) + grid pemindai (`GridWall`) + elemen yang relevan (asap, sel darah, jaringan). **DILARANG efek salju / titik bokeh / butiran debu melayang** (keputusan pemilik 2026-12-20, dimatikan permanen lewat `EFEK_SALJU_DEBU = false` di `stage.tsx`), **DILARANG membuat hujan/taburan titik melayang dekoratif lewat `<Dots>`** (`<Dots>` hanya untuk aliran fisik nyata di dalam pipa/organ/air), dan DILARANG dekor acak (bentuk
+   geometris melayang, pohon/rumah/pulau, perabot) — layar penuh harus dicapai dengan isi & arsitektur latar yang relevan.
 4. **Kamera selalu bergerak.** Setiap adegan: `Camera` berkeyframe Catmull-Rom (dolly, orbit, crane,
    mengikuti partikel, terbang di dalam pembuluh). Tidak ada shot diam. Potongan antar-adegan otomatis
    memakai potong-zoom (skala 1,07→1 + blur + kilat tipis, `CineEntry` di SceneCanvas).
@@ -64,7 +63,7 @@ BOLEH tetap ada (keputusan pemilik 2026-12-14) — itu bagian benda, bukan keter
    silikon/wafer `iridescence`. Selalu beri tekstur prosedural (`canvasTex`: noise, goresan, pola sirkuit, sisik),
    jangan warna polos rata.
 4. **Detail sekunder** memberi kesan nyata: tepi membulat (`RoundedBoxGeometry`), sambungan, sekrup, kontak, celah,
-   label kosong, debu halus. Minimal 3 tingkat detail (bentuk besar → komponen → tekstur mikro).
+   label kosong, tekstur mikro. Minimal 3 tingkat detail (bentuk besar → komponen → tekstur mikro).
 5. **Cahaya & lensa sudah otomatis** di `CineCanvas` (`postfx.tsx` + lingkungan studio di `stage.tsx`):
    lingkungan pantulan studio foto produk (softbox atas, strip hangat kiri, strip dingin kanan), bayangan lembut,
    oklusi ambien GTAO, depth of field yang fokus ke titik bidik kamera (jarak dekat = makro dangkal), bloom
@@ -212,7 +211,7 @@ export const NamaAdegan: React.FC<CineProps> = ({ beats, dur }) => {
     </>}>
       <Camera shots={shots} /> <Lights />
       <Backdrop top="#0b1b38" bottom="#02040a" glow="#1b4f86" />
-      <GridWall at={[0, 0.3, -3]} color="#3aa8ff" /> <Bokeh color="#8fcfff" />
+      <GridWall at={[0, 0.3, -3]} color="#3aa8ff" />
       {/* subjek literal di sini */}
     </CineCanvas>
   );
@@ -235,14 +234,14 @@ kaca 3D ✓/✗ di atas manekin:
   `normal` [x,y,z], `offset`, `headline`, `palette`. beats `cut`, `uncut`. (Bongkar model GLB tetap `model-showcase` + `beats.explode`.)
 - `kurva-data` — kurva data 3D tumbuh (tabung bercahaya + titik + bidang di bawah). params `values` [..], `headline`,
   `accent`, `label`, `value`, `decimals`, `suffix`, `kicker`, `palette`. beats `draw`, `stat`.
-- `ikon-kaca` — ikon kaca hologram besar (inti menyala + tepi fresnel) + berkas debu. params `bentuk`
+- `ikon-kaca` — ikon kaca hologram besar (inti menyala + tepi fresnel) + berkas cahaya bersih. params `bentuk`
   (centang | silang | peringatan | hati | petir | panah), `headline`, `accent`, `label`, `value`, `suffix`, `kicker`,
   `palette`. beats `headline`, `stat`.
 
 **Komponen untuk adegan bespoke** (`pribadi/<slug>.tsx`):
 - `<Bongkar t at back? parts={[{ node, dir, dist, delay?, spin? }]} />` — exploded view benda prosedural apa pun.
 - `<Cutaway amount normal size offset edge>…</Cutaway>` — bidang potong bergerak untuk benda prosedural ATAU `<Model>` GLB.
-- `<SinarDebu from to radius color count t opacity />` — partikel volumetrik (berkas cahaya + debu melayang).
+- `<SinarDebu from to radius color count t opacity />` — berkas cahaya kerucut volumetrik bersih (butiran debu/salju melayang dimatikan permanen lewat `EFEK_SALJU_DEBU = false`).
 - `<KurvaData3D values k color t />` — kurva data 3D di dalam adegan.
 - `<IkonKaca bentuk color />` — ikon kaca untuk status/larangan/peringatan di dalam adegan.
 - Contoh pemakaian & uji: `scenes/uji-templat.tsx` (Bongkar peti/kardus/kursi, Cutaway peti berisi kardus).
@@ -257,8 +256,8 @@ WAJIB ditambahkan: entri di `docs/katalog/scene.json` + `docs/katalog/meta.json`
 ## Pustaka komponen (`engine/src/cinematic`)
 
 - **stage.tsx**: `CineCanvas` (kanvas + vinyet + overlay 2D), `Camera` (keyframe Catmull-Rom, goyang genggam,
-  roll, fov; beberapa rangkaian = cut), `Backdrop`, `GridWall` (rot untuk lantai), `Bokeh`, `Dots` (titik
-  bercahaya per frame; `onTop` agar tampak menembus organ), `Glow` (halo additive), `Smoke` (asap
+  roll, fov; beberapa rangkaian = cut), `Backdrop`, `GridWall` (rot untuk lantai), `Bokeh` (DIMATIKAN permanen lewat `EFEK_SALJU_DEBU = false`, jangan dipakai), `Dots` (titik
+  bercahaya untuk aliran/subjek nyata, BUKAN salju/debu melayang; `onTop` agar tampak menembus organ), `Glow` (halo additive), `Smoke` (asap
   bertekstur, arah bebas), `useSec`.
 - **look.ts**: material `makeHolo` (kaca hologram fresnel + garis pindai), `makeOrgan` (jaringan, urat,
   uTar bercak tar, uGlow, uDesat layu, fog), `makeBackdrop`, `makeDots`, `makeGrid`, noise `fbm`/`rnd`
@@ -379,7 +378,7 @@ ikon bertekstur kaca.
 - [ ] Riset ≥ 6 pencarian, angka dicek di ≥ 2 sumber, `## Sumber` lengkap.
 - [ ] Minimal 1 sinar-X (luar → dalam), ≥ 2 match-cut, gambar akhir boleh loop, narasi akhir tuntas (tidak menggantung).
 - [ ] Foley benda nyata dipakai; puncak audio < 0 dB.
-- [ ] Hook penahan scroll: kalimat 1 = 12–18 kata (1 kalimat utuh) menempatkan penonton di situasi nyata, kalimat 2 menaikkan taruhan sebelum detik 5.
+- [ ] Hook kuat & campuran sesuai topik: kalimat 1 = 6–16 kata (lo-gue cerita beneran: boleh maks. 1 koma alami, 1 paragraf utuh, wajib ada koma natural, rotasi pola hook lewat `aset-saya/riwayat-hook.json`; formal/absurd: tanpa koma); bebas kata baku di gaya informal/kasar; tanpa analogi baku maupun lisan; alur 100% nyambung dengan judul.
 - [ ] Hook: frame 0 tajam, subjek langsung terlihat, kamera bergerak. Seri Membedah: penutup exploded view.
 - [ ] Protokol realisme dijalankan untuk setiap benda nyata (riset ciri → material PBR → detail → uji close-up).
 - [ ] Tidak ada area putih terbakar / kotak hitam artefak pada still (cek frame dekat cahaya & setelah potongan).

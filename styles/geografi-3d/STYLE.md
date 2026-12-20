@@ -135,8 +135,8 @@ Format HANYA mengubah susunan naskah; visual tetap dirakit dari adegan andalan B
 - `how-to`: jarang cocok untuk studio ini (rute perjalanan langkah demi langkah memakai `rute`).
 - `kisah`: kronologi di peta — wajar untuk kategori Sejarah di Peta.
 
-## DNA sinematik modern (sama di kelima studio, pemilik 2026-12-16; pengecualian Explainer di CLAUDE.md)
-Latar gelap bergradien + bokeh/debu, kamera selalu bergerak + getar genggam, depth of field, bloom, vignette, bingkai HUD tipis
+## DNA sinematik modern (sama di kelima studio, pemilik 2026-12-16; pengecualian Explainer di CLAUDE.md; revisi 2026-12-20: tanpa efek salju/titik melayang)
+Latar gelap bergradien bersih (tanpa titik bokeh/butiran debu melayang; bintang luar angkasa di belakang globe tetap), kamera selalu bergerak + getar genggam, depth of field, bloom, vignette, bingkai HUD tipis
 tanpa tulisan, benda 3D realistis, di layar hanya logo + subtitle. Studio ini hanya berbeda di warna & elemen set berikut.
 
 ## Warna & elemen set: "ANGKASA & ATLAS"

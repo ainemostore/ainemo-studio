@@ -6,7 +6,7 @@
 import React, { useMemo } from "react";
 import * as THREE from "three";
 import { rnd } from "./look.ts";
-import { Dots, useSec } from "./stage.tsx";
+import { Dots, EFEK_SALJU_DEBU, useSec } from "./stage.tsx";
 
 const VS = /* glsl */ `
 varying vec3 vDir;
@@ -68,10 +68,11 @@ export const LangitBumi: React.FC<{ kuat?: number }> = ({ kuat = 1 }) => {
   );
 };
 
-/** debu halus melayang (partikel kecil redup, bergerak pelan), di sekitar pusat panggung */
+/** debu halus melayang — DIMATIKAN permanen lewat EFEK_SALJU_DEBU (keputusan pemilik 2026-12-20) */
 export const DebuMelayang: React.FC<{ jumlah?: number; radius?: number; pusat?: [number, number, number] }> = ({ jumlah = 260, radius = 7, pusat = [0, 1.2, 0] }) => {
   const t0 = useSec();
   void t0;
+  if (!EFEK_SALJU_DEBU) return null;
   return (
     <Dots
       count={jumlah}

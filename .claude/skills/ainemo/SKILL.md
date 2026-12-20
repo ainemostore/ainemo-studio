@@ -39,7 +39,7 @@ suara, jadi di langkah 3 cukup arahkan pemilik ke Langkah 2 studio. Tugas studio
 > **STYLE BAWAAN `sinematik-manekin`: SINEMATIK.** Sejak 2026-12-12 pemilik channel menetapkan gaya *Bahaya Merokok* sebagai
 > standar untuk semua topik ("ini baru gaya animasi yang aku mau"). Setiap adegan dibangun dengan engine
 > sinematik (`engine/src/cinematic`): subjek literal yang memenuhi frame, latar gelap tenang (gradien + grid
-> pemindai + bokeh), kamera selalu bergerak, di layar HANYA logo + subtitle. **Baca `references/sinematik.md` sebelum
+> pemindai, bersih tanpa efek salju/titik bokeh melayang), kamera selalu bergerak, di layar HANYA logo + subtitle. **Baca `references/sinematik.md` sebelum
 > menyusun storyboard.** Gaya lama (lowpoly/isometric/flat3d/combo + set lingkungan + karakter kartun) tidak
 > dipakai lagi kecuali pengguna memintanya secara eksplisit.
 
@@ -83,10 +83,9 @@ npm run ainemo -- new <slug> --title "Judul" --category "Sains & Alam" --duratio
 ```
 
 ### 2. Naskah → `script.md` + folder ElevenLabs
-> **Gaya bahasa = ATURAN MUTLAK** (CLAUDE.md "Gaya bahasa naskah"): tulis `- Gaya bahasa: formal|informal|kasar` di kepala
-> script.md (default formal), patuhi aturannya (kata kasar hanya gaya 3, menyatu di klausa argumentasi/sebab-akibat/
-> sanggahan, tidak dipaksakan, tidak di akhir kalimat; ritme & koma: hook 12–18 kata, isi mayoritas 10–16 kata, kalimat sampai 18 kata tanpa koma & > 18 kata maks. 1 koma (seluruh narasi), tanpa koma setelah
-> kata sambung pembuka — revisi pemilik 2026-12-15).
+> **Gaya bahasa = ATURAN MUTLAK** (CLAUDE.md "Gaya bahasa naskah", diperkuat 2026-12-20 di SEMUA studio): tulis `- Gaya bahasa: formal|informal|kasar` di kepala
+> script.md (default formal), patuhi aturannya (informal/kasar wajib lo-gue asli bebas kata baku sudah/jika/bila/lalu/tidak/hanya/saja/sehingga/namun/dll.; kata kasar hanya gaya 3 di klausa argumentasi/sebab-akibat/
+> sanggahan, tidak dipaksakan, tidak di akhir kalimat; TANPA analogi baku maupun lisan; alur 100% nyambung judul & isi; hook kuat campuran sesuai topik 6–16 kata dengan rotasi pola otomatis; **khusus lo-gue cerita beneran**: WAJIB 1 paragraf utuh dan WAJIB ada tanda koma alami — hook maks. 1 koma, kalimat isi maks. 2 koma; formal & absurd tetap mengikuti aturan diet koma lama tanpa koma setelah kata sambung pembuka).
 > `naskah` menolak pelanggaran keras.
 
 Baca `references/naskah.md`. Ringkasnya: hook penahan scroll di 3–5 detik pertama (aturan pemilik 2026-12-13), akhir narasi tuntas tanpa kata menggantung, kalimat pendek lisan,
@@ -160,8 +159,8 @@ npm run ainemo -- still <slug> --frames 120,240,360 --scale 0.5   # frame terten
 ```
 `still` mengukur setiap still: layar dibagi 144 sel; sel tanpa detail yang **menyambung** membentuk
 wilayah ≥ 4 sel (void polos) dihitung kosong. Frame 0,3 dtk pertama tiap adegan memang buram (potong-zoom),
-jadi abaikan. `✖ LATAR KOSONG` pada adegan sinematik → dekatkan kamera ke subjek, tambah `GridWall`/`Bokeh`/
-asap/partikel yang relevan, atau perbesar subjek — jangan menambah dekor acak. Lihat juga PNG-nya dengan Read. Periksa: objek terpotong tepi, subjek tertutup subtitle
+jadi abaikan. `✖ LATAR KOSONG` pada adegan sinematik → dekatkan kamera ke subjek, tambah `GridWall`/pencahayaan/
+elemen latar yang relevan, atau perbesar subjek — dilarang menambah dekor acak atau efek salju/titik bokeh melayang. Lihat juga PNG-nya dengan Read. Periksa: objek terpotong tepi, subjek tertutup subtitle
 (zona y≈1480 px dari 1920, font 60 px), objek set menutupi subjek, karakter menembus perabot, kontras logo, subtitle
 sinkron dengan adegan. Perbaiki scene.json lalu ulangi.
 

@@ -202,7 +202,14 @@ export const Dots: React.FC<{ count: number; color: string; fn: (i: number, t: n
   return <points geometry={geo} material={mat} frustumCulled={false} renderOrder={onTop ? 20 : order} />;
 };
 
-/** debu/bokeh mengambang di sekitar pusat — memberi kedalaman & tekstur pada latar gelap */
+/**
+ * KEPUTUSAN PEMILIK 2026-12-20: efek partikel melayang seperti salju (Bokeh, butiran debu SinarDebu, DebuMelayang,
+ * partikel snow/dust) DIHAPUS di seluruh studio. Sakelar ini mematikan semuanya di tingkat engine tanpa merusak
+ * adegan atau impor lama. Jangan diubah tanpa izin pemilik.
+ */
+export const EFEK_SALJU_DEBU = false;
+
+/** debu/bokeh mengambang — DIMATIKAN permanen (keputusan pemilik 2026-12-20: hapus semua efek salju di seluruh studio) */
 export const Bokeh: React.FC<{ count?: number; color: string; center?: V3; radius?: number; size?: number; alpha?: number; seed?: number }> = ({
   count = 220,
   color,
@@ -211,28 +218,31 @@ export const Bokeh: React.FC<{ count?: number; color: string; center?: V3; radiu
   size = 0.09,
   alpha = 0.35,
   seed = 1,
-}) => (
-  <Dots
-    count={count}
-    color={color}
-    order={1}
-    fn={(i, t) => {
-      const r = radius * (0.25 + 0.75 * Math.cbrt(rnd(i, seed)));
-      const th = rnd(i, seed + 1) * Math.PI * 2;
-      const ph = Math.acos(2 * rnd(i, seed + 2) - 1);
-      const drift = t * (0.05 + 0.12 * rnd(i, seed + 3));
-      return {
-        p: [
-          center[0] + r * Math.sin(ph) * Math.cos(th + drift * 0.2),
-          center[1] + r * Math.cos(ph) * 0.8 + Math.sin(t * 0.4 + i) * 0.15 + drift * 0.3,
-          center[2] + r * Math.sin(ph) * Math.sin(th + drift * 0.2),
-        ],
-        size: size * (0.35 + 1.6 * rnd(i, seed + 4) ** 3),
-        alpha: alpha * (0.3 + 0.7 * rnd(i, seed + 5)) * (0.75 + 0.25 * Math.sin(t * 1.1 + i * 1.7)),
-      };
-    }}
-  />
-);
+}) => {
+  if (!EFEK_SALJU_DEBU) return null;
+  return (
+    <Dots
+      count={count}
+      color={color}
+      order={1}
+      fn={(i, t) => {
+        const r = radius * (0.25 + 0.75 * Math.cbrt(rnd(i, seed)));
+        const th = rnd(i, seed + 1) * Math.PI * 2;
+        const ph = Math.acos(2 * rnd(i, seed + 2) - 1);
+        const drift = t * (0.05 + 0.12 * rnd(i, seed + 3));
+        return {
+          p: [
+            center[0] + r * Math.sin(ph) * Math.cos(th + drift * 0.2),
+            center[1] + r * Math.cos(ph) * 0.8 + Math.sin(t * 0.4 + i) * 0.15 + drift * 0.3,
+            center[2] + r * Math.sin(ph) * Math.sin(th + drift * 0.2),
+          ],
+          size: size * (0.35 + 1.6 * rnd(i, seed + 4) ** 3),
+          alpha: alpha * (0.3 + 0.7 * rnd(i, seed + 5)) * (0.75 + 0.25 * Math.sin(t * 1.1 + i * 1.7)),
+        };
+      }}
+    />
+  );
+};
 
 /** sprite halo additive */
 export const Glow: React.FC<{ at: V3; size: number; color: string; opacity?: number }> = ({ at, size, color, opacity = 1 }) => {
