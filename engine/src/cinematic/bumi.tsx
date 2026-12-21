@@ -12,7 +12,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import { cancelRender, continueRender, delayRender, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import * as THREE from "three";
 import { bboxOf, demPath, demTilesKotak, lat2ty, lon2tx, tengahNegara, type Box, type Negara } from "./geo-core.ts";
-import { borderGeo, extrude, load, lonLatVec, shapesOf, worldProj, type Proj } from "./geo.tsx";
+import { bahanNegara3D, borderGeo, extrude, GARIS_PUTIH_NEGARA, load, lonLatVec, shapesOf, worldProj, type Proj } from "./geo.tsx";
+export { GARIS_PUTIH_NEGARA };
 import { glowTex } from "./look.ts";
 import { ATMO_BIOMA_MEDAN, BUMI_FILES, RAMP_BIOMA_MEDAN, rampWarna, riakTex, satSampler, warnaLaut, teksturLaut, type BiomaMedan } from "./citra-bumi.ts";
 import { texReliefDetail } from "./geo-skala.tsx";
@@ -722,7 +723,7 @@ const MATAHARI_GLOBE = new THREE.Vector3(-0.9, 0.3, 0.32).normalize();
 /** lapisan sorot di atas globe foto: negara disorot (emas), warna data, batas negara tipis */
 const sorotTexCache = new Map<string, THREE.CanvasTexture>();
 const sorotTex = (negara: NegaraG[], sorot: NegaraG[], accent: string, warna?: Record<string, string>, warnaSorot?: Record<string, string>) => {
-  const key = `${accent}|${sorot.map((x) => x.a3 + x.n).join(",")}|${warna ? JSON.stringify(warna) : ""}|${warnaSorot ? JSON.stringify(warnaSorot) : ""}|${negara.length}`;
+  const key = `v2-bersih|${accent}|${sorot.map((x) => x.a3 + x.n).join(",")}|${warna ? JSON.stringify(warna) : ""}|${warnaSorot ? JSON.stringify(warnaSorot) : ""}|${negara.length}`;
   const hit = sorotTexCache.get(key);
   if (hit) return hit;
   const W = 4096;
@@ -746,29 +747,31 @@ const sorotTex = (negara: NegaraG[], sorot: NegaraG[], accent: string, warna?: R
   for (const x of negara) {
     path(x);
     const isi = warna?.[x.a3];
+    const isHi = hi.has(x.a3 + x.n);
     if (isi) {
-      ctx.globalAlpha = 0.62;
+      ctx.globalAlpha = 0.64;
       ctx.fillStyle = isi;
       ctx.fill("evenodd");
+      ctx.globalAlpha = 1;
+    } else if (!isHi) {
+      // Opsi 1A (pemilik 2026-12-21): garis batas negara latar sangat gelap tipis transparan (menyatu dengan peta, 0 garis putih!)
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = "rgba(8,20,38,0.24)";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
     }
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = "rgba(255,248,235,0.22)";
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
   }
   for (const x of negara.filter((n) => hi.has(n.a3 + n.n))) {
     const wn = warnaSorot?.[x.a3] ?? accent;
     path(x);
-    ctx.globalAlpha = 0.55;
+    // GARIS_PUTIH_NEGARA = false: negara disorot warna padat bersih + pendar lembut sewarna, 0 garis putih!
+    ctx.shadowColor = wn;
+    ctx.shadowBlur = 10;
+    ctx.globalAlpha = 0.68;
     ctx.fillStyle = wn;
     ctx.fill("evenodd");
-    ctx.globalAlpha = 1;
-    ctx.shadowColor = wn;
-    ctx.shadowBlur = 14;
-    ctx.strokeStyle = "#fff4d6";
-    ctx.lineWidth = 4;
-    ctx.stroke();
     ctx.shadowBlur = 0;
+    ctx.globalAlpha = 1;
   }
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -866,8 +869,8 @@ const useCurrentFrameSec = () => {
   return f / fps;
 };
 
-/** PETA DUNIA FOTO SATELIT pengganti PetaDunia (props sama): citra Bumi berelief + negara disorot menyala emas */
-export const PetaSatelit: React.FC<{ negara: NegaraG[]; sorot: NegaraG[]; naik: number; accent: string; proj?: Proj; mercator?: boolean; warnaSorot?: Record<string, string>; label?: boolean }> = ({
+/** PETA DUNIA FOTO SATELIT pengganti PetaDunia (props sama): citra Bumi berelief + negara disorot 3D 2-nada bersih (0 garis putih) */
+export const PetaSatelit: React.FC<{ negara: NegaraG[]; sorot: NegaraG[]; naik: number; accent: string; proj?: Proj; mercator?: boolean; warnaSorot?: Record<string, string>; label?: boolean; kecualiBatas?: NegaraG[] }> = ({
   negara,
   sorot,
   naik,
@@ -876,6 +879,7 @@ export const PetaSatelit: React.FC<{ negara: NegaraG[]; sorot: NegaraG[]; naik: 
   mercator = false,
   warnaSorot,
   label = true,
+  kecualiBatas,
 }) => {
   const tex = useBumiTex();
   const warnaPeta = temaById(useSutradara().rencana?.tema)?.peta ?? "#f4f0e8";
@@ -885,6 +889,7 @@ export const PetaSatelit: React.FC<{ negara: NegaraG[]; sorot: NegaraG[]; naik: 
     return { ...mercatorTex(tex.siang.image as HTMLImageElement, tex.relief.image as HTMLImageElement), w: 360 };
   }, [tex, mercator]);
   const set = new Set(sorot.map((x) => x.a3 + x.n));
+  const exclKey = (kecualiBatas ?? []).map((x) => x.a3 + x.n).join(",");
   const K = proj(1, 0)[0];
   if (peta) {
     bungkus(peta.map as THREE.Texture, mercator);
@@ -893,16 +898,19 @@ export const PetaSatelit: React.FC<{ negara: NegaraG[]; sorot: NegaraG[]; naik: 
   const mats = useMemo(
     () => ({
       peta: peta ? teksturLaut(new THREE.MeshStandardMaterial({ map: peta.map, bumpMap: peta.bump, bumpScale: 1.0, roughness: 0.92, metalness: 0, color: warnaPeta }), { skala: 6, cerah: 0.8 }) : null,
-      batas: new THREE.LineBasicMaterial({ color: "#fff4e0", transparent: true, opacity: 0.22, depthWrite: false }),
-      // Atlas 3D modern (2026-12-17): negara terangkat padat seperti keping 3D, sisi sedikit gelap, tepi atas putih bercahaya
-      hi: new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 0.32, roughness: 0.38, metalness: 0.05 }),
-      hiPer: Object.fromEntries(Object.entries(warnaSorot ?? {}).map(([a3, w]) => [a3, new THREE.MeshStandardMaterial({ color: w, emissive: w, emissiveIntensity: 0.32, roughness: 0.38, metalness: 0.05 })])) as Record<string, THREE.MeshStandardMaterial>,
-      hiGaris: new THREE.LineBasicMaterial({ color: "#fff4d6" }),
+      // Opsi 1A (pemilik 2026-12-21): garis batas latar gelap tipis transparan (menyatu dengan peta satelit, 0 garis putih!)
+      batas: new THREE.LineBasicMaterial({ color: "#081726", transparent: true, opacity: 0.22, depthWrite: false }),
+      // Atlas 3D Premium (2026-12-21): keping negara 3D padat 2-nada (atas cerah bersih, sisi samping ~38% lebih gelap), 0 garis putih!
+      hi: bahanNegara3D(accent, { emissive: 0.26, roughness: 0.4 }),
+      hiPer: Object.fromEntries(Object.entries(warnaSorot ?? {}).map(([a3, w]) => [a3, bahanNegara3D(w, { emissive: 0.26, roughness: 0.4 })])) as Record<string, [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial]>,
     }),
     [peta, accent, warnaSorot, warnaPeta],
   );
-  const borders = useMemo(() => borderGeo(negara.map((x) => x.g), proj, 0.008), [negara, proj]);
-  const hi = useMemo(() => negara.filter((x) => set.has(x.a3 + x.n)).map((x) => ({ x, fill: extrude(shapesOf(x.g, proj), 0.07), line: borderGeo([x.g], proj, 0.072) })), [negara, sorot, proj]); // eslint-disable-line react-hooks/exhaustive-deps
+  const borders = useMemo(() => {
+    const excl = new Set([...sorot, ...(kecualiBatas ?? [])].map((x) => x.a3 + x.n));
+    return borderGeo(negara.filter((x) => !excl.has(x.a3 + x.n)).map((x) => x.g), proj, 0.008);
+  }, [negara, sorot, exclKey, proj]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hi = useMemo(() => negara.filter((x) => set.has(x.a3 + x.n)).map((x) => ({ x, fill: extrude(shapesOf(x.g, proj), 0.07) })), [negara, sorot, proj]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!peta || !mats.peta) return null;
   return (
     <group>
@@ -913,7 +921,6 @@ export const PetaSatelit: React.FC<{ negara: NegaraG[]; sorot: NegaraG[]; naik: 
       {hi.map((h, i) => (
         <group key={i} scale={[1, Math.max(0.02, naik < 1 ? naik * (1 + 0.35 * Math.sin(Math.PI * naik)) : 1), 1]}>
           <mesh geometry={h.fill} material={mats.hiPer[h.x.a3] ?? mats.hi} castShadow />
-          <lineSegments geometry={h.line} material={mats.hiGaris} />
         </group>
       ))}
       {label

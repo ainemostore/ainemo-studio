@@ -92,6 +92,31 @@ export const extrude = (shapes: THREE.Shape[], depth: number) => {
   g.rotateX(-Math.PI / 2);
   return g;
 };
+/** Standar visual Geografi 3D permanen (pemilik 2026-12-21): ZERO garis putih melayang pada negara 3D yang diwarnai. */
+export const GARIS_PUTIH_NEGARA = false;
+/**
+ * Material 2-nada untuk poligon negara 3D (`ExtrudeGeometry`):
+ * - index 0 (permukaan atas): warna cerah padat bersih
+ * - index 1 (dinding samping): ~38% lebih gelap agar volume 3D langsung terbaca tajam TANPA garis putih!
+ */
+export const bahanNegara3D = (
+  warnaHex: string,
+  opts: { emissive?: number; roughness?: number; metalness?: number; polygonOffset?: boolean } = {},
+): [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial] => {
+  const e = opts.emissive ?? 0.28;
+  const r = opts.roughness ?? 0.42;
+  const m = opts.metalness ?? 0.05;
+  const sisi = new THREE.Color(warnaHex).multiplyScalar(0.62);
+  const base: THREE.MeshStandardMaterialParameters = {
+    roughness: r,
+    metalness: m,
+    ...(opts.polygonOffset ? { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 } : {}),
+  };
+  return [
+    new THREE.MeshStandardMaterial({ ...base, color: warnaHex, emissive: warnaHex, emissiveIntensity: e }),
+    new THREE.MeshStandardMaterial({ ...base, color: sisi, emissive: sisi, emissiveIntensity: e * 0.45, roughness: Math.min(0.76, r + 0.14) }),
+  ];
+};
 /** garis batas (LineSegments, 1 px) dari cincin poligon */
 export const borderGeo = (polys: number[][][][][], P: Proj, y: number, maxJump = 5) => {
   const pts: number[] = [];
@@ -158,8 +183,8 @@ export const PetaDunia: React.FC<{ negara: Negara[]; sorot: Negara[]; naik: numb
   const mats = useMemo(
     () => ({
       land: new THREE.MeshStandardMaterial({ color: "#2a6a80", map: titikTex(14), roughness: 0.8, metalness: 0.1 }),
-      hi: new THREE.MeshStandardMaterial({ color: accent, map: titikTex(14), emissive: accent, emissiveIntensity: 0.12, roughness: 0.55, metalness: 0.1 }),
-      border: new THREE.LineBasicMaterial({ color: "#7fd8ff", transparent: true, opacity: 0.55 }),
+      hi: bahanNegara3D(accent, { emissive: 0.16, roughness: 0.5 }),
+      border: new THREE.LineBasicMaterial({ color: "#081726", transparent: true, opacity: 0.28, depthWrite: false }),
       sea: new THREE.MeshStandardMaterial({ color: "#061a30", roughness: 0.35, metalness: 0.4 }),
     }),
     [accent],
@@ -168,7 +193,7 @@ export const PetaDunia: React.FC<{ negara: Negara[]; sorot: Negara[]; naik: numb
     const gs = negara.filter((x) => !set.has(x.a3 + x.n)).map((x) => flat(shapesOf(x.g, worldProj))).filter(Boolean) as THREE.BufferGeometry[];
     return mergeGeometries(gs.map((g) => g.toNonIndexed()));
   }, [negara, sorot]); // eslint-disable-line react-hooks/exhaustive-deps
-  const borders = useMemo(() => borderGeo(negara.map((x) => x.g), worldProj, 0.004), [negara]);
+  const borders = useMemo(() => borderGeo(negara.filter((x) => !set.has(x.a3 + x.n)).map((x) => x.g), worldProj, 0.004), [negara, sorot]); // eslint-disable-line react-hooks/exhaustive-deps
   const hi = useMemo(() => sorot.map((x) => extrude(shapesOf(x.g, worldProj), 0.05)), [sorot]);
   return (
     <group>
@@ -261,13 +286,17 @@ const globeTex = (negara: Negara[], sorot: Negara[], accent: string, warna?: Rec
   const dots = ctx.createPattern(pc, "repeat")!;
   for (const x of negara) {
     path(x);
+    const diwarnai = hiSet.has(x.a3 + x.n) || Boolean(warna?.[x.a3]);
     ctx.fillStyle = warna?.[x.a3] ?? (hiSet.has(x.a3 + x.n) ? accent : warna ? "#1c4656" : "#24647a");
     ctx.fill("evenodd");
     ctx.fillStyle = dots;
     ctx.fill("evenodd");
-    ctx.strokeStyle = hiSet.has(x.a3 + x.n) ? "#ffffff" : "rgba(160,230,255,0.75)";
-    ctx.lineWidth = hiSet.has(x.a3 + x.n) ? 3.5 : 1.6;
-    ctx.stroke();
+    // GARIS_PUTIH_NEGARA = false: negara yang diwarnai/disorot 100% bersih tanpa garis putih!
+    if (!diwarnai) {
+      ctx.strokeStyle = "rgba(8,22,42,0.34)";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
   }
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -675,7 +704,7 @@ export const PetaNegara: React.FC<{
       aroundSat: new THREE.MeshStandardMaterial({ map: geo?.satTex ?? null, color: new THREE.Color().setScalar(1.5), roughness: 0.95, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
       sea: teksturLaut(new THREE.MeshStandardMaterial({ color: "#0d2a5a", emissive: "#061a3d", emissiveIntensity: 0.6, roughness: 0.35, metalness: 0.1 }), { paksa: true, skala: 4, cerah: 0.8 }),
       lake: new THREE.MeshStandardMaterial({ color: "#0e3b4a", roughness: 0.12, metalness: 0.2 }),
-      border: new THREE.LineBasicMaterial({ color: "#fff4e0", transparent: true, opacity: 0.25 }),
+      border: new THREE.LineBasicMaterial({ color: "#081726", transparent: true, opacity: 0.22, depthWrite: false }),
     }),
     [accent, ukuran, siang, geo],
   );

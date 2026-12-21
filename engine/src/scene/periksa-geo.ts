@@ -32,6 +32,7 @@ export type DimensiGeo =
   | "KETINGGIAN"
   | "LAPISAN_LEMPENG"
   | "LEBAR"
+  | "JARAK_PETA"
   | "JARAK"
   | "LUAS"
   | "ARUS_ALIRAN"
@@ -95,9 +96,9 @@ export const ATURAN_DIMENSI: AturanDimensi[] = [
   },
   {
     dimensi: "JARAK",
-    pola: /\b(jaraknya|sejauh|panjangnya|sepanjang|membentang sepanjang|terbentang sejauh|jarak tempuh|panjang sungai|panjang terusan|panjang batas)\b/i,
-    andalanWajib: "dim-jarak",
-    saran: 'pakai andalan "dim-jarak" (templat "ukur-bentang"), "rute", atau "terbang-bumi" agar jarak/panjang digambarkan menyusuri lintasan',
+    pola: /\b(jarak\s+(?:dari\s+)?[a-z\u00C0-\u017F]+(?:\s+[a-z\u00C0-\u017F]+)?\s+(?:ke|sampai|hingga|menuju)|jaraknya|sejauh|panjangnya|sepanjang|membentang sepanjang|terbentang sejauh|jarak tempuh|panjang sungai|panjang terusan|panjang batas)\b/i,
+    andalanWajib: "dim-jarak-peta",
+    saran: 'pakai andalan "dim-jarak-peta" (templat "rute", peta satelit nyata) untuk jarak antar kota/negara/benua, atau "dim-jarak" (templat "ukur-bentang") khusus panjang pegunungan/sungai/retakan fisik',
     cocok: (c, p) => (c === "ukur-bentang" && p.mode === "jarak") || c === "rute" || c === "terbang-bumi",
   },
   {
@@ -182,6 +183,56 @@ const BENUA_ID: Record<string, string[]> = {
   Antarctica: ["antartika", "antarktika"],
 };
 const NAMA_BENUA = new Set(Object.values(BENUA_ID).flat());
+
+const POLA_BENTANG_ALAM_FISIK =
+  /\b(pegunungan|gunung|punggung tengah samudra|mid-ocean ridge|retakan|patahan|sungai|gletser|ngarai|jurang|palung|terusan|kanal|selat|kaldera|kawah|lembah|tebing|delta)\b/i;
+
+const KOTA_POPULER_JARAK = new Set([
+  "sabang", "merauke", "jakarta", "surabaya", "bandung", "medan", "makassar", "denpasar", "bali", "aceh", "papua",
+  "kalimantan", "sumatra", "sumatera", "jawa", "sulawesi", "maluku",
+  "london", "istanbul", "lisbon", "moskow", "moscow", "paris", "berlin", "roma", "rome", "madrid", "athena", "athens",
+  "amsterdam", "wina", "vienna", "praha", "warsawa", "dublin", "stockholm", "oslo", "helsinki",
+  "tokyo", "seoul", "beijing", "shanghai", "hongkong", "singapura", "bangkok", "manila", "hanoi", "kualalumpur",
+  "newyork", "losangeles", "chicago", "miami", "sanfrancisco", "toronto", "vancouver",
+  "sydney", "melbourne", "perth", "auckland", "kairo", "cairo", "lagos", "nairobi", "capetown", "dubai", "riyadh", "delhi", "mumbai",
+]);
+
+/**
+ * DETEKTOR JARAK ANTAR KOTA / NEGARA / BENUA (keputusan pemilik 2026-12-21):
+ * Membedakan jarak geografis antar kota/negara/pulau (WAJIB peta satelit `dim-jarak-peta` / `rute`)
+ * dari panjang bentang alam fisik seperti pegunungan/sungai/retakan (`dim-jarak` / `ukur-bentang`).
+ */
+export const isJarakKotaNegara = (
+  teks: string,
+  params: Record<string, unknown>,
+  negara?: Negara[] | null,
+  kota?: KotaRingkas[] | null,
+): boolean => {
+  const semua = [
+    teks,
+    typeof params.dari === "string" ? params.dari : "",
+    typeof params.ke === "string" ? params.ke : "",
+    typeof params.lokasi === "string" ? params.lokasi : "",
+  ].join(" ");
+  if (POLA_BENTANG_ALAM_FISIK.test(semua)) return false;
+  const adaUjung = (q: unknown): boolean => {
+    if (typeof q !== "string" || !q.trim()) return false;
+    const k = norm(q);
+    if (!k) return false;
+    if (NAMA_BENUA.has(k) || KOTA_POPULER_JARAK.has(k)) return true;
+    if (negara?.some((x) => namaNegara(x).includes(k))) return true;
+    if (kota?.some((c) => norm(c.n) === k)) return true;
+    return false;
+  };
+  if (adaUjung(params.dari) || adaUjung(params.ke)) return true;
+  const kata = teks.split(/\s+/).filter(Boolean);
+  const tok = tokenNarasi(kata);
+  for (const k of KOTA_POPULER_JARAK) if (muncul(k, tok)) return true;
+  for (const b of NAMA_BENUA) if (muncul(b, tok)) return true;
+  if (negara?.some((x) => namaNegara(x).some((v) => muncul(v, tok)))) return true;
+  if (kota?.some((c) => c.n.length >= 4 && muncul(norm(c.n), tok))) return true;
+  return false;
+};
 
 /** kalimat narasi (dari caption per kata) dengan waktunya */
 export const kalimatCaption = (captions: CaptionWord[]) => {
@@ -468,6 +519,18 @@ export const periksaGeo = (o: { project: ProjectSpec; scenes: ResolvedScene[]; c
       if (inginGaris && !narasiButuhGarisRute(teksRute)) {
         errors.push(
           `${id}: garis panjang rute di "terbang-bumi" (andalan "${andalanTerbang || "-"}") tidak nyambung dengan narasi («${teksRute.slice(0, 120)}${teksRute.length > 120 ? "…" : ""}») — narasi tidak membahas jarak, rute, batas, jalur, terusan, atau jalan; matikan dengan "tampilRute": false atau pakai andalan "ek-flyover"`,
+        );
+      }
+    }
+
+    // 2i: ANTI GUNUNG PALSU UNTUK JARAK ANTAR KOTA / NEGARA / BENUA (keputusan pemilik 2026-12-21):
+    // `dim-jarak` (`ukur-bentang` mode `jarak`) HANYA untuk panjang bentang alam fisik (pegunungan/sungai/retakan/terusan).
+    // Untuk jarak antar kota/negara/ujung wilayah (mis. Sabang–Merauke, London–Istanbul), WAJIB pakai `dim-jarak-peta` (`rute`) di peta satelit nyata!
+    if (s.cinematic === "ukur-bentang") {
+      const pFinal = paramsAndalan(kat, p);
+      if (pFinal.mode === "jarak" && isJarakKotaNegara(teksRute, pFinal, o.negara, o.kota)) {
+        errors.push(
+          `${id}: DILARANG memakai "dim-jarak" (gunung prosedural ukur-bentang) untuk jarak antar kota/negara/benua («${teksRute.slice(0, 120)}${teksRute.length > 120 ? "…" : ""}») — gunakan andalan "dim-jarak-peta" (templat "rute", peta satelit nyata + busur geodesik + pelat jarak) atau adegan kustom peta nyata`,
         );
       }
     }

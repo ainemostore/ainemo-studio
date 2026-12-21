@@ -274,6 +274,57 @@ export const KASUS: Kasus[] = [
     ],
     harap: /dipakai 3× dalam 1 video.*MAKSIMAL 2× per video/,
   },
+  {
+    nama: "jarak antar kota/negara (London–Istanbul) pakai dim-jarak gunung palsu ditolak",
+    kategori: "Perbandingan Ukuran & Skala",
+    kalimat: [
+      "Jarak London ke Istanbul aja cuma dua ribu lima ratus kilometer.",
+      "Peta dunia menampilkan kawasan Eropa dan Timur Tengah.",
+      "Rusia kelihatan raksasa di peta biasa.",
+      "Peta itu dibuat untuk pelaut.",
+    ],
+    adegan: [
+      { cinematic: "ukur-bentang", params: { andalan: "dim-jarak", lokasi: "LONDON — ISTANBUL", dari: "LONDON", ke: "ISTANBUL", nilai: 2500, satuan: "KM" } },
+      { cinematic: "peta-data", params: { andalan: "uk-luas-kelompok" } },
+      { cinematic: "globe", params: { andalan: "uk-globe-asli", sorot: ["Rusia"] } },
+      { cinematic: "ukuran-asli", params: { andalan: "uk-seret-siluet" } },
+    ],
+    harap: /DILARANG memakai "dim-jarak".*jarak antar kota\/negara\/benua/,
+  },
+  {
+    nama: "jarak antar kota/negara (London–Istanbul & Sabang–Merauke) pakai dim-jarak-peta lolos",
+    kategori: "Perbandingan Ukuran & Skala",
+    kalimat: [
+      "Jarak London ke Istanbul aja cuma dua ribu lima ratus kilometer.",
+      "Dari Sabang sampai Merauke jaraknya tembus lima ribu dua ratus kilometer.",
+      "Rusia kelihatan raksasa di peta biasa.",
+      "Peta itu dibuat untuk pelaut.",
+    ],
+    adegan: [
+      { cinematic: "rute", params: { andalan: "dim-jarak-peta", titik: ["London", "Istanbul"], nilai: 2500, satuan: "KM" } },
+      { cinematic: "rute", params: { andalan: "dim-jarak-peta", titik: [{ lat: 5.89, lon: 95.32, nama: "Sabang" }, { lat: -8.49, lon: 140.4, nama: "Merauke" }], nilai: 5200, satuan: "KM" } },
+      { cinematic: "globe", params: { andalan: "uk-globe-asli", sorot: ["Rusia"] } },
+      { cinematic: "ukuran-asli", params: { andalan: "uk-seret-siluet" } },
+    ],
+    harap: null,
+  },
+  {
+    nama: "panjang bentang alam fisik (Pegunungan Andes) pakai dim-jarak tetap lolos",
+    kategori: "Tempat Ekstrem & Flyover",
+    kalimat: [
+      "Pegunungan Andes membentang sepanjang tujuh ribu kilometer di Amerika Selatan.",
+      "Peta dunia menampilkan pesisir barat Amerika Selatan.",
+      "Rute penerbangan melewati pasifik.",
+      "Sebagian wilayah dikelilingi lautan.",
+    ],
+    adegan: [
+      { cinematic: "ukur-bentang", params: { andalan: "dim-jarak", lokasi: "PEGUNUNGAN ANDES", jenisJarak: "pegunungan", bioma: "gunung", nilai: 7000, satuan: "KM", dari: "UTARA", ke: "SELATAN" } },
+      { cinematic: "peta-dunia", params: { andalan: "ek-peta" } },
+      { cinematic: "rute", params: { andalan: "ek-jalur" } },
+      { cinematic: "peta-dunia", params: { andalan: "ek-peta" } },
+    ],
+    harap: null,
+  },
 ];
 
 const ANGKA: [string, number][] = [

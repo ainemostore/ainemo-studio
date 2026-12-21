@@ -156,12 +156,66 @@ export const KAMUS_VISUAL_NYATA: EntriKamusVisual[] = [
   },
   {
     id: "rute-jarak-jalur-batas",
-    judul: "Rute / Jarak / Jalur / Batas / Terusan / Selat",
-    pola: /\b(jaraknya|rute|batas negara|perbatasan|jalur pelayaran|jalur penerbangan|terusan|selat|ekspedisi|sepanjang)\b/i,
+    judul: "Rute / Jalur Pelayaran / Terusan / Selat / Panjang Bentang Alam Fisik",
+    pola: /\b(rute|jalur pelayaran|jalur penerbangan|terusan|selat|ekspedisi|panjang pegunungan|panjang sungai|sepanjang pegunungan|sepanjang sungai)\b/i,
     wujudNyata3D:
-      "Kamera Gimbal Pro meluncur mengikuti koridor/pesawat/jalur menyala pada peta/medan berbioma asli.",
-    terlarang: "Menyalakan garis cahaya rute pada adegan yang narasinya TIDAK membahas rute/jarak/batas/jalur/terusan/jalan.",
-    komponen: "rt-terbang-rendah / rt-rute-peta / rt-rute-globe / dim-jarak",
+      "Kamera Gimbal Pro meluncur mengikuti koridor/pesawat/jalur menyala pada peta satelit nyata (atau topografi 3D khusus bentang alam fisik seperti pegunungan/sungai/retakan).",
+    terlarang: "Menyalakan garis cahaya rute saat narasi tidak membahas rute/jarak/batas/jalur/terusan/jalan, ATAU memakai gunung prosedural `dim-jarak` untuk jarak antar kota/negara.",
+    komponen: "rt-terbang-rendah / rt-rute-peta / rt-rute-globe / dim-jarak (KHUSUS bentang alam fisik)",
+  },
+  {
+    id: "jarak-antar-kota-negara",
+    judul: "Jarak Antar Kota / Antar Negara / Antar Pulau / Ujung-ke-Ujung Wilayah",
+    pola: /\b(jarak\s+(?:dari\s+)?[a-z\u00C0-\u017F]+(?:\s+[a-z\u00C0-\u017F]+)?\s+(?:ke|sampai|hingga|menuju)|dari sabang sampai merauke|sabang.{1,12}merauke|jarak tempuh antar|jarak antar negara|jarak antar kota|ujung barat.{1,20}ujung timur|dari barat ke timur|terbentang sejauh)\b/i,
+    wujudNyata3D:
+      "Peta satelit Bumi NYATA (`dim-jarak-peta` / `rute` bingkai penuh) yang WAJIB memperlihatkan titik awal (0) sampai titik akhir PENUH dalam 1 layar frame sejak detik awal hingga akhir (kamera 100% halus kontinu, 0% patah-patah), memakai garis MERAH putus-putus mengalir (`#ff3b4e`), pin & label kota merah-putih di kedua ujung, serta lencana jarak `<LabelJarak3D>` menempel lengket tepat di tengah busur (`↔ 2.500 KM`, `↔ 5.200 KM`).",
+    terlarang: "HARAM memakai gunung prosedural `dim-jarak`, HARAM memotong titik awal/akhir keluar frame, HARAM kamera patah-patah/snap, dan HARAM menaruh teks jarak terlepas/berpindah-pindah dari garisnya!",
+    komponen: "dim-jarak-peta (templat rute bingkaiPenuh + warnaGaris #ff3b4e) / LabelJarak3D / adegan peta satelit kustom penuh 1 frame",
+  },
+  {
+    id: "perbandingan-ukuran-negara",
+    judul: "Perbandingan Ukuran / Skala Negara (Tumpang-Tindih / Seret Siluet Asli)",
+    pola: /\b(menutupi|tumpang tindih|taruh .{1,24} di atas|seret .{1,24} ke|bandingkan ukuran|lebih besar dari|lebih luas dari|ukuran asli|setara seluruh|seluruh eropa)\b/i,
+    wujudNyata3D:
+      "Siluet poligon negara 3D ASLI dari Natural Earth diseret secara geodesik bebas distorsi (basis ortonormal bola) di atas peta satelit Mercator/Globe nyata, memakai material 3D 2-nada bersih (`bahanNegara3D`) dengan siluet asal pipih transparan sewarna (0 garis putih).",
+    terlarang: "Balok/kotak abstrak, atau garis putih `<lineSegments>` melayang di pinggir negara yang diwarnai.",
+    komponen: "uk-seret-siluet (ukuran-asli) / dim-luas (bandingNegara) / adegan peta kustom dengan bahanNegara3D",
+  },
+  {
+    id: "luas-negara-benua",
+    judul: "Luas Negara / Luas Benua / Wilayah Kepulauan",
+    pola: /\b(luas negara|luas benua|luas wilayah|luas daratan|luasnya mencapai|juta kilometer persegi|km²|negara kepulauan|ribuan pulau|belasan ribu pulau)\b/i,
+    wujudNyata3D:
+      "Poligon negara/benua/kepulauan ASLI dari Natural Earth diwarnai 3D 2-nada bersih (`bahanNegara3D`, 0 garis putih) di atas peta satelit atau bola Bumi nyata dengan sapuan luas dan garis ukur bentang geodesik.",
+    terlarang: "Balok angka/diagram batang abstrak tanpa peta asli, atau garis putih melayang di atas poligon negara.",
+    komponen: "dim-luas (banding-luas) / uk-luas-kelompok / uk-globe-asli / adegan peta 3D kustom",
+  },
+  {
+    id: "negara-diwarnai-3d-bersih",
+    judul: "Negara Diwarnai / Diekstrusi 3D Bersih Tanpa Garis Putih",
+    pola: /\b(diwarnai|sorot negara|peta negara|wilayah negara|pulau indonesia|negara eropa|prancis|jerman|inggris|spanyol|rusia|amerika|greenland|australia|jepang|indonesia)\b/i,
+    wujudNyata3D:
+      "Keping poligon negara 3D memakai material 2-nada `bahanNegara3D(warnaHex)` (permukaan atas cerah padat + dinding samping ~38% lebih gelap agar bentuk 3D tegas alami) dengan garis batas negara latar gelap tipis transparan (`#081726`, opacity 0.22).",
+    terlarang: "HARAM menambahkan `<lineSegments>` atau stroke putih/pucat (`#ffffff`, `#fff4d6`, `#fff8dd`) di atas/pinggir negara 3D berwarna (`GARIS_PUTIH_NEGARA = false`).",
+    komponen: "bahanNegara3D dari engine/src/cinematic/geo.tsx (otomatis aktif di PetaSatelit, GlobeFoto, UkuranAsliNegara, PetaData, BandingLuas)",
+  },
+  {
+    id: "proyeksi-distorsi-peta",
+    judul: "Proyeksi Peta / Distorsi Mercator / Efek Melar Dekat Kutub",
+    pola: /\b(mercator|proyeksi peta|distorsi|melar|kelihatan lebih besar|terlihat kecil di peta|khatulistiwa|lintang tinggi|dekat kutub|peta datar menipu)\b/i,
+    wujudNyata3D:
+      "Perbandingan langsung bola Bumi 3D asli vs hamparan peta Mercator nyata dengan grid lintang/bujur halus dan siluet negara ASLI yang berubah ukuran nyata saat digeser antara khatulistiwa dan lintang tinggi (0 garis putih).",
+    terlarang: "Teks penjelasan statis tanpa menunjukkan efek melar/menyusut poligon asli di peta Mercator vs bola Bumi.",
+    komponen: "uk-seret-siluet (ukuran-asli) / uk-globe-asli / adegan proyeksi Bumi→Mercator kustom",
+  },
+  {
+    id: "perbatasan-wilayah-tetangga",
+    judul: "Perbatasan Negara / Wilayah Bertetangga / Zona Waktu",
+    pola: /\b(batas negara|perbatasan|bertetangga|berbatasan langsung|enklave|eksklave|zona waktu|garis tanggal|belah negara)\b/i,
+    wujudNyata3D:
+      "Peta satelit nyata atau relief DEM asli menampilkan negara-negara yang disebut narasi dengan keping 3D 2-nada bersih (warna kontras per negara, 0 garis putih) + garis batas jelas hanya pada perbatasan yang dibahas.",
+    terlarang: "Menampilkan negara tetangga yang tidak disebut narasi sebagai sorotan utama atau memasang outline putih melayang.",
+    komponen: "nb-bertetangga / nb-relief / nb-garis / dim-jarak-peta",
   },
   {
     id: "hutan-deforestasi",
@@ -208,8 +262,26 @@ export const cocokkanKamusVisual = (teks: string | null | undefined): EntriKamus
 };
 
 /** Ringkasan padat Kamus Visual Realita 3D untuk disuntikkan otomatis ke prompt ketiga mesin AI (`ui.ts`) */
-export const ringkasanKamusUntukPrompt = (): string =>
-  "KAMUS VISUAL REALITA 3D (`engine/src/scene/kamus-visual-nyata.ts`, WAJIB untuk semua topik Geografi — ubah fakta nyata narasi menjadi 3D nyata, BUKAN simbol abstrak): " +
-  KAMUS_VISUAL_NYATA.slice(0, 12)
-    .map((e) => `[${e.id}: WAJIB ${e.wujudNyata3D.split(".")[0]}; HARAM ${e.terlarang.split(".")[0]}]`)
-    .join(" ");
+export const ringkasanKamusUntukPrompt = (): string => {
+  const prioritas = [
+    "jarak-antar-kota-negara",
+    "perbandingan-ukuran-negara",
+    "luas-negara-benua",
+    "negara-diwarnai-3d-bersih",
+    "proyeksi-distorsi-peta",
+    "pegunungan-nongol",
+    "air-surut-kering",
+    "palung-jurang-curam",
+    "lempeng-subduksi-patahan",
+    "paparan-jembatan-darat",
+    "gunung-ketinggian",
+    "perbandingan-objek-eksplisit",
+  ];
+  const terpilih = prioritas
+    .map((id) => KAMUS_VISUAL_NYATA.find((e) => e.id === id))
+    .filter((e): e is EntriKamusVisual => Boolean(e));
+  return (
+    "KAMUS VISUAL REALITA 3D (`engine/src/scene/kamus-visual-nyata.ts`, 26 aturan WAJIB untuk semua topik Geografi — ubah fakta nyata narasi menjadi 3D nyata, BUKAN simbol abstrak): " +
+    terpilih.map((e) => `[${e.id}: WAJIB ${e.wujudNyata3D.split(".")[0]}; HARAM ${e.terlarang.split(".")[0]}]`).join(" ")
+  );
+};

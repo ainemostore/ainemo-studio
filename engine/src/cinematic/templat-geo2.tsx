@@ -17,9 +17,10 @@ import { pusatNegara, tengahNegara } from "./geo-core.ts";
 import { kotakUmumLL } from "../scene/buku-visual.ts";
 import { useSutradara } from "./sutradara.tsx";
 import {
-  borderGeo,
+  bahanNegara3D,
   cariNegara,
   extrude,
+  flat,
   load,
   loadDem,
   lonLatVec,
@@ -33,6 +34,7 @@ import {
   type Proj,
   type Sungai,
 } from "./geo.tsx";
+import { formatSkala } from "./geo-skala.tsx";
 import { ramp } from "./look.ts";
 import { TokohUtama } from "./kapsul.tsx";
 import { useSec, type CamKey, type V3 } from "./stage.tsx";
@@ -42,7 +44,7 @@ import { subjekPetaAman } from "./templat-geo.tsx";
 import { GeoPanggung, palOf, wajib } from "./templat-geo.tsx";
 import { GlobeFoto, PetaSatelit } from "./bumi.tsx";
 import { CelupGelap } from "./hud-geo.tsx";
-import { bacaSebaran, GarisRute, gayaRute, LabelNegara, Pesawat, TITIK, TitikPin, useBendera, warnaNegara, PALET_NEGARA } from "./gaya-geo.tsx";
+import { bacaSebaran, GarisRute, gayaRute, LabelJarak3D, LabelNegara, Pesawat, TITIK, TitikPin, useBendera, warnaNegara, PALET_NEGARA, WARNA_GARIS_JARAK } from "./gaya-geo.tsx";
 import { useWarnaNegara } from "./templat-geo.tsx";
 import { pose, type Aksi } from "./templat-manekin.tsx";
 import { PALETTES, type CineProps } from "./templates.tsx";
@@ -280,8 +282,8 @@ const UkuranAsliNegara: React.FC<CineProps> = ({ dur, params = {} }) => {
     const tB = tempat(params.ke ?? "Afrika", negara, st.d[1] as Kota[]);
     // "ke" berupa benua (Afrika, Eropa, …) → bukan negara (jangan sampai "Afrika" dicocokkan ke "Afrika Selatan")
     const B = typeof params.ke === "string" && !BENUA[nrm(params.ke)] ? cariNegara(negara, params.ke) : null;
-    const ghost = borderGeo([A.g], merc, 0.02);
-    const bOutline = B ? borderGeo([B.g], merc, 0.02) : null;
+    // Opsi 2A (pemilik 2026-12-21): bekas tempat asal pakai siluet pipih transparan sewarna negara A (0 garis putih!)
+    const ghostFill = flat(shapesOf(A.g, merc), 0.011);
     const cA = tengahNegara(A.g);
     const b0 = basisBola(cA);
     const b1 = basisBola(tB);
@@ -303,7 +305,7 @@ const UkuranAsliNegara: React.FC<CineProps> = ({ dur, params = {} }) => {
       const hi = semuaInti.reduce((a, b) => (b[ax] > a[ax] ? b : a));
       intiUnit.push(unit({ lon: lo[0], lat: lo[1] }), unit({ lon: hi[0], lat: hi[1] }));
     }
-    return { negara, A, B, cA, tB, dLon, my0: mercYDeg(cA.lat), my1: mercYDeg(tB.lat), ghost, bOutline, bFill, b0, b1, intiUnit, a: [ax, -ay], b: [bx, -by] };
+    return { negara, A, B, cA, tB, dLon, my0: mercYDeg(cA.lat), my1: mercYDeg(tB.lat), ghostFill, bFill, b0, b1, intiUnit, a: [ax, -ay], b: [bx, -by] };
   }, [st, params.negara, params.ke]);
   const warna = useWarnaNegara((st?.d[0] ?? []) as Negara[], base ? [base.A.a3, base.B?.a3 ?? "~ke"] : [], params.warna);
   const benderaSiap = useBendera(base ? [base.A.a3, base.B?.a3 ?? ""].filter(Boolean) : [], !!base);
@@ -326,7 +328,7 @@ const UkuranAsliNegara: React.FC<CineProps> = ({ dur, params = {} }) => {
         }),
       ),
     );
-    // cincin yang terbelah antimeridian setelah digeser dibuang dari isi (garis tetap)
+    // cincin yang terbelah antimeridian setelah digeser dibuang dari isi
     const shapes = shapesOf(
       g.filter((poly) => {
         const xs = poly[0].map((p) => p[0]);
@@ -334,34 +336,33 @@ const UkuranAsliNegara: React.FC<CineProps> = ({ dur, params = {} }) => {
       }),
       merc,
     );
-    return { fill: extrude(shapes, 0.03), line: borderGeo([g], merc, 0.052), tengah: { lat: latK, lon: lonK } };
+    return { fill: extrude(shapes, 0.036), tengah: { lat: latK, lon: lonK } };
   }, [base, k]);
-  const mats = useMemo(
-    () => ({
-      ghost: new THREE.LineBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.55, depthWrite: false }),
-      target: new THREE.LineBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.85, depthWrite: false }),
-      fill: new THREE.MeshStandardMaterial({
-        color: warna[base?.A.a3 ?? ""] ?? PALET_NEGARA[0],
-        emissive: warna[base?.A.a3 ?? ""] ?? PALET_NEGARA[0],
-        emissiveIntensity: 0.35,
-        roughness: 0.5,
-        polygonOffset: true,
-        polygonOffsetFactor: 1,
-        polygonOffsetUnits: 1,
-      }),
-      bFill: new THREE.MeshStandardMaterial({
-        color: warna[base?.B?.a3 ?? "~ke"] ?? PALET_NEGARA[1],
-        emissive: warna[base?.B?.a3 ?? "~ke"] ?? PALET_NEGARA[1],
-        emissiveIntensity: 0.3,
+  const mats = useMemo(() => {
+    const warnaA = warna[base?.A.a3 ?? ""] ?? PALET_NEGARA[0];
+    const warnaB = warna[base?.B?.a3 ?? "~ke"] ?? PALET_NEGARA[1];
+    return {
+      ghostFill: new THREE.MeshStandardMaterial({
+        color: warnaA,
+        emissive: warnaA,
+        emissiveIntensity: 0.16,
         transparent: true,
-        opacity: 0.45,
-        roughness: 0.6,
+        opacity: 0.26,
+        roughness: 0.68,
         depthWrite: false,
       }),
-      line: new THREE.LineBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.9, depthWrite: false }),
-    }),
-    [accent, warna, base],
-  );
+      fill: bahanNegara3D(warnaA, { emissive: 0.26, roughness: 0.42, polygonOffset: true }),
+      bFill: new THREE.MeshStandardMaterial({
+        color: warnaB,
+        emissive: warnaB,
+        emissiveIntensity: 0.26,
+        transparent: true,
+        opacity: 0.48,
+        roughness: 0.56,
+        depthWrite: false,
+      }),
+    };
+  }, [accent, warna, base]);
   const shots = useMemo<CamKey[][]>(() => {
     if (!base) return [[{ t: 0, pos: [0, 10, 6], look: [0, 0, 0] }]];
     const cx = (base.a[0] + base.b[0]) / 2;
@@ -428,6 +429,7 @@ const UkuranAsliNegara: React.FC<CineProps> = ({ dur, params = {} }) => {
   const jarakTerbang = base ? Math.hypot(base.dLon, base.my1 - base.my0) : 0;
   const isiTerbang = Math.min(0.62, 0.24 + Math.max(0, jarakTerbang - 30) * 0.0045);
   const arahan = useArahan(subjek, { jenis: "peta", hud: !!params.hud, isiKali: 0.95, batas: BATAS_MERCATOR, subjekPada, isiTerbang, subjekAkhir: base?.B ? subjekTujuan : null, pindahMulai: 0.9, pindahSelesai: tTibaCam });
+  const kecualiBatas = useMemo(() => (base ? (base.B ? [base.A, base.B] : [base.A]) : NO_SOROT), [base]);
   if (!base || !moving || !benderaSiap) return null;
   const lift = 0.02 + 0.12 * Math.sin(Math.PI * k);
   const [mx, my] = merc(moving.tengah.lon, moving.tengah.lat);
@@ -438,15 +440,13 @@ const UkuranAsliNegara: React.FC<CineProps> = ({ dur, params = {} }) => {
   const lab = params.label !== false;
   return (
     <GeoPanggung shots={shots} pal={pal} hud={params.hud} dur={dur} floor={-0.006} arahan={arahan} batasLihat={LIHAT_MERCATOR}>
-      <PetaSatelit negara={base.negara} sorot={[]} naik={0} accent={accent} proj={merc} mercator />
+      <PetaSatelit negara={base.negara} sorot={NO_SOROT} kecualiBatas={kecualiBatas} naik={0} accent={accent} proj={merc} mercator />
       {base.bFill ? <mesh geometry={base.bFill} material={mats.bFill} /> : null}
-      {base.bOutline ? <lineSegments geometry={base.bOutline} material={mats.target} /> : null}
       {/* label hanya saat negara DIAM: A di asal sebelum digeser & di tujuan setelah mendarat; B sampai A mendarat */}
       {lab && namaB ? <LabelNegara at={[bx, 0.05, -by]} nama={namaB} warna={warna[base.B?.a3 ?? "~ke"]} a3={base.B?.a3 ?? null} k={ramp(t, 0.2, 0.6) * (1 - ramp(t, tTiba - 0.25, tTiba))} /> : null}
       {lab ? <LabelNegara at={[mx, lift + 0.06, -my]} nama={base.A.id ?? base.A.n} warna={warna[base.A.a3]} a3={base.A.a3} k={k <= 0.0001 ? ramp(t, 0.15, 0.45) * (1 - ramp(t, 0.6, 0.85)) : k >= 0.9999 ? ramp(t, tTiba + 0.05, tTiba + 0.4) : 0} /> : null}
-      <lineSegments geometry={base.ghost} material={mats.ghost} />
-      <mesh geometry={moving.fill} material={mats.fill} position={[0, 0.03 + 0.12 * Math.sin(Math.PI * k), 0]} />
-      <lineSegments geometry={moving.line} material={mats.line} position={[0, 0.03 + 0.12 * Math.sin(Math.PI * k), 0]} />
+      {base.ghostFill ? <mesh geometry={base.ghostFill} material={mats.ghostFill} /> : null}
+      <mesh geometry={moving.fill} material={mats.fill} position={[0, 0.025 + 0.12 * Math.sin(Math.PI * k), 0]} castShadow />
     </GeoPanggung>
   );
 };
@@ -539,14 +539,36 @@ export const ManekinSkala: React.FC<CineProps> = ({ dur, params = {} }) => {
 };
 
 // =====================================================================================================
-// 4. GARIS RUTE BERGERAK (globe atau peta dunia)
+// 4. GARIS RUTE BERGERAK & PENGUKUR JARAK PETA PENUH 1 FRAME (globe atau peta dunia)
 // =====================================================================================================
+/** Standar permanen (pemilik 2026-12-21): adegan jarak (`dim-jarak-peta`) WAJIB membidik penuh titik 0 → akhir dalam 1 frame. */
+export const JARAK_BINGKAI_PENUH = true;
+
 export const Rute: React.FC<CineProps> = ({ dur, params = {} }) => {
   const t = useSec();
   const pal = palOf(params.palet);
   const accent = PALETTES[pal].accent;
   const st = useGeoAll(["negara-50m", "kota"], async () => null);
   const globe = params.tampilan !== "peta";
+  const sorotNeg = useMemo(() => {
+    if (!st) return NO_SOROT;
+    const raw = Array.isArray(params.sorot) ? params.sorot : typeof params.sorot === "string" && params.sorot.trim() ? [params.sorot] : [];
+    if (!raw.length) return NO_SOROT;
+    const all = st.d[0] as Negara[];
+    return raw.map((q) => cariNegara(all, String(q))).filter(Boolean) as Negara[];
+  }, [st, params.sorot]);
+  const warnaSorot = useWarnaNegara((st?.d[0] ?? []) as Negara[], sorotNeg.map((x) => x.a3), params.warna);
+  const nilaiJarak = Number.isFinite(Number(params.nilai)) && Number(params.nilai) > 0 ? Number(params.nilai) : 0;
+  const satuanJarak = typeof params.satuan === "string" && params.satuan.trim() ? params.satuan.trim().toUpperCase() : "KM";
+  const subJarak = typeof params.subJarak === "string" && params.subJarak.trim() ? params.subJarak.trim() : typeof params.lokasi === "string" && params.lokasi.trim() ? params.lokasi.trim() : "";
+  const isModeJarak = Boolean(JARAK_BINGKAI_PENUH && (nilaiJarak > 0 || params.bingkaiPenuh === true || params.andalan === "dim-jarak-peta"));
+  const warnaGaris =
+    typeof params.warnaGaris === "string" && /^#[0-9a-f]{6}$/i.test(params.warnaGaris.trim())
+      ? params.warnaGaris.trim()
+      : isModeJarak
+        ? WARNA_GARIS_JARAK
+        : TITIK;
+  const warnaInti = isModeJarak ? "#ffe3e6" : "#e8feff";
   const pts = useMemo(() => {
     if (!st) return [] as LL[];
     const raw = Array.isArray(params.titik) ? params.titik : [];
@@ -616,18 +638,23 @@ export const Rute: React.FC<CineProps> = ({ dur, params = {} }) => {
     if (globe) return titikBola(R);
     const out: THREE.Vector3[] = [];
     for (const l of lines) for (let j = 0; j < l.pos.length; j += 9) out.push(new THREE.Vector3(l.pos[j], l.pos[j + 1], l.pos[j + 2]));
-    // ruang untuk label titik di atas pin
+    // ruang lega untuk pin + label kota awal & akhir agar 100% utuh dalam 1 layar frame (tidak pernah terpotong kiri/kanan!)
+    const spanX = out.length ? Math.max(...out.map((p) => p.x)) - Math.min(...out.map((p) => p.x)) : 1;
+    const padX = isModeJarak ? Math.max(0.14, Math.min(0.28, spanX * 0.14)) : Math.max(0.08, Math.min(0.15, spanX * 0.11));
+    const padZ = isModeJarak ? Math.max(0.12, Math.min(0.22, spanX * 0.14)) : Math.max(0.1, Math.min(0.18, spanX * 0.14));
     for (const p of pts) {
       const [x, z] = worldXZ(p.lon, p.lat);
-      out.push(new THREE.Vector3(x, 0.03, z - 0.25), new THREE.Vector3(x - 0.2, 0.03, z), new THREE.Vector3(x + 0.2, 0.03, z));
+      out.push(new THREE.Vector3(x, 0.03, z - padZ), new THREE.Vector3(x - padX, 0.03, z), new THREE.Vector3(x + padX, 0.03, z));
     }
     return out.length ? out : kotakUmum(benihRute);
-  }, [globe, lines, pts, benihRute]);
-  // PELACAK RUTE GIMBAL PRO (keputusan pemilik 2026-12-21):
-  // mulai fokus di titik awal rute → meluncur halus MENGIKUTI kepala pesawat/garis rute → pull-out lembut menampilkan seluruh jalur!
+  }, [globe, lines, pts, benihRute, isModeJarak]);
+  // PEMISAHAN MODE JARAK vs RUTE PESAWAT (keputusan pemilik 2026-12-21):
+  // - Mode JARAK (`dim-jarak-peta` / ada `params.nilai` / `bingkaiPenuh: true`): WAJIB bingkai PENUH 1 frame dari titik 0 sampai titik akhir
+  //   sejak detik pertama sampai akhir (kamera meluncur 1 arah super halus, 0% memotong ujung, 0% patah-patah!).
+  // - Mode RUTE PESAWAT (`rt-rute-peta` gaya pesawat tanpa `nilai`): tetap melacak pesawat secara mulus kontinu.
   const tSelesaiRute = Math.max(1.4, dur * 0.8);
   const subjekPadaRute = useMemo(() => {
-    if (globe || !lines.length || pts.length < 2) return null;
+    if (isModeJarak || globe || !lines.length || pts.length < 2) return null;
     const xs = subjekRute.map((p) => p.x);
     const zs = subjekRute.map((p) => p.z);
     const maxSpan = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs));
@@ -655,12 +682,14 @@ export const Rute: React.FC<CineProps> = ({ dur, params = {} }) => {
         new THREE.Vector3(bidik.x, 0.28, bidik.z),
       ];
     };
-  }, [globe, lines, pts.length, subjekRute, tSelesaiRute]);
+  }, [isModeJarak, globe, lines, pts.length, subjekRute, tSelesaiRute]);
   const subjekAwalRute = useMemo(() => (subjekPadaRute ? subjekPadaRute(0) : subjekRute), [subjekPadaRute, subjekRute]);
   const arahan = useArahan(subjekAwalRute, {
     jenis: globe ? "globe" : "peta",
     hud: !!params.hud,
-    isiKali: globe ? 1 : 0.9,
+    // mode jarak pakai gerak dorong-lembut 1 arah kontinu agar titik awal → akhir selalu penuh & kamera super mulus!
+    gerak: isModeJarak && !globe ? "dorong" : undefined,
+    isiKali: globe ? 1 : isModeJarak ? 0.86 : 0.9,
     batas: globe ? undefined : BATAS_DUNIA,
     subjekPada: subjekPadaRute,
     subjekAkhir: subjekPadaRute ? subjekRute : null,
@@ -668,6 +697,19 @@ export const Rute: React.FC<CineProps> = ({ dur, params = {} }) => {
     pindahSelesai: Math.min(dur - 0.15, tSelesaiRute + 0.55),
     isiTerbang: 0.12,
   });
+  const pelatJarakPos = useMemo<[number, number, number] | null>(() => {
+    if (!nilaiJarak || !lines.length) return null;
+    const li = lines[Math.floor(lines.length / 2)];
+    const midIdx = Math.floor(li.pos.length / 3 / 2);
+    const x = li.pos[midIdx * 3];
+    const y = li.pos[midIdx * 3 + 1];
+    const z = li.pos[midIdx * 3 + 2];
+    if (globe) {
+      const v = new THREE.Vector3(x, y, z).multiplyScalar(1.03);
+      return [v.x, v.y, v.z];
+    }
+    return [x, y + 0.07, z];
+  }, [nilaiJarak, lines, globe]);
   if (!st || !benderaSiap) return null;
   const nSeg = lines.length;
   const P3 = (l: { pos: number[] }, j: number) => new THREE.Vector3(l.pos[j * 3], l.pos[j * 3 + 1], l.pos[j * 3 + 2]);
@@ -699,45 +741,57 @@ export const Rute: React.FC<CineProps> = ({ dur, params = {} }) => {
           <React.Fragment key={i}>
             {gaya === "menyala" ? (
               <>
-                <GarisRute pts={l.pos} k={k} color={TITIK} width={16 * lebar} opacity={0.3} additive />
-                <GarisRute pts={l.pos} k={k} color="#e8feff" width={4.5 * lebar} />
+                <GarisRute pts={l.pos} k={k} color={warnaGaris} width={16 * lebar} opacity={0.3} additive />
+                <GarisRute pts={l.pos} k={k} color={warnaInti} width={4.5 * lebar} />
+              </>
+            ) : isModeJarak ? (
+              <>
+                {/* Garis pengukur jarak merah putus-putus mengalir (kontras tinggi di laut/hutan/gurun/salju) */}
+                <GarisRute pts={l.pos} k={k} color={warnaGaris} width={11 * lebar} opacity={0.26} additive />
+                <GarisRute pts={l.pos} k={k} color={warnaGaris} width={5.4 * lebar} opacity={0.98} putus alir={t * (globe ? 0.1 : 0.2)} dash={globe ? 0.036 : 0.068} />
+                <GarisRute pts={l.pos} k={k} color={warnaInti} width={1.8 * lebar} opacity={0.82} putus alir={t * (globe ? 0.1 : 0.2)} dash={globe ? 0.036 : 0.068} />
               </>
             ) : (
               <>
                 {/* jejak tipis menyala + putus-putus mengalir di atasnya */}
-                <GarisRute pts={l.pos} k={k} color={TITIK} width={10 * lebar} opacity={0.18} additive />
-                <GarisRute pts={l.pos} k={k} color="#e8feff" width={4 * lebar} putus alir={t * (globe ? 0.12 : 0.25)} dash={globe ? 0.035 : 0.07} />
+                <GarisRute pts={l.pos} k={k} color={warnaGaris} width={10 * lebar} opacity={0.18} additive />
+                <GarisRute pts={l.pos} k={k} color={warnaInti} width={4 * lebar} putus alir={t * (globe ? 0.12 : 0.25)} dash={globe ? 0.035 : 0.07} />
               </>
             )}
           </React.Fragment>
         );
       })}
       {head && draw < 1 && gaya === "pesawat" ? <Pesawat position={head.p} arah={head.arah} atas={head.atas} ukuran={globe ? 0.32 : ukuranPesawat} /> : null}
-      {head && draw < 1 && gaya !== "pesawat" ? <TitikPin at={head.p} k={1} t={t} px={16} /> : null}
+      {head && draw < 1 && gaya !== "pesawat" ? <TitikPin at={head.p} k={1} t={t} px={16} warna={warnaGaris} /> : null}
       {pts.map((p, i) => {
         const at = globe ? lonLatVec(p.lon, p.lat, R * 1.01) : (() => {
           const [x, z] = worldXZ(p.lon, p.lat);
           return new THREE.Vector3(x, 0.03, z);
         })();
-        const on = ramp(draw * nSeg, i - 0.15, i + 0.1);
+        const onAsli = ramp(draw * nSeg, i - 0.15, i + 0.1);
+        // mode jarak: titik 0 (awal) langsung menyala sejak detik awal, titik akhir sudah tampak lokasinya lalu menyala terang saat garis tiba!
+        const on = isModeJarak ? (i === 0 ? ramp(t, 0.05, 0.35) : Math.max(0.55 * ramp(t, 0.15, 0.48), onAsli)) : onAsli;
         return (
           <React.Fragment key={`p${i}`}>
-            <TitikPin at={at} k={on} t={t + i * 0.35} px={24} />
-            {params.label !== false && namaTitik[i] ? <LabelNegara at={at} nama={namaTitik[i]} warna={TITIK} a3={a3Titik[i]} k={on} jangkar={[0.5, -0.5]} /> : null}
+            <TitikPin at={at} k={on} t={t + i * 0.35} px={24} warna={warnaGaris} />
+            {params.label !== false && namaTitik[i] ? <LabelNegara at={at} nama={namaTitik[i]} warna={warnaGaris} a3={a3Titik[i]} k={on} jangkar={[0.5, -0.5]} /> : null}
           </React.Fragment>
         );
       })}
+      {pelatJarakPos && nilaiJarak > 0 ? (
+        <LabelJarak3D at={pelatJarakPos} teks={`↔ ${formatSkala(nilaiJarak, satuanJarak)}`} sub={subJarak} warna={warnaGaris} k={ramp(draw, 0.25, 0.62)} />
+      ) : null}
     </>
   );
   return (
     <GeoPanggung shots={shots} pal={pal} hud={params.hud} dur={dur} floor={globe ? -3.2 : -0.005} arahan={arahan} radiusBola={R} batasLihat={globe ? null : LIHAT_DUNIA}>
       {globe ? (
-        <GlobeFoto negara={st.d[0] as Negara[]} sorot={NO_SOROT} fokus={mid} putar={(t - dur / 2) * 0.02} accent={accent} radius={R} angkat={0} periksa={lines.flatMap((l) => l.ll)}>
+        <GlobeFoto negara={st.d[0] as Negara[]} sorot={sorotNeg} warnaSorot={warnaSorot} label={false} fokus={mid} putar={(t - dur / 2) * 0.02} accent={accent} radius={R} angkat={0} periksa={lines.flatMap((l) => l.ll)}>
           {routes}
         </GlobeFoto>
       ) : (
         <>
-          <PetaSatelit negara={st.d[0] as Negara[]} sorot={NO_SOROT} naik={0} accent={accent} />
+          <PetaSatelit negara={st.d[0] as Negara[]} sorot={sorotNeg} warnaSorot={warnaSorot} label={false} naik={sorotNeg.length ? ramp(t, 0.25, 1.0) : 0} accent={accent} />
           {routes}
         </>
       )}
@@ -834,7 +888,7 @@ export const PetaData: React.FC<CineProps> = ({ dur, params = {} }) => {
     }),
     [isi],
   );
-  const mats = useMemo(() => bars.map((b) => new THREE.MeshStandardMaterial({ color: b.it.col, emissive: b.it.col, emissiveIntensity: 0.35, roughness: 0.45, metalness: 0.08 })), [bars]);
+  const mats = useMemo(() => bars.map((b) => bahanNegara3D(b.it.col, { emissive: 0.28, roughness: 0.44, metalness: 0.06 })), [bars]);
   const fokus = useMemo(() => {
     if (!isi) return null;
     if (params.fokus) return pusatNegara(wajib(isi.negara, String(params.fokus)));

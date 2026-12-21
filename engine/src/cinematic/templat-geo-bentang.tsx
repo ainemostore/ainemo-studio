@@ -150,7 +150,7 @@ const cariTargetLuas = (negaraList: Negara[], negaraParam: string, lokasi: strin
 /** tekstur sorot luas resolusi tinggi (4096×2048) di atas permukaan bola Bumi nyata */
 const luasTexCache = new Map<string, THREE.CanvasTexture>();
 const buatLuasTex = (semua: Negara[], target: Negara[], warnaIsi: string) => {
-  const key = `luas-v6:${target.map((x) => x.a3).join(",")}|${warnaIsi}`;
+  const key = `luas-v7-bersih:${target.map((x) => x.a3).join(",")}|${warnaIsi}`;
   const hit = luasTexCache.get(key);
   if (hit) return hit;
   const W = 4096;
@@ -170,23 +170,25 @@ const buatLuasTex = (semua: Negara[], target: Negara[], warnaIsi: string) => {
           else ctx.lineTo(X(lon), Y(lat));
         });
   };
-  // garis batas tipis seluruh dunia untuk konteks skala global
+  const tgtSet = new Set(target.map((x) => x.a3 + x.n));
+  // garis batas tipis gelap transparan di negara latar (0 garis putih!)
   for (const x of semua) {
+    if (tgtSet.has(x.a3 + x.n)) continue;
     path(x);
-    ctx.strokeStyle = "rgba(220, 238, 255, 0.22)";
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = "rgba(8, 22, 42, 0.24)";
+    ctx.lineWidth = 1.2;
     ctx.stroke();
   }
-  // sorotan bercahaya wilayah target (Opsi A)
+  // sorotan warna bersih wilayah target (GARIS_PUTIH_NEGARA = false: 0 garis putih!)
   for (const x of target) {
     path(x);
-    ctx.globalAlpha = 0.42;
+    ctx.shadowColor = warnaIsi;
+    ctx.shadowBlur = 10;
+    ctx.globalAlpha = 0.56;
     ctx.fillStyle = warnaIsi;
     ctx.fill("evenodd");
+    ctx.shadowBlur = 0;
     ctx.globalAlpha = 1;
-    ctx.strokeStyle = "#fff4d1";
-    ctx.lineWidth = 4.5;
-    ctx.stroke();
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -258,8 +260,6 @@ export const BandingLuas: React.FC<CineProps> = ({ dur, params = {} }) => {
     if (!negaraList) return null;
     const tgt = cariTargetLuas(negaraList, negaraParam, lokasi);
     const sorotTex = buatLuasTex(negaraList, tgt.target, aksen);
-    // garis batas pesisir 3D menyala mengelilingi kontur asli daratan (Opsi B)
-    const batasUtama = batasBolaGeo(tgt.target.map((x) => x.g), R * 1.007);
 
     // tentukan 2 titik bentang melintang nyata untuk garis ukur geodesik (Opsi B)
     let ujungA: LL;
@@ -306,7 +306,7 @@ export const BandingLuas: React.FC<CineProps> = ({ dur, params = {} }) => {
       }
     }
 
-    return { ...tgt, sorotTex, batasUtama, ujungA, ujungB, bentangKm, ptsBusur, batasBanding, namaBanding };
+    return { ...tgt, sorotTex, ujungA, ujungB, bentangKm, ptsBusur, batasBanding, namaBanding };
   }, [negaraList, negaraParam, lokasi, aksen, bandingParam, bentangMinta]);
 
   // bangun kurva busur ukur progresif sesuai `p`
@@ -320,7 +320,6 @@ export const BandingLuas: React.FC<CineProps> = ({ dur, params = {} }) => {
 
   const mats = useMemo(
     () => ({
-      batasUtama: new THREE.LineBasicMaterial({ color: "#fff6d6", transparent: true, opacity: 0.95, depthWrite: false }),
       batasBanding: new THREE.LineBasicMaterial({ color: SIAN, transparent: true, opacity: 0.95, depthWrite: false }),
       busur: new THREE.MeshBasicMaterial({ color: SIAN, toneMapped: false }),
       titik: new THREE.MeshBasicMaterial({ color: "#ffffff", toneMapped: false }),
@@ -372,14 +371,11 @@ export const BandingLuas: React.FC<CineProps> = ({ dur, params = {} }) => {
   return (
     <PanggungBumi shots={shots} floor={-3.2} hud={params.hud && typeof params.hud === "object" ? (params.hud as HudIsi) : null} dur={dur} arahan={arahan} radiusBola={R} batasLihat={null} tanpaBlur>
       <BumiNyata tex={texBumi} fokus={info.fokus} rot={rotGlobe} sun={sunLuas} radius={R} awanGeser={t * 0.0012} malam={0.45}>
-        {/* Opsi A: lapisan sorotan poligon asli daratan di atas foto satelit bumi */}
+        {/* Opsi A: lapisan sorotan poligon asli daratan di atas foto satelit bumi (0 garis putih!) */}
         <mesh renderOrder={5}>
           <sphereGeometry args={[R * 1.004, 160, 112]} />
-          <meshBasicMaterial map={info.sorotTex} transparent opacity={0.88 * ramp(t, 0.1, 0.6)} depthWrite={false} toneMapped />
+          <meshBasicMaterial map={info.sorotTex} transparent opacity={0.9 * ramp(t, 0.1, 0.6)} depthWrite={false} toneMapped />
         </mesh>
-
-        {/* Opsi B: garis batas pesisir 3D bercahaya mengelilingi kontur asli daratan */}
-        <lineSegments geometry={info.batasUtama} material={mats.batasUtama} renderOrder={7} />
 
         {/* sapuan gelombang pindai luas di permukaan asli wilayah */}
         <mesh position={ptPusat} quaternion={qPusat} renderOrder={8}>

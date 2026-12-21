@@ -17,9 +17,11 @@ import { ISO_A2 } from "./iso-a2.ts";
 
 /** warna negara berurutan (negara pertama = emas, lalu kontras jelas satu sama lain) */
 export const PALET_NEGARA = ["#ffb347", "#ff5c8a", "#4f8bff", "#5fe08a", "#b28dff", "#ff7a45", "#f5e050", "#ff9ad5"];
-/** warna titik, pin & garis rute (berbeda dari semua warna negara) */
+/** warna titik, pin & garis rute umum (berbeda dari semua warna negara) */
 export const TITIK = "#3ee8ff";
 export const TITIK_INTI = "#eaffff";
+/** warna baku garis pengukur jarak antar kota/negara (`dim-jarak-peta`, keputusan pemilik 2026-12-21): merah terang putus-putus kontras di semua medan */
+export const WARNA_GARIS_JARAK = "#ff3b4e";
 
 /** peta warna a3 → warna; urut sesuai daftar; params.warna {"Indonesia":"#hex"} menimpa (kunci nama atau kode) */
 export const warnaNegara = (a3s: string[], timpa?: Record<string, string>, cari?: (q: string) => string | null): Record<string, string> => {
@@ -193,6 +195,98 @@ export const LabelNegara: React.FC<{ at: THREE.Vector3 | [number, number, number
   // muncul: pudar + membesar sedikit DI TEMPAT (tidak bergeser)
   const pop = 0.92 + 0.08 * Math.min(1, k);
   return <sprite material={mat} position={at as THREE.Vector3} center={new THREE.Vector2(jangkar[0], jangkar[1])} scale={[sx * pop, sy * pop, 1]} renderOrder={40} />;
+};
+
+// ------------------------------------------------------------------ lencana jarak berjangkar dunia (lengket di tengah busur!)
+const jarakCache = new Map<string, { tex: THREE.CanvasTexture; w: number; h: number }>();
+const jarakTex = (teks: string, sub: string, warna: string) => {
+  const key = `j:${teks}|${sub}|${warna}|${fontSiap ? 1 : 0}`;
+  const hit = jarakCache.get(key);
+  if (hit) return hit;
+  const H = sub ? 132 : 92;
+  const meas = document.createElement("canvas").getContext("2d")!;
+  meas.font = `800 54px "Plus Jakarta Sans", Inter, Arial, sans-serif`;
+  const tw = meas.measureText(teks).width;
+  meas.font = `700 28px "JetBrains Mono", monospace`;
+  const sw = sub ? meas.measureText(sub).width : 0;
+  const W = Math.ceil(36 + Math.max(tw, sw) + 34);
+  const cv = document.createElement("canvas");
+  cv.width = W;
+  cv.height = H;
+  const c = cv.getContext("2d")!;
+  // pelat gelap tegas beraksen warna garis jarak (merah putus-putus) — tajam & bebas kedip
+  c.fillStyle = "rgba(8, 13, 24, 0.88)";
+  c.beginPath();
+  c.roundRect(3, 3, W - 6, H - 6, 18);
+  c.fill();
+  c.strokeStyle = warna;
+  c.globalAlpha = 0.65;
+  c.lineWidth = 3;
+  c.stroke();
+  c.globalAlpha = 1;
+  // pita aksen kiri
+  c.fillStyle = warna;
+  c.beginPath();
+  c.roundRect(14, 16, 8, H - 32, 4);
+  c.fill();
+  c.fillStyle = "#ffffff";
+  c.font = `800 54px "Plus Jakarta Sans", Inter, Arial, sans-serif`;
+  c.textBaseline = "alphabetic";
+  c.fillText(teks, 34, sub ? 66 : 64);
+  if (sub) {
+    c.fillStyle = "#e6eef8";
+    c.font = `700 28px "JetBrains Mono", monospace`;
+    c.fillText(sub, 34, 106);
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const out = { tex, w: W, h: H };
+  jarakCache.set(key, out);
+  return out;
+};
+
+/**
+ * Lencana angka jarak 3D (`↔ 5.200 KM`, `↔ 2.500 KM`) yang MENEMPEL LENGKET langsung di titik 3D tengah busur jarak:
+ * ukuran piksel layar tetap konstan, anti-potong tepi kiri/kanan, `depthTest: false` anti-tertutup, dan TIDAK PERNAH
+ * lepas atau berpindah menjauh ke negara lain saat kamera bergerak!
+ */
+export const LabelJarak3D: React.FC<{
+  at: THREE.Vector3 | [number, number, number];
+  teks: string;
+  sub?: string;
+  warna?: string;
+  k: number;
+  tinggiPx?: number;
+  /** jangkar vertikal: default -0.18 = duduk sedikit di atas titik busur (positif = lebih turun) */
+  jangkarY?: number;
+}> = ({ at, teks, sub = "", warna = WARNA_GARIS_JARAK, k, tinggiPx = 44, jangkarY = -0.22 }) => {
+  const size = useThree((s) => s.size);
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
+  const L = jarakTex(teks, sub, warna);
+  const mat = useMemo(
+    () => new THREE.SpriteMaterial({ map: L.tex, transparent: true, depthWrite: false, depthTest: false, sizeAttenuation: false, toneMapped: false }),
+    [L],
+  );
+  if (k <= 0.001) return null;
+  mat.opacity = Math.min(1, k);
+  const p5 = camera.projectionMatrix.elements[5] || 1;
+  const p0 = camera.projectionMatrix.elements[0] || 1;
+  const skala = size.height / 1920;
+  const hPx = tinggiPx * (sub ? 1.38 : 1) * skala;
+  const sy = (2 * hPx) / size.height / p5;
+  const sx = (2 * hPx * (L.w / L.h)) / size.width / p0;
+  // penjaga tepi kiri/kanan matematis eksak: LabelJarak3D MUSTAHIL terpotong tepi 9:16 meski berada di ujung layar!
+  const v = Array.isArray(at) ? new THREE.Vector3(at[0], at[1], at[2]) : at.clone();
+  const ndc = v.project(camera);
+  const wNdc = Math.max(0.05, (2 * hPx * (L.w / L.h)) / Math.max(1, size.width));
+  let cx = 0.5;
+  const kanan = ndc.x + (1 - cx) * wNdc;
+  if (kanan > 0.93) cx = Math.min(0.98, 1 - (0.93 - ndc.x) / wNdc);
+  const kiri = ndc.x - cx * wNdc;
+  if (kiri < -0.93) cx = Math.max(0.02, (ndc.x + 0.93) / wNdc);
+  const pop = 0.92 + 0.08 * Math.min(1, k);
+  return <sprite material={mat} position={at as THREE.Vector3} center={new THREE.Vector2(cx, jangkarY)} scale={[sx * pop, sy * pop, 1]} renderOrder={48} />;
 };
 
 // ------------------------------------------------------------------ titik (pin) gaya baru

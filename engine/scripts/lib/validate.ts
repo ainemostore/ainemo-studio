@@ -235,6 +235,17 @@ export const validateProject = (opts: {
       }
     }
     if (hitKamus > 0) info.push(`kamus visual realita 3D: ${hitKamus} kecocokan kata→wujud nyata terpantau di ${res.scenes.length} adegan`);
+    // GARIS_PUTIH_NEGARA = false (keputusan pemilik 2026-12-21): tolak garis batas putih melayang pada negara 3D berwarna di adegan kustom
+    if (pribadiSrc && /borderGeo\s*\(/.test(pribadiSrc) && /extrude\s*\(/.test(pribadiSrc)) {
+      const mPutih = pribadiSrc.match(
+        /<lineBasicMaterial[^>]*color=["'](#(?:fff(?:[0-9a-f]{3})?|f[89a-f][e-f][0-9a-f][c-f][0-9a-f]|e[0-9a-f]f[89a-f]ff|dbf7ff|f0e6ff)|white)["']|LineBasicMaterial\s*\(\s*\{[^}]*color\s*:\s*["'](#(?:fff(?:[0-9a-f]{3})?|f[89a-f][e-f][0-9a-f][c-f][0-9a-f]|e[0-9a-f]f[89a-f]ff|dbf7ff|f0e6ff)|white)["']/i,
+      );
+      if (mPutih) {
+        errors.push(
+          `pribadi/${p.slug}.tsx: terdeteksi garis putih pada poligon negara 3D (${mPutih[0].slice(0, 72)}…) — melanggar GARIS_PUTIH_NEGARA = false! Hapus semua <lineSegments> outline putih pada negara 3D yang diwarnai dan gunakan bahanNegara3D(warnaHex) dari "./geo.tsx".`,
+        );
+      }
+    }
   }
   // aturan layar penuh: setiap adegan memakai set lingkungan (otomatis bila tidak ditulis)
   const setCount = new Map<string, number>();

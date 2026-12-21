@@ -18,7 +18,7 @@ import * as THREE from "three";
 import { angkaID, HudData, type HudIsi } from "./hud-geo.tsx";
 import { clamp01, easeInOut, glowTex, ramp, rnd } from "./look.ts";
 import { Backdrop, Camera, CineCanvas, useSec, type CamKey } from "./stage.tsx";
-import { useSutradara, type ArahanFn } from "./sutradara.tsx";
+import { periksaLonjakanKamera, qaSekali, useSutradara, type ArahanFn } from "./sutradara.tsx";
 import { temaById } from "../scene/buku-visual.ts";
 
 // ------------------------------------------------------------------ utilitas satuan & angka
@@ -1157,6 +1157,15 @@ export const KabutAlam: React.FC<{ color: string; near: number; far: number }> =
   return null;
 };
 
+const PengawasKameraAlam: React.FC<{ arahan?: ArahanFn | null; dur: number }> = ({ arahan, dur }) => {
+  const { id = "?" } = useSutradara();
+  useMemo(() => {
+    const err = periksaLonjakanKamera(arahan, dur, 30);
+    if (err) qaSekali(`cam-patah:${id}`, `adegan "${id}": ${err}`);
+  }, [arahan, dur, id]);
+  return null;
+};
+
 /**
  * PANGGUNG DUNIA NYATA 3D (Geografi v6):
  * Langit atmosfer penuh sesuai bioma + kabut horizon (`THREE.Fog`) + pencahayaan matahari luar ruang sinematik
@@ -1218,6 +1227,7 @@ export const PanggungAlam: React.FC<{
       }
     >
       <Camera shots={shots} shake={renderAman ? 0.05 : 0.1} halus dur={dur} arahan={arahan} />
+      <PengawasKameraAlam arahan={arahan} dur={dur} />
       <KabutAlam color={fogCol} near={fogNear} far={fogFar} />
       <Backdrop top={skyTop} bottom={skyBot} glow={skyGlow} />
       <ambientLight intensity={0.32} color={pal.hemiSky} />

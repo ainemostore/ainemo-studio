@@ -10,7 +10,9 @@
 import React, { createContext, useContext, useMemo } from "react";
 import * as THREE from "three";
 import type { GerakGeo, RencanaAdegan, TransisiGeo } from "../scene/rencana-geo.ts";
+import { periksaLonjakanKamera } from "../scene/kamera-halus.ts";
 import { HUD_HEADER } from "./hud-geo.tsx";
+export { periksaLonjakanKamera };
 
 export type Pose = { pos: THREE.Vector3; look: THREE.Vector3; fov: number; roll: number; up: THREE.Vector3 };
 export type ArahanFn = (t: number) => Pose;
@@ -336,35 +338,51 @@ export const bingkaiPeta = (pts: THREE.Vector3[], o: Orientasi, aman: Aman, minT
     return best;
   }
   if (!batas) return solve(oTop);
-  // tahap 3: tegak & lurus pun masih lewat kutub → geser oy mulus (18 iterasi); bila masih gagal, perbesar isi mulus 18 iterasi
+  // tahap 3: tegak & lurus pun masih lewat kutub → tentukan arah geser SECARA DETERMINISTIK dari posisi lintang subjek
+  // (bukan dari flip biner sinar atas/bawah yang bisa membalik +1↔-1 mendadak di sekitar khatulistiwa seperti Indonesia/Brasil!)
   const lurus = oTop;
   const bL = solve(lurus);
   pasang(kam, bL.pos, bL.look, lurus.fov, lurus.roll);
-  const tanda = sinar(0, 1).z < batas.zMin ? -1 : 1;
-  const maks0 = Math.max(0, (1 - lurus.isi) / 2);
-  const penuh0 = lolos({ ...lurus, oy: tanda * maks0 });
-  if (penuh0) {
-    let lo = 0;
-    let hi = maks0;
-    let best = penuh0;
-    for (let i = 0; i < 18; i++) {
-      const mid = (lo + hi) / 2;
-      const b = lolos({ ...lurus, oy: tanda * mid });
-      if (b) {
-        hi = mid;
-        best = b;
-      } else lo = mid;
+  const zTengahPeta = (batas.zMin + batas.zMax) * 0.5;
+  const zSubjek = pts.reduce((a, p) => a + p.z, 0) / Math.max(1, pts.length);
+  const jauhDariKhatulistiwa = Math.abs(zSubjek - zTengahPeta) > 0.25;
+  // di khatulistiwa (Indonesia/Brasil/Kongo): JANGAN lempar subjek ke atas/bawah — langsung dekatkan `isi` simetris di tengah (oy = 0)!
+  const tanda = !jauhDariKhatulistiwa ? 0 : zSubjek < zTengahPeta ? -1 : 1;
+  const hAman = Math.max(0.01, aman.y1 - aman.y0);
+  const ruangNyata =
+    tanda < 0
+      ? Math.max(0, (bL.kotak.y0 - aman.y0) / hAman)
+      : tanda > 0
+        ? Math.max(0, (aman.y1 - bL.kotak.y1) / hAman)
+        : 0;
+  const maks0 = tanda === 0 ? 0 : Math.min(0.42, Math.max((1 - lurus.isi) / 2, ruangNyata * 0.92));
+  if (maks0 > 0) {
+    const penuh0 = lolos({ ...lurus, oy: tanda * maks0 });
+    if (penuh0) {
+      let lo = 0;
+      let hi = maks0;
+      let best = penuh0;
+      for (let i = 0; i < 18; i++) {
+        const mid = (lo + hi) / 2;
+        const b = lolos({ ...lurus, oy: tanda * mid });
+        if (b) {
+          hi = mid;
+          best = b;
+        } else lo = mid;
+      }
+      return best;
     }
-    return best;
   }
-  const penuh1 = lolos({ ...lurus, isi: 1, oy: 0 });
+  const oyMaks1 = tanda === 0 ? 0 : tanda * Math.min(0.4, ruangNyata * 0.9);
+  const penuh1 = lolos({ ...lurus, isi: 1, oy: oyMaks1 });
   if (penuh1) {
     let lo = lurus.isi;
     let hi = 1;
     let best = penuh1;
     for (let i = 0; i < 18; i++) {
       const mid = (lo + hi) / 2;
-      const b = lolos({ ...lurus, isi: mid, oy: tanda * Math.max(0, (1 - mid) / 2) });
+      const oyMid = tanda === 0 ? 0 : tanda * Math.min(0.4, Math.max((1 - mid) / 2, ruangNyata * 0.9));
+      const b = lolos({ ...lurus, isi: mid, oy: oyMid });
       if (b) {
         hi = mid;
         best = b;
@@ -373,7 +391,7 @@ export const bingkaiPeta = (pts: THREE.Vector3[], o: Orientasi, aman: Aman, minT
     return best;
   }
   // mustahil (subjek terlalu tinggi untuk peta 9:16): tampilan terbaik — pengawas mencatat [QA] tepi peta
-  return solve({ ...lurus, isi: 1, oy: 0 });
+  return solve({ ...lurus, isi: 1, oy: oyMaks1 });
 };
 
 /** titik garis negara (lon/lat → dunia lewat `ke`), diringkas ke ±`maks` titik */
@@ -466,7 +484,10 @@ export const useArahan = (subjek: THREE.Vector3[] | null, opsi: OpsiArahan): Ara
           if (opsi.subjekAkhir && opsi.subjekAkhir.length && m > 0.6) {
             const w = halus((m - 0.6) / 0.4);
             const b2 = bingkaiPeta(opsi.subjekAkhir, o, aman, opsi.minTinggi ?? 0.01, opsi.batas);
-            b = { ...b, pos: b.pos.clone().lerp(b2.pos, w), look: b.look.clone().lerp(b2.look, w), muat: w < 0.5 ? b.muat : b2.muat, kotak: w < 0.5 ? b.kotak : b2.kotak };
+            // 100% kontinu tanpa snap mendadak (keputusan pemilik 2026-12-21: larang gerakan kamera patah-patah!)
+            const posM = b.pos.clone().lerp(b2.pos, w);
+            const lookM = b.look.clone().lerp(b2.look, w);
+            b = { ...b, pos: posM, look: lookM, muat: w < 0.5 ? b.muat : b2.muat, kotak: w < 0.5 ? b.kotak : b2.kotak };
           }
         }
       } else if (opsi.subjekAkhir && opsi.subjekAkhir.length) {

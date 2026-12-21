@@ -12,7 +12,7 @@ import { LangitBumi } from "./langit-bumi.tsx";
 import { glowTex, ramp, rnd } from "./look.ts";
 import { Backdrop, Camera, CineCanvas, Dots, useSec, type CamKey } from "./stage.tsx";
 import { useThree } from "@react-three/fiber";
-import { ISI_GLOBE_MIN, periksaTepiPeta, qaSekali, tinggiBolaDiLayar, useSutradara, type ArahanFn, type BatasLihat } from "./sutradara.tsx";
+import { ISI_GLOBE_MIN, periksaLonjakanKamera, periksaTepiPeta, qaSekali, tinggiBolaDiLayar, useSutradara, type ArahanFn, type BatasLihat } from "./sutradara.tsx";
 import { temaById } from "../scene/buku-visual.ts";
 
 /**
@@ -21,10 +21,15 @@ import { temaById } from "../scene/buku-visual.ts";
  *  - adegan peta: tepi & sudut layar tidak boleh menatap langit/cakrawala atau melewati tepi peta/kutub.
  * Temuan → `[QA] …` → gerbang still/storyboard/render menolak. Selama larut-silang (0,25 dtk awal & ekor) tidak diperiksa.
  */
-export const PengawasGeo: React.FC<{ globe: boolean; r: number; batas?: BatasLihat | null }> = ({ globe, r, batas }) => {
+export const PengawasGeo: React.FC<{ globe: boolean; r: number; batas?: BatasLihat | null; arahan?: ArahanFn | null }> = ({ globe, r, batas, arahan = null }) => {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const t = useSec();
   const { dur, mulaiDtk = 0, id = "?" } = useSutradara();
+  // cek kelancaran lintasan kamera 1× per adegan (tangkap gerakan patah-patah / snap sebelum render penuh!)
+  useMemo(() => {
+    const errCam = periksaLonjakanKamera(arahan, dur, 30);
+    if (errCam) qaSekali(`cam-patah:${id}`, `adegan "${id}": ${errCam}`);
+  }, [arahan, dur, id]);
   if (t < 0.25 || t > dur - 0.02) return null;
   camera.updateMatrixWorld(true);
   if (globe) {
@@ -122,8 +127,8 @@ export const PanggungBumi: React.FC<{
         </>
       }
     >
-      <Camera shots={shots} shake={renderAman ? 0.05 : 0.12} halus arahan={arahan} />
-      <PengawasGeo globe={globe} r={radiusBola} batas={batasLihat} />
+      <Camera shots={shots} shake={renderAman ? 0.05 : 0.12} halus dur={dur} arahan={arahan} />
+      <PengawasGeo globe={globe} r={radiusBola} batas={batasLihat} arahan={arahan} />
       <Bidang mode={globe ? 1 : 0} r={radiusBola} />
       <ambientLight intensity={globe ? 0.05 : 0.18} />
       <hemisphereLight args={["#b8d4f0", "#3a2a18", globe ? 0.1 : 0.75]} />
