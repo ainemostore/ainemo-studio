@@ -13,7 +13,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { ENGINE, PUBLIC } from "./paths.ts";
 import { glMode } from "./mesin.ts";
-import { analyzeCoverage } from "./coverage.ts";
+import { analyzeCoverage, MAX_BLANK_CELLS_ANGKASA } from "./coverage.ts";
 
 export const BUNDLE_DIR = join(ENGINE, ".bundle");
 
@@ -67,6 +67,8 @@ export const renderStills = async (opts: {
   autoPulihKosong?: boolean;
   /** kalibrasi khusus Studio Geografi (laut/peta/langit berwarna valid tidak memicu retry palsu) */
   geo?: boolean;
+  /** frame milik templat Mesin Langit (langit hitam berbintang wajar) → tidak dipotret ulang karena "kosong" */
+  angkasa?: (frame: number) => boolean;
   log: (s: string) => void;
 }) => {
   mkdirSync(opts.outDir, { recursive: true });
@@ -116,7 +118,7 @@ export const renderStills = async (opts: {
           if (pulihKosong && coba < 3) {
             try {
               const cv = analyzeCoverage(file, { geo: !!opts.geo });
-              if (cv.blankCells >= 40) {
+              if (cv.blankCells >= (opts.angkasa?.(frame) ? MAX_BLANK_CELLS_ANGKASA + 1 : 40)) {
                 opts.log(`  ↻ [Self-Healing] frame ${frame} terpotret kosong sesaat (${cv.blankCells}/144 sel) — memotret ulang otomatis (${coba + 1}/3)…`);
                 await tidur(450);
                 continue;

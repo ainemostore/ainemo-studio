@@ -46,13 +46,15 @@ export const CATEGORIES = {
   "Sejarah & Rekonstruksi": { style: "lowpoly", mood: "sinematik" },
   // kategori lama studio Geografi — tetap dikenali untuk proyek lama, tidak lagi ditawarkan (pemilik 2026-12-16)
   "Geografi & Fakta Dunia": { style: "lowpoly", mood: "megah-petualangan" },
-  // 6 kategori studio Geografi 3D Maps (pemilik 2026-12-16): topik wajib lulus "uji peta" (styles/geografi-3d/STYLE.md)
+  // kategori studio Geografi 3D Maps (pemilik 2026-12-16; ke-7 Antariksa 2026-12-22): topik wajib lulus "uji peta" (styles/geografi-3d/STYLE.md)
   "Negara & Perbatasan Unik": { style: "lowpoly", mood: "twist-misterius" },
   "Perbandingan Ukuran & Skala": { style: "lowpoly", mood: "kagum-ambient" },
   "Rute & Jalur Dunia": { style: "lowpoly", mood: "megah-petualangan" },
   "Peta Data & Statistik": { style: "lowpoly", mood: "percaya-diri" },
   "Tempat Ekstrem & Flyover": { style: "lowpoly", mood: "megah-petualangan" },
   "Sejarah di Peta": { style: "lowpoly", mood: "sinematik" },
+  // kategori ke-7 Geografi (pemilik 2026-12-22): planet, orbit, Bulan, Matahari, galaksi, komet, satelit — Mesin Langit
+  "Antariksa & Tata Surya": { style: "lowpoly", mood: "kagum-ambient" },
   // 4 kategori studio Anatomi 3D (pemilik 2026-12-17) — menggantikan "Tubuh & Medis (X-Ray)" (tetap untuk proyek lama)
   "Organ & Cara Kerja Tubuh": { style: "combo", mood: "tenang-positif" },
   "Penyakit & Pertahanan Tubuh": { style: "combo", mood: "twist-misterius" },

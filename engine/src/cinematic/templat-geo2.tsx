@@ -394,7 +394,10 @@ const UkuranAsliNegara: React.FC<CineProps> = ({ dur, params = {} }) => {
     };
     const geser = intiNegara(base.A).map((poly) => poly.map((ring) => ring.map(([lon, lat]) => {
       const ll = toLL(geserBola(unit({ lat, lon }), base.b0, base.b1));
-      return [ll.lon, ll.lat];
+      let lonU = ll.lon;
+      while (lonU - base.tB.lon > 180) lonU -= 360;
+      while (lonU - base.tB.lon < -180) lonU += 360;
+      return [lonU, ll.lat];
     })));
     const pts = titikSubjek(geser, ke, 220);
     if (base.B) pts.push(...titikSubjek(intiNegara(base.B), ke, 220));
@@ -417,17 +420,28 @@ const UkuranAsliNegara: React.FC<CineProps> = ({ dur, params = {} }) => {
       const bk = basisBola({ lat: latK, lon: lonK });
       const pts = base.intiUnit.map((u) => {
         const ll = toLL(geserBola(u, base.b0, bk));
-        const [x, y] = merc(ll.lon, ll.lat);
+        // cegah lonjakan ±360° antimeridian pada negara sangat lebar (mis. Rusia) agar lintasan kamera 100% mulus kontinu!
+        let lonU = ll.lon;
+        while (lonU - lonK > 180) lonU -= 360;
+        while (lonU - lonK < -180) lonU += 360;
+        const [x, y] = merc(lonU, ll.lat);
         return new THREE.Vector3(x, 0.05, -y);
       });
-      if (!base.B && kk >= 0.999) pts.push(new THREE.Vector3(base.b[0], 0.05, base.b[1]));
       return pts;
     };
   }, [base, tTibaCam]);
-  // lintas benua untuk negara kecil (mis. Inggris → Kalimantan): kamera sedikit menjauh secara sinematik di puncak terbang
-  // agar konteks benua terlihat jelas & laju geser peta tetap mulus di 30 fps (anti-strobing / anti-kedip)
+  // lintas benua untuk negara kecil (mis. Inggris → Kalimantan): kamera sedikit menjauh secara sinematik di puncak terbang;
+  // untuk negara sangat besar (mis. Rusia), batasi isiTerbang agar bingkai Mercator tidak melebihi batas kutub & bebas lonjakan kamera!
   const jarakTerbang = base ? Math.hypot(base.dLon, base.my1 - base.my0) : 0;
-  const isiTerbang = Math.min(0.62, 0.24 + Math.max(0, jarakTerbang - 30) * 0.0045);
+  const lebarAsal = useMemo(() => {
+    if (!base) return 10;
+    const pts = intiNegara(base.A).flatMap((p) => p[0]);
+    const xs = pts.map((p) => merc(p[0], p[1])[0]);
+    const ys = pts.map((p) => merc(p[0], p[1])[1]);
+    return Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  }, [base]);
+  const skalaKecil = Math.max(0.06, Math.min(1, 1 - Math.max(0, lebarAsal - 1.6) / 3.2));
+  const isiTerbang = Math.min(0.62, 0.24 + Math.max(0, jarakTerbang - 30) * 0.0045) * skalaKecil;
   const arahan = useArahan(subjek, { jenis: "peta", hud: !!params.hud, isiKali: 0.95, batas: BATAS_MERCATOR, subjekPada, isiTerbang, subjekAkhir: base?.B ? subjekTujuan : null, pindahMulai: 0.9, pindahSelesai: tTibaCam });
   const kecualiBatas = useMemo(() => (base ? (base.B ? [base.A, base.B] : [base.A]) : NO_SOROT), [base]);
   if (!base || !moving || !benderaSiap) return null;

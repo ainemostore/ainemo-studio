@@ -24,6 +24,9 @@ export type Andalan = {
   perlu: string[];
   /** kapan andalan ini dipakai (panduan AI & studio) */
   untuk: string;
+  /** dimensi narasi yang memang bisa dijawab andalan ini (Polisi Logika Dimensi, periksa-geo.ts) — untuk Mesin Langit hanya
+   *  berlaku bila kalimatnya membahas antariksa (`narasiAntariksa`) */
+  menjawab?: string[];
   /** isi tetap untuk klip uji galeri */
   contoh: Record<string, unknown>;
 };
@@ -106,6 +109,18 @@ const TEMA = {
     gerakPeta: ["miring-dorong", "spiral", "lintas", "crane-turun", "dorong"],
     gerakGlobe: ["globe-dorong", "globe-naik", "globe-melayang"],
   },
+  // Antariksa & Tata Surya (pemilik 2026-12-22): angkasa gelap pekat, matahari keemasan, bintang tajam — selaras Look A
+  langitMalam: {
+    id: "langit-malam",
+    nama: "Langit Malam (angkasa hitam pekat, matahari keemasan)",
+    grade: { lo: [-0.03, 0.004, 0.035], hi: [0.065, 0.028, -0.05], sat: 1.12, kontras: 0.62 },
+    peta: "#ffffff",
+    laut: "#020814",
+    aksen: "#ffb020",
+    eksposur: 1,
+    gerakPeta: ["dorong", "orbit-kanan", "orbit-kiri", "tarik-ungkap"],
+    gerakGlobe: ["globe-orbit", "globe-dorong", "globe-tarik"],
+  },
   perkamen: {
     id: "perkamen",
     nama: "Perkamen Sejarah (sepia, warna pudar)",
@@ -137,6 +152,185 @@ const GIBRALTAR = {
   hudGlobe: { kicker: "Gerbang Laut Tengah", teks: "SELAT GIBRALTAR", sub: "Spanyol · Maroko" },
   hudMedan: { kicker: "Lebar tersempit", angka: 14, satuan: "KM", bar: { kiri: "Samudra Atlantik", kanan: "Laut Tengah" } },
 };
+
+/**
+ * MESIN LANGIT · andalan Antariksa & Tata Surya (pemilik 2026-12-22, TAHAP 1: 4 andalan). Milik kategori ke-7, dan juga
+ * LINTAS-KATEGORI (boleh dipakai video Geografi mana pun, mis. "Rusia vs Pluto" di Perbandingan Ukuran & Skala).
+ * Benda: Matahari, Merkurius, Venus, Bumi, Bulan, Mars, Jupiter, Saturnus, Uranus, Neptunus, Pluto, Charon (antariksa-data.ts).
+ * Tahap 2 (menyusul): gerhana di peta, fase Bulan, musim & sumbu, siang–malam, jejak ISS. Tahap 3: terbang di planet lain,
+ * kawah tumbukan, komet/asteroid/wahana.
+ */
+export const ANDALAN_ANTARIKSA: Andalan[] = [
+  {
+    id: "ant-planet-dekat",
+    nama: "Planet dari dekat",
+    templat: "planet-dekat",
+    jenis: "angkasa",
+    wajib: {},
+    perlu: ["benda"],
+    menjawab: ["LEBAR", "JARAK", "IKLIM_SUHU", "KETINGGIAN", "PERUBAHAN_WAKTU", "LUAS"],
+    untuk: "satu benda langit memenuhi layar dan berputar pelan (tekstur asli NASA); opsional `tempel` {Pluto: \"Rusia\"} = siluet negara asli ditempel di permukaannya dengan UKURAN SEBENARNYA",
+    contoh: { benda: "Pluto", tempel: { Pluto: "Rusia" } },
+  },
+  {
+    id: "ant-deret-ukuran",
+    nama: "Deret ukuran asli",
+    templat: "deret-planet",
+    jenis: "angkasa",
+    wajib: {},
+    perlu: ["benda"],
+    menjawab: ["LEBAR", "LUAS"],
+    untuk: "2–5 benda langit berjajar dengan perbandingan ukuran ASLI (jari-jari km), muncul satu per satu + label nama; opsional `tempel` per benda (negara asli ukuran sebenarnya)",
+    contoh: { benda: ["Bumi", "Pluto"], tempel: { Bumi: "Rusia", Pluto: "Rusia" } },
+  },
+  {
+    id: "ant-orbit",
+    nama: "Orbit Tata Surya",
+    templat: "orbit-tatasurya",
+    jenis: "angkasa",
+    wajib: { jarak: "padat" },
+    perlu: [],
+    menjawab: ["JARAK", "LEBAR"],
+    untuk: "Matahari + orbit planet dengan posisi ASLI pada `tanggal` (persamaan Kepler), planet bergerak `hariPerDetik`; `sorot` = planet yang dibahas (label); `sampai` = planet terluar (bawaan Neptunus, isi Pluto bila dibahas). Jarak orbit dipadatkan (akar) & ukuran planet diperbesar agar terlihat — jangan dipakai untuk membandingkan jarak tanpa narasi menyebutnya",
+    contoh: { sorot: ["Bumi", "Pluto"], sampai: "Pluto", tanggal: "2015-07-14" },
+  },
+  {
+    id: "ant-zoom-kosmik",
+    nama: "Zoom skala kosmik",
+    templat: "zoom-kosmik",
+    jenis: "angkasa",
+    wajib: {},
+    perlu: [],
+    menjawab: ["JARAK", "LEBAR"],
+    untuk: "satu tarikan kamera keluar: Bumi → orbit Bulan (jarak asli) → Tata Surya → Bima Sakti (`sampai`: galaksi | tatasurya) dengan label Bumi, Bulan, Matahari, Bima Sakti",
+    contoh: { sampai: "galaksi" },
+  },
+  // ---- TAHAP 2 (2026-12-22): gerhana matahari — jalur DIHITUNG (`npm run ainemo -- gerhana-data <tanggal>`)
+  {
+    id: "ant-gerhana-jalur",
+    nama: "Jalur gerhana di Bumi",
+    templat: "gerhana-jalur",
+    jenis: "angkasa",
+    wajib: {},
+    perlu: ["gerhana"],
+    menjawab: ["JARAK", "LEBAR"],
+    untuk: "bola Bumi asli + jalur gelap total yang dihitung dari posisi Matahari & Bulan + bayangan inti/penumbra bergerak sesuai jam UT; `dari`/`sampai` \"HH:MM\" UT = potongan jalur yang dibahas kalimat, `sorot` = negara yang DISEBUT (label bendera), `kota` [{nama, lat, lon}] = kota yang disebut, `zoom` = jarak kamera (bawaan 2.6; 1.8 dekat, 4 jauh)",
+    contoh: { gerhana: "2027-08-02", dari: "09:50", sampai: "10:20", sorot: ["Mesir"], kota: [{ nama: "Luxor", lat: 25.69, lon: 32.64 }] },
+  },
+  {
+    id: "ant-gerhana-peta",
+    nama: "Jalur gerhana di peta datar",
+    templat: "gerhana-peta",
+    jenis: "angkasa",
+    wajib: {},
+    perlu: ["gerhana"],
+    menjawab: ["JARAK", "LEBAR"],
+    untuk: "peta datar citra satelit asli dengan jalur gelap total & bayangan bergerak — untuk jalur UTUH, wilayah luas, atau daftar banyak negara (bingkai otomatis dari potongan `dari`/`sampai` + `kota`; jalur yang melewati garis tanggal tetap utuh). `sorot`/`kota` seperti ant-gerhana-jalur",
+    contoh: { gerhana: "2027-08-02", sorot: ["Aljazair", "Tunisia", "Libya", "Mesir"], dari: "08:52", sampai: "09:50" },
+  },
+  {
+    id: "ant-gerhana-langit",
+    nama: "Gerhana dari darat",
+    templat: "gerhana-langit",
+    jenis: "angkasa",
+    wajib: {},
+    perlu: [],
+    menjawab: ["JARAK", "LEBAR", "IKLIM_SUHU"],
+    untuk: "pemandangan dari darat: Bulan bergeser menutup Matahari, langit menggelap & bintang muncul, korona saat total, cincin berlian (`momen`: lengkap | total | masuk | sebagian — sebagian = lokasi di luar jalur, Matahari tidak pernah tertutup penuh)",
+    contoh: { momen: "lengkap" },
+  },
+  // ---- TAHAP 2 lanjutan (2026-12-22): posisi Bumi–Bulan–Matahari & satelit — bisa dirangkai dalam SATU video
+  //      (mis. "Kenapa Ada Siang, Malam, dan Musim?": siang-malam → musim-sumbu → fase-bulan)
+  {
+    id: "ant-siang-malam",
+    nama: "Siang dan malam",
+    templat: "siang-malam",
+    jenis: "angkasa",
+    wajib: {},
+    perlu: [],
+    menjawab: ["IKLIM_SUHU"],
+    untuk: "Matahari di kanan layar, Bumi berputar ke timur dengan garis siang–malam ASLI untuk `waktu` \"YYYY-MM-DDTHH:MM\" (UT) dan lampu kota di sisi malam; `jam` = jam yang dilewati dalam adegan (bawaan 6; kota bergerak dari malam ke siang), `fokus` = negara/{lat,lon} yang dibahas (lintang kamera), `kota` = pin kota yang disebut, `zoom`",
+    contoh: { waktu: "2026-03-20T19:00", jam: 8, fokus: "Indonesia", kota: [{ nama: "Jakarta", lat: -6.2, lon: 106.82 }] },
+  },
+  {
+    id: "ant-musim",
+    nama: "Musim & sumbu Bumi",
+    templat: "musim-sumbu",
+    jenis: "angkasa",
+    wajib: {},
+    perlu: [],
+    menjawab: ["JARAK", "IKLIM_SUHU"],
+    untuk: "Bumi mengelilingi Matahari (posisi asli per tanggal) dengan sumbu miring 23,44° yang selalu menunjuk arah sama; `dari`/`sampai` tanggal, `tandai` tanggal penting (solstis/ekuinoks) sebagai Bumi bayangan berlabel, `dekat: true` = kamera mengikuti Bumi agar belahan yang condong ke Matahari terlihat",
+    contoh: { dari: "2026-03-20", sampai: "2027-03-20", tandai: ["2026-06-21", "2026-12-21"] },
+  },
+  {
+    id: "ant-fase-bulan",
+    nama: "Fase Bulan",
+    templat: "fase-bulan",
+    jenis: "angkasa",
+    wajib: {},
+    perlu: [],
+    menjawab: ["JARAK"],
+    untuk: "atas: diagram orbit Bulan dilihat dari atas (cahaya Matahari dari kiri); bawah: Bulan seperti terlihat dari Bumi dengan bagian terang yang benar + nama fase; `fase` = daftar (baru, sabit, kuartal-awal, cembung, purnama, cembung-akhir, kuartal-akhir, sabit-akhir) atau \"siklus\", `belahan` utara | selatan | khatulistiwa (arah sabit)",
+    contoh: { fase: "siklus", belahan: "khatulistiwa" },
+  },
+  {
+    id: "ant-iss",
+    nama: "Jejak ISS",
+    templat: "jejak-iss",
+    jenis: "angkasa",
+    wajib: {},
+    perlu: [],
+    menjawab: ["KETINGGIAN", "JARAK"],
+    untuk: "ISS (420 km, inklinasi 51,64°, 92,9 menit) mengitari Bumi dan jejak tanahnya bergeser ke barat tiap putaran; `orbit` = jumlah putaran dalam adegan, `mulai` = bujur awal, `kota` = pin kota yang disebut. Posisi ilustratif (bukan data waktu nyata)",
+    contoh: { orbit: 1, mulai: 60, kota: [{ nama: "Jakarta", lat: -6.2, lon: 106.82 }] },
+  },
+  // ---- TAHAP 3 (2026-12-22): menjelajah — data tetap di antariksa-jelajah.tsx (FITUR, KAWAH, KOMET, WAHANA)
+  {
+    id: "ant-terbang-planet",
+    nama: "Terbang di planet lain",
+    templat: "terbang-planet",
+    jenis: "angkasa",
+    wajib: {},
+    perlu: ["benda"],
+    menjawab: ["KETINGGIAN", "JURANG", "KEDALAMAN", "LEBAR", "JARAK", "IKLIM_SUHU"],
+    untuk: "terbang rendah di atas permukaan benda langit (peta NASA + relief & detail prosedural); `dari`/`ke` = {lat,lon} atau nama fitur, `fitur` = fitur yang DISEBUT (pin+label), `tinggi` (bawaan 0.06). Fitur Mars: olympus-mons, valles-marineris, hellas, gale, jezero, tharsis, arsia-mons, kutub-utara (posisi tepat); Bulan/Merkurius ilustratif",
+    contoh: { benda: "Mars", dari: "valles-marineris", ke: "olympus-mons", fitur: ["olympus-mons"] },
+  },
+  {
+    id: "ant-kawah",
+    nama: "Kawah tumbukan",
+    templat: "kawah-tumbukan",
+    jenis: "angkasa",
+    wajib: {},
+    perlu: ["kawah"],
+    menjawab: ["LEBAR", "KEDALAMAN", "JURANG"],
+    untuk: "asteroid jatuh → kilat → gelombang kejut → kawah berdiameter ASLI di bola Bumi; `kawah` = chicxulub | vredefort | sudbury | popigai | manicouagan | barringer atau {nama, lat, lon, diameterKm}; `momen` tumbukan | sekarang",
+    contoh: { kawah: "chicxulub", momen: "tumbukan" },
+  },
+  {
+    id: "ant-komet",
+    nama: "Lintasan komet/asteroid",
+    templat: "lintasan-komet",
+    jenis: "angkasa",
+    wajib: {},
+    perlu: ["benda"],
+    menjawab: ["JARAK", "LEBAR"],
+    untuk: "orbit komet/asteroid (Kepler, digambar di bidang ekliptika) + ekor menjauhi Matahari yang memanjang dekat Matahari; `benda` = halley | hale-bopp | encke | ceres | vesta atau {nama, a, e, peri, tPeri, retro}; `dari`/`sampai` tanggal; `sorot` planet yang disebut",
+    contoh: { benda: "halley", dari: "1985-06-01", sampai: "1986-08-01", sorot: ["Bumi"] },
+  },
+  {
+    id: "ant-wahana",
+    nama: "Lintasan wahana",
+    templat: "lintasan-wahana",
+    jenis: "angkasa",
+    wajib: {},
+    perlu: ["wahana"],
+    menjawab: ["JARAK"],
+    untuk: "wahana melintas antarplanet lewat titik singgah ASLI (planet berada di tempatnya pada tanggal singgah) + label tahun; `wahana` = voyager-1 | voyager-2 | new-horizons atau `singgah` [{benda, tanggal}] + `nama`; `dari`/`sampai` tanggal",
+    contoh: { wahana: "voyager-2" },
+  },
+];
 
 export const BUKU_VISUAL: Record<string, BukuKategori> = {
   "Negara & Perbatasan Unik": {
@@ -364,6 +558,10 @@ export const BUKU_VISUAL: Record<string, BukuKategori> = {
       },
     ],
   },
+  "Antariksa & Tata Surya": {
+    tema: TEMA.langitMalam,
+    andalan: ANDALAN_ANTARIKSA,
+  },
   "Sejarah di Peta": {
     tema: TEMA.perkamen,
     andalan: [
@@ -419,8 +617,8 @@ BUKU_VISUAL["Geografi & Fakta Dunia"] = {
 
 /**
  * KOTAK PERKAKAS DIMENSI SPASIAL LINTAS-KATEGORI (Geografi v6 "Perspektif Dunia Nyata 3D", disetujui pemilik 2026-12-20):
- * 10 andalan pengukuran & dinamika 3D penuh sampai cakrawala (nol kotak diorama, nol lantai grid neon, nol balok pink,
- * nol Auto-Anchor Burj Khalifa/Eiffel/Monas) yang boleh dipakai di SEMUA 6 kategori Geografi.
+ * 11 andalan pengukuran & dinamika 3D penuh sampai cakrawala (nol kotak diorama, nol lantai grid neon, nol balok pink,
+ * nol Auto-Anchor Burj Khalifa/Eiffel/Monas) yang boleh dipakai di SEMUA kategori Geografi.
  */
 export const ANDALAN_DIMENSI: (Andalan & { dimensi: string; kategoriContoh: string })[] = [
   {
@@ -571,7 +769,7 @@ export const cariAndalan = (kategori: string, id: unknown): Andalan | null => {
   if (typeof id !== "string") return null;
   const b = bukuKategori(kategori);
   if (!b) return null;
-  return b.andalan.find((a) => a.id === id) ?? ANDALAN_DIMENSI.find((a) => a.id === id) ?? null;
+  return b.andalan.find((a) => a.id === id) ?? ANDALAN_DIMENSI.find((a) => a.id === id) ?? ANDALAN_ANTARIKSA.find((a) => a.id === id) ?? null;
 };
 
 /** params final adegan: isi AI + params tampilan andalan yang dikunci (andalan menang) */

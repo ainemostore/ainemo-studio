@@ -45,6 +45,16 @@ export const DETAIL_EMPTY_GEO = 1.15;
 /** ukuran minimum wilayah kosong menyambung (8 arah) yang dihitung */
 export const MIN_BLANK_REGION = 4;
 export const MIN_BLANK_REGION_GEO = 6;
+/** maksimal sel di wilayah kosong menyambung per gambar (dari 144) */
+export const MAX_BLANK_CELLS = 8;
+/**
+ * MODE ANGKASA (Gelombang 0A, 2026-12-22): di templat Mesin Langit, langit hitam berbintang adalah isi adegan yang benar — bukan
+ * latar kosong. Yang ditolak hanya frame yang nyaris seluruhnya hitam/mati (> 110 dari 144 sel = benda langitnya tidak tergambar).
+ */
+export const MAX_BLANK_CELLS_ANGKASA = 110;
+/** gerhana-peta = peta datar penuh → tetap memakai aturan peta */
+const TEMPLAT_ANGKASA = new Set(["planet-dekat", "deret-planet", "orbit-tatasurya", "zoom-kosmik", "gerhana-jalur", "gerhana-langit", "siang-malam", "musim-sumbu", "fase-bulan", "jejak-iss", "terbang-planet", "kawah-tumbukan", "lintasan-komet", "lintasan-wahana"]);
+export const isTemplatAngkasa = (cinematic: string | null | undefined): boolean => TEMPLAT_ANGKASA.has(String(cinematic ?? "").replace(/^sinematik /, ""));
 
 export const analyzeCoverage = (pngPath: string, opts: { geo?: boolean } = {}): Coverage => {
   const isGeo = !!opts.geo;
@@ -78,6 +88,9 @@ export const analyzeCoverage = (pngPath: string, opts: { geo?: boolean } = {}): 
       let acc = 0;
       let chromaAcc = 0;
       let lumAcc = 0;
+      let rAcc = 0;
+      let gAcc = 0;
+      let bAcc = 0;
       let n = 0;
       for (let y = r * CH; y < (r + 1) * CH; y++)
         for (let x = c * CW; x < (c + 1) * CW; x++) {
@@ -89,6 +102,9 @@ export const analyzeCoverage = (pngPath: string, opts: { geo?: boolean } = {}): 
             const bb = rgb[o + 2];
             chromaAcc += Math.max(rr, gg, bb) - Math.min(rr, gg, bb);
             lumAcc += buf[y * W + x];
+            rAcc += rr;
+            gAcc += gg;
+            bAcc += bb;
           }
           n++;
         }
@@ -100,6 +116,10 @@ export const analyzeCoverage = (pngPath: string, opts: { geo?: boolean } = {}): 
         const avgLum = lumAcc / n;
         // permukaan laut biru / siluet negara berwarna hidup bukan area kosong (void/frame rusak selalu gelap atau abu datar)
         if (avgChroma >= 24 && avgLum >= 22) isEmpty = false;
+        // LAUT GELAP Look A (Gelombang 0A, 2026-12-22): teal tua bertekstur (R ≈ 0, G ≈ 0,3–0,85 × B, detail halus > 0,2). Bidang warna
+        // rata (detail 0), void hitam, dan langit malam biru murni (G ≈ 0) TETAP dianggap kosong.
+        const [mr, mg, mb] = [rAcc / n, gAcc / n, bAcc / n];
+        if (isEmpty && d >= 0.2 && mb >= 18 && mr <= 0.25 * mb && mg >= 0.3 * mb && mg <= 0.85 * mb) isEmpty = false;
       }
       if (isEmpty) {
         empty++;

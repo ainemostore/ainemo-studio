@@ -548,7 +548,7 @@ const advHintHtml = (styleId, catVal, fmtVal, alurVal, titleVal) => {
   const topikHtml = catAuto
     ? `Otomatis (${st.kategori.length} kategori ${esc(st.nama)})`
     : `<b>${esc(catVal)}</b>`;
-  // Studio Geografi 3D fokus murni 6 Kategori (keputusan pemilik 2026-12-21: tanpa dropdown Format & Alur cerita)
+  // Studio Geografi 3D fokus murni pada kategorinya (keputusan pemilik 2026-12-21: tanpa dropdown Format & Alur cerita)
   if (styleId === "geografi-3d") {
     const musikGeo = catObj?.mood ? `<b>${esc(catObj.mood)}</b> (dari Kategori)` : `ikut mood Kategori yang dipilih AI`;
     return [
@@ -754,7 +754,7 @@ const renderNewNaskah = (keep = null) => {
           <label class="opt"><span>🗣 Gaya bahasa</span><select name="bahasa">${bahasaOptions()}</select></label>
         </div>
         <details class="adv-opts" id="adv-opts">
-          <summary><span>⚙ Sesuaikan detail (opsional)</span><small id="adv-summary">${isGeoStudio ? "Kategori: Otomatis (6 kategori Geografi)" : "Kategori: Otomatis · Format: Otomatis · Cerita beneran"}</small></summary>
+          <summary><span>⚙ Sesuaikan detail (opsional)</span><small id="adv-summary">${isGeoStudio ? "Kategori: Otomatis (7 kategori Geografi)" : "Kategori: Otomatis · Format: Otomatis · Cerita beneran"}</small></summary>
           <div class="adv-inner">
             <div class="composer-opts">
               <label class="opt"><span>🗂 Kategori</span><select name="category">${catOptions()}</select></label>

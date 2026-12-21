@@ -261,23 +261,25 @@ export const cocokkanKamusVisual = (teks: string | null | undefined): EntriKamus
   return KAMUS_VISUAL_NYATA.filter((e) => e.pola.test(teks));
 };
 
+/** aturan yang selalu ikut di prompt AI — setiap id WAJIB ada di KAMUS_VISUAL_NYATA (dijaga `uji-pemeriksa`; dulu 5 id salah ketik hilang diam-diam) */
+export const PRIORITAS_KAMUS: string[] = [
+  "jarak-antar-kota-negara",
+  "perbandingan-ukuran-negara",
+  "luas-negara-benua",
+  "negara-diwarnai-3d-bersih",
+  "proyeksi-distorsi-peta",
+  "pegunungan-nongol",
+  "air-surut-mengering",
+  "palung-jurang-dalam",
+  "lempeng-tektonik-subduksi",
+  "paparan-pulau-menyatu",
+  "ketinggian-gunung",
+  "perbandingan-objek-eksplisit",
+];
+
 /** Ringkasan padat Kamus Visual Realita 3D untuk disuntikkan otomatis ke prompt ketiga mesin AI (`ui.ts`) */
 export const ringkasanKamusUntukPrompt = (): string => {
-  const prioritas = [
-    "jarak-antar-kota-negara",
-    "perbandingan-ukuran-negara",
-    "luas-negara-benua",
-    "negara-diwarnai-3d-bersih",
-    "proyeksi-distorsi-peta",
-    "pegunungan-nongol",
-    "air-surut-kering",
-    "palung-jurang-curam",
-    "lempeng-subduksi-patahan",
-    "paparan-jembatan-darat",
-    "gunung-ketinggian",
-    "perbandingan-objek-eksplisit",
-  ];
-  const terpilih = prioritas
+  const terpilih = PRIORITAS_KAMUS
     .map((id) => KAMUS_VISUAL_NYATA.find((e) => e.id === id))
     .filter((e): e is EntriKamusVisual => Boolean(e));
   return (

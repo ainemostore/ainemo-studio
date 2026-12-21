@@ -29,7 +29,7 @@ import { clamp01, glowTex, ramp, rnd } from "./look.ts";
 import { Backdrop, CineCanvas, Dots, useSec } from "./stage.tsx";
 import type { CineProps } from "./templates.tsx";
 import { PengawasGeo } from "./panggung-bumi.tsx";
-import { useSutradara } from "./sutradara.tsx";
+import { periksaLonjakanKamera, qaSekali, skalaKamera, useSutradara } from "./sutradara.tsx";
 import { temaById } from "../scene/buku-visual.ts";
 import { narasiButuhGarisRute } from "../scene/periksa-geo.ts";
 
@@ -85,29 +85,41 @@ const MatahariMedan: React.FC<{ span: number; color?: string; intensity?: number
  *  - fase medan: lintasan spline berparameter PANJANG BUSUR (kecepatan tetap), tanpa ease di titik tengah;
  *    hanya awal sedikit lebih cepat (meneruskan momentum tukikan) dan ujung melandai halus.
  */
-const KameraTerbang: React.FC<{
-  t: number;
-  cut: number;
-  jalur: { pos: THREE.CatmullRomCurve3; look: THREE.CatmullRomCurve3; fov: [number, number]; sDari: (t: number) => number } | null;
-}> = ({ t, cut, jalur }) => {
-  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
-  let p: THREE.Vector3;
-  let l: THREE.Vector3;
-  let fov: number;
+type JalurTerbang = { pos: THREE.CatmullRomCurve3; look: THREE.CatmullRomCurve3; fov: [number, number]; sDari: (t: number) => number } | null;
+/** pose kamera terbang-bumi sebagai fungsi waktu murni (dipakai kamera & pengawas anti-patah) */
+const poseTerbang = (t: number, cut: number, jalur: JalurTerbang): { p: THREE.Vector3; l: THREE.Vector3; fov: number } => {
   if (t < cut || !jalur) {
     const u = clamp01(t / cut);
     const k = Math.pow(u, 1.7); // makin cepat
     // globe besar sejak frame pertama (pemeriksa nomor 2: ≥ 80 % tinggi layar): mulai 9,0 → menukik ke 2,75
     const d = Math.exp(Math.log(9.0) + (Math.log(2.75) - Math.log(9.0)) * k);
-    p = new THREE.Vector3(0.35 * (1 - k), 0.25 * (1 - k) + 0.08, d);
-    l = new THREE.Vector3(0, 0, Math.max(0, d - 3.2) * 0.0 + (d < 4 ? (4 - d) * 0.95 : 0));
-    fov = 30 + 6 * k;
-  } else {
-    const f = jalur.sDari(t);
-    p = jalur.pos.getPointAt(f);
-    l = jalur.look.getPointAt(f);
-    fov = jalur.fov[0] + (jalur.fov[1] - jalur.fov[0]) * f;
+    return { p: new THREE.Vector3(0.35 * (1 - k), 0.25 * (1 - k) + 0.08, d), l: new THREE.Vector3(0, 0, d < 4 ? (4 - d) * 0.95 : 0), fov: 30 + 6 * k };
   }
+  const f = jalur.sDari(t);
+  return { p: jalur.pos.getPointAt(f), l: jalur.look.getPointAt(f), fov: jalur.fov[0] + (jalur.fov[1] - jalur.fov[0]) * f };
+};
+/**
+ * PENGAWAS KAMERA terbang-bumi (Gelombang 0A, 2026-12-22): fase globe & fase medan diperiksa TERPISAH — perpindahan di `cut`
+ * memang potongan yang tertutup awan, bukan sentakan.
+ */
+const PengawasTerbang: React.FC<{ cut: number; dur: number; jalur: JalurTerbang }> = ({ cut, dur, jalur }) => {
+  const { id = "?" } = useSutradara();
+  useMemo(() => {
+    const cek = (mulai: number, lama: number) => {
+      const arahan = (tt: number) => {
+        const x = poseTerbang(mulai + tt, cut, jalur);
+        return { pos: x.p, look: x.l };
+      };
+      return periksaLonjakanKamera(arahan, lama, 30, skalaKamera(arahan, lama));
+    };
+    const err = cek(0, cut - 0.02) ?? (jalur ? cek(cut, dur - cut) : null);
+    if (err) qaSekali(`cam-patah:${id}`, `adegan "${id}": ${err}`);
+  }, [cut, dur, jalur, id]);
+  return null;
+};
+const KameraTerbang: React.FC<{ t: number; cut: number; jalur: JalurTerbang }> = ({ t, cut, jalur }) => {
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
+  const { p, l, fov } = poseTerbang(t, cut, jalur);
   const dist = p.distanceTo(l);
   camera.userData.focus = dist;
   const sh = 0.0035 * dist;
@@ -301,6 +313,7 @@ export const TerbangBumi: React.FC<CineProps> = ({ dur, params = {}, say }) => {
       }
     >
       <KameraTerbang t={t} cut={cut} jalur={jalur} />
+      <PengawasTerbang cut={cut} dur={dur} jalur={jalur} />
       {/* fase globe: bola ≥ 80 % tinggi layar; fase medan = terbang rendah mengikuti rute dengan bioma alam asli */}
       {!diMedan ? <PengawasGeo globe r={2} /> : null}
       {/* kabut cakrawala lembut sesuai bioma (melarutkan tepi jauh ke langit secara alami) */}

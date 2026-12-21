@@ -14,6 +14,7 @@ import { Line2 } from "three/examples/jsm/lines/Line2.js";
 import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { ISO_A2 } from "./iso-a2.ts";
+import { lookGelap, warnaTetap } from "./look-geo.ts";
 
 /** warna negara berurutan (negara pertama = emas, lalu kontras jelas satu sama lain) */
 export const PALET_NEGARA = ["#ffb347", "#ff5c8a", "#4f8bff", "#5fe08a", "#b28dff", "#ff7a45", "#f5e050", "#ff9ad5"];
@@ -34,7 +35,8 @@ export const warnaNegara = (a3s: string[], timpa?: Record<string, string>, cari?
   let i = 0;
   for (const a3 of a3s) {
     if (out[a3]) continue;
-    out[a3] = own[a3] ?? PALET_NEGARA[i % PALET_NEGARA.length];
+    // look A (uji coba): satu negara = satu warna TETAP di seluruh video
+    out[a3] = own[a3] ?? (lookGelap() ? warnaTetap(a3) : PALET_NEGARA[i % PALET_NEGARA.length]);
     i++;
   }
   return out;
@@ -189,7 +191,8 @@ export const LabelNegara: React.FC<{ at: THREE.Vector3 | [number, number, number
   const p5 = camera.projectionMatrix.elements[5] || 1;
   const p0 = camera.projectionMatrix.elements[0] || 1;
   const skala = size.height / 1920;
-  const hPx = tinggiPx * (sub ? 1.32 : 1) * skala;
+  // look A (uji coba): label 1,7× lebih besar agar terbaca di layar HP
+  const hPx = tinggiPx * (sub ? 1.32 : 1) * skala * (lookGelap() ? 1.7 : 1);
   const sy = (2 * hPx) / size.height / p5;
   const sx = (2 * hPx * (L.w / L.h)) / size.width / p0;
   // muncul: pudar + membesar sedikit DI TEMPAT (tidak bergeser)
@@ -273,7 +276,7 @@ export const LabelJarak3D: React.FC<{
   const p5 = camera.projectionMatrix.elements[5] || 1;
   const p0 = camera.projectionMatrix.elements[0] || 1;
   const skala = size.height / 1920;
-  const hPx = tinggiPx * (sub ? 1.38 : 1) * skala;
+  const hPx = tinggiPx * (sub ? 1.38 : 1) * skala * (lookGelap() ? 1.6 : 1);
   const sy = (2 * hPx) / size.height / p5;
   const sx = (2 * hPx * (L.w / L.h)) / size.width / p0;
   // penjaga tepi kiri/kanan matematis eksak: LabelJarak3D MUSTAHIL terpotong tepi 9:16 meski berada di ujung layar!

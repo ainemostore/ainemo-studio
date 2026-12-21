@@ -4,6 +4,7 @@
  * Modul tanpa ketergantungan ke geo.tsx/bumi.tsx (dipakai keduanya).
  */
 import { useEffect, useState } from "react";
+import { lookGelap } from "./look-geo.ts";
 import { cancelRender, continueRender, delayRender, staticFile } from "remotion";
 import * as THREE from "three";
 
@@ -376,6 +377,12 @@ export const teksturLaut = (mat: THREE.MeshStandardMaterial, opts: { paksa?: boo
   const cerah = opts.cerah ?? 0;
   const skala = opts.skala ?? 6;
   const kuat = opts.kuat ?? 1;
+  // UJI COBA look A (sinematik gelap): laut teal tua, tanpa kontur & grid, kilau halus
+  const gelapA = lookGelap() ? 1 : 0;
+  if (gelapA) {
+    mat.roughness = 0.3;
+    mat.metalness = 0.25;
+  }
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vWPosL;")
@@ -442,9 +449,19 @@ float fL(vec2 p, float fw){
   // laut sangat dalam (citra hampir hitam) diangkat ke biru samudra bertekstur → tidak ada wilayah gelap kosong (pemilik 2026-12-17)
   float gelapL = 1. - smoothstep(.02, .1, dot(diffuseColor.rgb, vec3(.3,.55,.15)));
   diffuseColor.rgb += (vec3(.012, .048, .11) * (.5 + .85 * dalam + .55 * (bat - .5)) + aksen) * gelapL * lautL * ${cerah.toFixed(2)};
+  if (${gelapA}.0 > .5) {
+    // LOOK A: laut = gradasi kedalaman teal tua (dangkal sedikit lebih terang di landas pantai citra), TANPA kontur & grid
+    float terangCitra = smoothstep(.04, .3, dot(cL, vec3(.25,.6,.15)));
+    float kedalaman = clamp(.55 * dalam + .25 * bat + .2 * (1. - terangCitra), 0., 1.);
+    vec3 lautDalam = vec3(.006, .036, .058);
+    vec3 lautDangkal = vec3(.02, .16, .2);
+    vec3 lautA = mix(lautDangkal, lautDalam, smoothstep(.25, .85, kedalaman));
+    lautA += vec3(.0, .05, .06) * terangCitra * .8;
+    diffuseColor.rgb = mix(diffuseColor.rgb, lautA, lautL);
+  }
 }`,
       );
   };
-  mat.customProgramCacheKey = () => `laut-atlas-${paksa}-${skala}-${kuat}-${cerah}-${gelap}`;
+  mat.customProgramCacheKey = () => `laut-atlas-${paksa}-${skala}-${kuat}-${cerah}-${gelap}-${gelapA}`;
   return mat;
 };

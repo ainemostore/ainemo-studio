@@ -16,6 +16,7 @@
 - Peta Data & Statistik: lowpoly, percaya-diri
 - Tempat Ekstrem & Flyover: lowpoly, megah-petualangan
 - Sejarah di Peta: lowpoly, sinematik
+- Antariksa & Tata Surya: lowpoly, kagum-ambient
 - Psikologi & Kebiasaan: flat3d, lembut-reflektif
 - Makanan & Gizi: flat3d, hangat-ceria
 - Uang & Ekonomi: isometric, percaya-diri

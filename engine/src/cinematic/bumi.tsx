@@ -8,6 +8,7 @@
  * Citra Bumi diunduh otomatis saat pertama dipakai ke public/geo/bumi (scripts/lib/bumi-data.ts). Semua animasi dari frame.
  */
 import { useThree } from "@react-three/fiber";
+import { lookGelap } from "./look-geo.ts";
 import React, { useEffect, useMemo, useState } from "react";
 import { cancelRender, continueRender, delayRender, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import * as THREE from "three";
@@ -96,7 +97,7 @@ const VERT_BOLA = `
   }`;
 
 const FRAG_BUMI = `
-  uniform sampler2D uSiang; uniform sampler2D uMalam; uniform sampler2D uAwan; uniform sampler2D uLaut; uniform sampler2D uRelief;
+  uniform sampler2D uSiang; uniform sampler2D uMalam; uniform sampler2D uAwan; uniform sampler2D uLaut; uniform sampler2D uRelief; uniform float uLautA;
   uniform vec3 uSun; uniform float uAwanGeser; uniform float uMalamK; uniform float uBump;
   varying vec2 vUv; varying vec3 vN; varying vec3 vW;
   void main(){
@@ -125,6 +126,8 @@ const FRAG_BUMI = `
     float fres = pow(1.0 - max(dot(N, V), 0.0), 4.0);
     col += vec3(1.0, 0.86, 0.62) * spec * 0.9;
     col += vec3(0.10, 0.22, 0.45) * fres * laut * siang * 0.9;
+    // UJI COBA look A (sinematik gelap): samudra di bola bumi teal tua, bukan biru terang
+    col = mix(col, col * vec3(0.36, 0.7, 0.74), laut * uLautA);
     // garis senja hangat
     float senja = smoothstep(0.25, 0.0, abs(nl - 0.02));
     col = mix(col, col * vec3(1.35, 0.78, 0.45) + vec3(0.05, 0.015, 0.0), senja * 0.55);
@@ -203,6 +206,7 @@ export const BumiNyata: React.FC<BumiProps> = ({ tex, fokus, sun, radius = 2, pu
         uMalam: { value: tex.malam },
         uAwan: { value: tex.awan },
         uLaut: { value: tex.laut },
+        uLautA: { value: lookGelap() ? 0.8 : 0 },
         uRelief: { value: tex.relief },
         uSun: { value: new THREE.Vector3() },
         uAwanGeser: { value: 0 },

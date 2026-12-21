@@ -3,6 +3,7 @@
  * Tidak ada teks lain — sesuai brief, satu-satunya teks adalah subtitle.
  */
 import type { Caption } from "@remotion/captions";
+import { lookGelap } from "../cinematic/look-geo.ts";
 import React, { useEffect, useMemo, useState } from "react";
 import { AbsoluteFill, Img, cancelRender, continueRender, delayRender, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { FONT_INTER, FONT_JAKARTA } from "../fonts.ts";
@@ -145,6 +146,8 @@ export const Subtitles: React.FC<{ captions: Caption[] }> = ({ captions }) => {
   const pageFrame = frame - Math.round((page.startMs / 1000) * fps);
   const enter = spring({ frame: pageFrame, fps, config: { damping: 14, stiffness: 220, mass: 0.5 } });
 
+  // UJI COBA look Geografi A (belum di-ACC)
+  const A = lookGelap();
   return (
     <AbsoluteFill style={{ pointerEvents: "none" }}>
       <div
@@ -159,11 +162,12 @@ export const Subtitles: React.FC<{ captions: Caption[] }> = ({ captions }) => {
           textAlign: "center",
           fontFamily: jakarta,
           fontWeight: 800,
-          fontSize: SUBTITLE.fontSize,
-          lineHeight: 1.15,
-          letterSpacing: -0.3,
+          fontSize: A ? 50 : SUBTITLE.fontSize,
+          lineHeight: A ? 1.14 : 1.15,
+          letterSpacing: A ? -0.2 : -0.3,
           // spasi lebar: outline + kata aktif yang membesar tidak boleh menelan celah antarkata
-          wordSpacing: 16,
+          wordSpacing: A ? 0 : 16,
+          textTransform: undefined,
         }}
       >
         {page.tokens.map((tk, i) => {
@@ -181,16 +185,19 @@ export const Subtitles: React.FC<{ captions: Caption[] }> = ({ captions }) => {
                 style={{
                   position: "relative",
                   display: "inline-block",
-                  transform: `scale(${1 + pop * 0.06}) translateY(${-pop * 3}px)`,
+                  transform: `scale(${1 + pop * (A ? 0.08 : 0.06)}) translateY(${-pop * (A ? 4 : 3)}px)`,
+                  // look A: jarak tetap di sisi kata (kata aktif yang membesar tidak menelan spasi)
+                  margin: A ? "0 0.11em" : undefined,
+                  transformOrigin: "50% 60%",
                 }}
               >
                 {/* lapis dasar: outline tebal + bayangan, tanpa kotak latar */}
                 <span
                   style={{
-                    color: spoken ? SUBTITLE.spoken : SUBTITLE.color,
-                    WebkitTextStroke: `${SUBTITLE.strokeW}px ${SUBTITLE.stroke}`,
+                    color: A ? "#ffffff" : spoken ? SUBTITLE.spoken : SUBTITLE.color,
+                    WebkitTextStroke: `${A ? SUBTITLE.strokeW + 1 : SUBTITLE.strokeW}px ${A ? "#05080d" : SUBTITLE.stroke}`,
                     paintOrder: "stroke fill",
-                    textShadow: "0 6px 16px rgba(0,0,0,0.42)",
+                    textShadow: A ? "0 8px 22px rgba(0,0,0,0.75), 0 0 2px rgba(0,0,0,0.9)" : "0 6px 16px rgba(0,0,0,0.42)",
                   }}
                 >
                   {text}

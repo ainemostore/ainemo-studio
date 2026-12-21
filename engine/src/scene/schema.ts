@@ -165,6 +165,8 @@ export type SceneSpec = z.infer<typeof sceneSchema>;
 
 export const projectSchema = z.object({
   title: z.string().min(3),
+  /** UJI COBA look Geografi (pemilik 2026-12-21, belum di-ACC): "sinematik-gelap" = look A; kosong = tampilan sekarang */
+  lookGeo: z.enum(["standar", "sinematik-gelap"]).optional(),
   slug: z.string().regex(/^[a-z0-9-]+$/, "slug huruf kecil, angka, tanda minus"),
   category: z.enum(CATEGORY_NAMES),
   style: z.enum(STYLES).optional(),

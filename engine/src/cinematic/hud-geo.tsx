@@ -6,6 +6,7 @@
  * Plus <TembusAwan>: kamera menembus lapisan awan (transisi dari angkasa ke medan tanpa potongan terlihat).
  */
 import React from "react";
+import { lookGelap } from "./look-geo.ts";
 import { AbsoluteFill } from "remotion";
 import { FONT_JAKARTA, FONT_MONO } from "../fonts.ts";
 import { clamp01, easeInOut, rnd } from "./look.ts";
@@ -90,7 +91,7 @@ export const HudData: React.FC<{ isi: HudIsi; muncul: number; hitung: number; ac
       />
       <div data-qa-hud="" data-qa-label="" style={{ position: "absolute", left: 72, right: 72, maxWidth: 880, top: 168, opacity: m, transform: `translateX(${slide}px)`, color: "#fff" }}>
         {isi.kicker ? (
-          <div style={{ fontFamily: mono, fontWeight: 700, fontSize: 22, letterSpacing: "0.24em", color: accent, textTransform: "uppercase", marginBottom: 11, textShadow: "0 3px 14px rgba(0,0,0,.8)" }}>
+          <div style={{ fontFamily: mono, fontWeight: 700, fontSize: lookGelap() ? 30 : 22, letterSpacing: "0.24em", color: accent, textTransform: "uppercase", marginBottom: 11, textShadow: "0 3px 14px rgba(0,0,0,.8)" }}>
             <span style={{ display: "inline-block", width: 26, height: 3, background: accent, verticalAlign: "middle", marginRight: 13, transform: "translateY(-3px)" }} />
             {isi.kicker}
           </div>
@@ -99,7 +100,7 @@ export const HudData: React.FC<{ isi: HudIsi; muncul: number; hitung: number; ac
           <span style={{ fontFamily: jakarta, fontWeight: 800, fontSize: fsBesar, lineHeight: 1.02, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.02em", overflowWrap: "break-word" }}>{besar}</span>
           {isi.satuan ? <span style={{ fontFamily: jakarta, fontWeight: 800, fontSize: fsSatuan, lineHeight: 1.05, color: accent, letterSpacing: "0.01em" }}>{isi.satuan}</span> : null}
         </div>
-        {isi.sub ? <div style={{ fontFamily: mono, fontWeight: 500, fontSize: 22, letterSpacing: "0.1em", color: "rgba(240,245,252,.9)", marginTop: 13, maxWidth: 840, textTransform: "uppercase", textShadow: "0 3px 14px rgba(0,0,0,.82)" }}>{isi.sub}</div> : null}
+        {isi.sub ? <div style={{ fontFamily: mono, fontWeight: 500, fontSize: lookGelap() ? 30 : 22, letterSpacing: "0.1em", color: "rgba(240,245,252,.9)", marginTop: 13, maxWidth: 840, textTransform: "uppercase", textShadow: "0 3px 14px rgba(0,0,0,.82)" }}>{isi.sub}</div> : null}
         {isi.bar ? (
           <div style={{ marginTop: 22, width: 480 }}>
             <div style={{ position: "relative", height: 4, background: "rgba(255,255,255,.18)" }}>

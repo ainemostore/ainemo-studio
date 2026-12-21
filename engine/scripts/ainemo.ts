@@ -12,7 +12,7 @@ import { tailSec, type CaptionWord, type Manifest, type ProjectSpec } from "../s
 import { resolveProject } from "../src/scene/timing.ts";
 import { buildTexts, paketSchema, readCredits, readSources, writePaket } from "./lib/paket.ts";
 import { downloadAsset, downloadSketchfab, searchAssets, searchSketchfab } from "./lib/assets.ts";
-import { analyzeCoverage, coverageProblem } from "./lib/coverage.ts";
+import { analyzeCoverage, coverageProblem, isTemplatAngkasa, MAX_BLANK_CELLS, MAX_BLANK_CELLS_ANGKASA } from "./lib/coverage.ts";
 import { alignToScript, dedupeOverlaps, narrationText, readJson, readNarration, transcribeVoice } from "./lib/captions.ts";
 import { generateMusic } from "./lib/music.ts";
 import { catatRiwayatHook, checkGaya, GAYA_LABEL, POLA_HOOK } from "./lib/gaya-bahasa.ts";
@@ -70,7 +70,7 @@ for (let i = 0; i < rest.length; i++) {
  */
 const activityFile = (() => {
   const slug = pos[0];
-  if (!slug || !/^[a-z0-9-]+$/.test(slug) || ["new", "catalog", "sfx", "music-test", "demo", "asset", "asset-search", "cek-mesin", "geo-data", "uji-transisi", "pratinjau-transisi", "bersih"].includes(cmd ?? "")) return null;
+  if (!slug || !/^[a-z0-9-]+$/.test(slug) || ["new", "catalog", "sfx", "music-test", "demo", "asset", "asset-search", "cek-mesin", "geo-data", "gerhana-data", "uji-transisi", "pratinjau-transisi", "bersih"].includes(cmd ?? "")) return null;
   return join(proj(slug).build, "activity.log");
 })();
 const activity = (line: string) => {
@@ -304,8 +304,11 @@ const reportQa = (items: string[], file: string) => {
   return items.length;
 };
 
-/** aturan layar penuh: maksimal sel di wilayah kosong menyambung per still (dari 144 sel 120×120 px) */
-const MAX_BLANK_CELLS = 8;
+/** frame (± 2, untuk cek kedip) yang termasuk adegan templat Mesin Langit */
+const frameAngkasa = (meta: { frame: number; style: string }[] | null) => {
+  const set = new Set((meta ?? []).filter((m) => isTemplatAngkasa(m.style)).flatMap((m) => [m.frame, m.frame + 1, m.frame + 2]));
+  return (f: number) => set.has(f);
+};
 
 const reportCoverage = (files: string[], meta: { frame: number; id: string; set: string; style: string }[] | null, reportPath?: string, isGeo = false) => {
   let bad = 0;
@@ -315,9 +318,10 @@ const reportCoverage = (files: string[], meta: { frame: number; id: string; set:
     const m = meta?.[i];
     const tag = m ? `adegan "${m.id}" (${m.style}, set ${m.set}) f${m.frame}` : basename(f);
     const prob = coverageProblem(cv);
+    const batas = isGeo && isTemplatAngkasa(m?.style) ? MAX_BLANK_CELLS_ANGKASA : MAX_BLANK_CELLS;
     const frameNo = m?.frame ?? Number(/f(\d+)\.png$/.exec(f)?.[1] ?? NaN);
-    entries.push({ file: basename(f), frame: Number.isFinite(frameNo) ? frameNo : null, id: m?.id ?? null, style: m?.style ?? null, set: m?.set ?? null, ok: cv.blankCells <= MAX_BLANK_CELLS, blank: cv.blankCells, problem: prob });
-    if (cv.blankCells > MAX_BLANK_CELLS) {
+    entries.push({ file: basename(f), frame: Number.isFinite(frameNo) ? frameNo : null, id: m?.id ?? null, style: m?.style ?? null, set: m?.set ?? null, ok: cv.blankCells <= batas, blank: cv.blankCells, problem: prob });
+    if (cv.blankCells > batas) {
       bad++;
       log(`✖ ${tag}: LATAR KOSONG — ${prob}`);
       log(`    peta (. = kosong): ${cv.map.join(" ")}`);
@@ -692,7 +696,7 @@ const runCommand = async () => {
         outDir: p.stills,
         prefix: styleFlag(),
         scale: Number(flags.scale ?? 0.5),
-        geo: isGeoStill,
+        geo: isGeoStill, angkasa: frameAngkasa(meta),
         log,
       });
       log(`✔ ${r.files.length} still di ${p.stills}`);
@@ -704,7 +708,7 @@ const runCommand = async () => {
         const dirK = join(p.build, "kedip-still");
         const lanjut = meta.flatMap((m) => [m.frame + 1, m.frame + 2]);
         log(`• cek kedip: ${lanjut.length} frame tambahan (2 per adegan)…`);
-        const rk = await renderStills({ serveUrl, compId: "Ainemo", inputProps: { slug, style: styleFlag() }, frames: lanjut, outDir: dirK, prefix: "k", scale: Number(flags.scale ?? 0.5), geo: isGeoStill, log: () => {} });
+        const rk = await renderStills({ serveUrl, compId: "Ainemo", inputProps: { slug, style: styleFlag() }, frames: lanjut, outDir: dirK, prefix: "k", scale: Number(flags.scale ?? 0.5), geo: isGeoStill, angkasa: frameAngkasa(meta), log: () => {} });
         let nK = 0;
         const temuanStill: { id: string; frame: number; posisi: string[] }[] = [];
         meta.forEach((m, i) => {
@@ -744,7 +748,7 @@ const runCommand = async () => {
       rmSync(dir, { recursive: true, force: true });
       mkdirSync(dir, { recursive: true });
       const isGeoSb = studioSlug(slug) === "geografi-3d";
-      const r = await renderStills({ serveUrl, compId: "Ainemo", inputProps: { slug, style: styleFlag() }, frames: meta.map((m) => m.frame), outDir: dir, prefix: "sb", scale: Number(flags.scale ?? 0.25), geo: isGeoSb, log });
+      const r = await renderStills({ serveUrl, compId: "Ainemo", inputProps: { slug, style: styleFlag() }, frames: meta.map((m) => m.frame), outDir: dir, prefix: "sb", scale: Number(flags.scale ?? 0.25), geo: isGeoSb, angkasa: frameAngkasa(meta), log });
       reportQa(r.qa, join(dir, "qa.json"));
       // cek layar penuh tiap gambar storyboard (aturan sama dengan gerbang render; sadar-peta untuk Geografi)
       const kosongSb = reportCoverage(r.files, meta, join(dir, "report.json"), isGeoSb);
@@ -756,7 +760,7 @@ const runCommand = async () => {
         const dirKsb = join(dir, "kedip-cek");
         const ekstra = tengah.flatMap((m) => [m.frame + 1, m.frame + 2]);
         log(`• cek kedip storyboard: ${ekstra.length} frame berurutan (2 per adegan)…`);
-        const rks = await renderStills({ serveUrl, compId: "Ainemo", inputProps: { slug, style: styleFlag() }, frames: ekstra, outDir: dirKsb, prefix: "ks", scale: Number(flags.scale ?? 0.25), geo: isGeoSb, log: () => {} });
+        const rks = await renderStills({ serveUrl, compId: "Ainemo", inputProps: { slug, style: styleFlag() }, frames: ekstra, outDir: dirKsb, prefix: "ks", scale: Number(flags.scale ?? 0.25), geo: isGeoSb, angkasa: frameAngkasa(meta), log: () => {} });
         const temuanSb: { id: string; frame: number; posisi: string[] }[] = [];
         tengah.forEach((m, i) => {
           const pos = kedipDariGambar(r.files[i * 3 + 1], rks.files[i * 2], rks.files[i * 2 + 1]);
@@ -915,7 +919,7 @@ const runCommand = async () => {
             outDir: join(p.build, "coverage"),
             prefix: "cek",
             scale: 0.25,
-            geo: isGeoR,
+            geo: isGeoR, angkasa: frameAngkasa(meta),
             log: () => {},
           });
           const bad = reportCoverage(chk.files, meta, join(p.build, "coverage", "report.json"), isGeoR);
@@ -1128,6 +1132,16 @@ const runCommand = async () => {
       for (const [id, it] of Object.entries(g?.item ?? {})) log(`  ${id.padEnd(22)} ${it.status.padEnd(8)} ${it.ssim.join(" / ")} ${it.qa.join(" · ")}`);
       const gg = gerbangGaleri();
       log(gg ? `! ${gg}` : "✔ galeri uji lulus untuk mesin ini");
+      break;
+    }
+    case "gerhana-data": {
+      // Mesin Langit tahap 2 (2026-12-22): hitung jalur gerhana matahari → engine/public/antariksa/gerhana/<tanggal>.json
+      const tgl = pos[0];
+      if (!tgl || !/^\d{4}-\d{2}-\d{2}$/.test(tgl)) throw new Error("pakai: npm run ainemo -- gerhana-data <YYYY-MM-DD>");
+      const { buatDataGerhana } = await import("./lib/gerhana-data.ts");
+      const r = await buatDataGerhana(tgl);
+      const jam = (ms: number) => new Date(ms).toISOString().slice(11, 19);
+      log(`✔ gerhana ${r.jenis} ${tgl}: puncak ${jam(r.puncak.t)} UT di ${r.puncak.lat.toFixed(2)}°, ${r.puncak.lon.toFixed(2)}° · totalitas terlama ${Math.floor(r.durasiMaksDtk / 60)} mnt ${Math.round(r.durasiMaksDtk % 60)} dtk · lebar jalur maks. ${r.lebarMaksKm} km · ${r.titik} titik → ${r.file}`);
       break;
     }
     case "geo-data": {

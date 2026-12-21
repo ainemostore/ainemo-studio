@@ -23,6 +23,8 @@ export const periksaLonjakanKamera = (
   arahan: ((t: number) => PoseKamera) | null | undefined,
   dur: number,
   fps = 30,
+  /** skala dunia adegan (jarak kamera wajar ÷ ±6 unit). 1 = panggung peta/alam; adegan rapat (terbang di planet, zoom gerhana) < 1 */
+  skala = 1,
 ): string | null => {
   if (!arahan || dur < 0.8) return null;
   const dt = 1 / Math.max(15, fps);
@@ -54,10 +56,10 @@ export const periksaLonjakanKamera = (
   const medPos = med(dPos);
   const medLook = med(dLook);
   for (let i = 1; i < dPos.length - 1; i++) {
-    const refPos = Math.max(medPos, (dPos[i - 1] + dPos[i + 1]) * 0.5, 0.025);
-    const refLook = Math.max(medLook, (dLook[i - 1] + dLook[i + 1]) * 0.5, 0.025);
-    const snapPos = dPos[i] > Math.max(0.22, refPos * 4.2) && dPos[i] > dPos[i - 1] * 3.0;
-    const snapLook = dLook[i] > Math.max(0.22, refLook * 4.2) && dLook[i] > dLook[i - 1] * 3.0;
+    const refPos = Math.max(medPos, (dPos[i - 1] + dPos[i + 1]) * 0.5, 0.025 * skala);
+    const refLook = Math.max(medLook, (dLook[i - 1] + dLook[i + 1]) * 0.5, 0.025 * skala);
+    const snapPos = dPos[i] > Math.max(0.22 * skala, refPos * 4.2) && dPos[i] > dPos[i - 1] * 3.0;
+    const snapLook = dLook[i] > Math.max(0.22 * skala, refLook * 4.2) && dLook[i] > dLook[i - 1] * 3.0;
     const snapAng = dAng[i] > 0.12 && dAng[i] > Math.max(0.015, dAng[i - 1]) * 3.5;
     if (snapPos || snapLook || snapAng) {
       const tHit = poses[i + 1].t;
@@ -66,4 +68,10 @@ export const periksaLonjakanKamera = (
     }
   }
   return null;
+};
+
+/** skala dunia dari jarak bidik di tengah adegan (dibatasi 0,03–1) */
+export const skalaKamera = (arahan: (t: number) => PoseKamera, dur: number): number => {
+  const p = arahan(dur * 0.5);
+  return Math.max(0.03, Math.min(1, jarak3(p.pos, p.look) / 6));
 };

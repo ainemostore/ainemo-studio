@@ -17,6 +17,7 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { GRADE_GELAP, HITAM_GELAP, lookGelap, VIGNET_GELAP } from "./look-geo.ts";
 
 export type FxOpts = {
   /** kekuatan bloom (0 = mati) */
@@ -89,9 +90,11 @@ const FinishShader = {
     uHi: { value: new THREE.Vector3(...GRADE_ASLI.hi) },
     uSat: { value: GRADE_ASLI.sat },
     uKontras: { value: GRADE_ASLI.kontras },
+    uHitam: { value: 0.012 },
+    uVig: { value: 0 },
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uSeed; uniform float uGrain; uniform float uCA; uniform float uGrade; uniform vec3 uLo; uniform vec3 uHi; uniform float uSat; uniform float uKontras; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uSeed; uniform float uGrain; uniform float uCA; uniform float uGrade; uniform vec3 uLo; uniform vec3 uHi; uniform float uSat; uniform float uKontras; uniform float uHitam; uniform float uVig; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + uSeed) * 43758.5453); }
     void main(){
       vec2 d = vUv - 0.5;
@@ -103,10 +106,15 @@ const FinishShader = {
         g += mix(uLo, uHi, smoothstep(0.15, 0.75, l0));
         g = clamp(g, 0.0, 1.0);
         g = mix(g, g * g * (3.0 - 2.0 * g), uKontras);
-        g = max(g - 0.012, 0.0) / 0.988;
+        g = max(g - uHitam, 0.0) / (1.0 - uHitam);
         float l1 = dot(g, vec3(0.2126, 0.7152, 0.0722));
         g = mix(vec3(l1), g, uSat);
         c = mix(c, g, uGrade);
+      }
+      // vignette film (look A uji coba): tepi menggelap halus, mata ditarik ke tengah
+      if (uVig > 0.0) {
+        vec2 q = (vUv - 0.5) * vec2(0.8, 1.0);
+        c *= 1.0 - uVig * smoothstep(0.18, 0.72, dot(q, q) * 2.2);
       }
       float n = h(floor(vUv * vec2(1080.0, 1920.0))) - 0.5;
       float lum = dot(c, vec3(0.299, 0.587, 0.114));
@@ -219,7 +227,10 @@ export const PostFX: React.FC<FxOpts> = ({ bloom = 0.3, dof = 1, ao = 1, grain =
     }
     fx.finish.uniforms.uSeed.value = (frame % 997) * 1.618;
     {
-      const g = tema ?? GRADE_ASLI;
+      const gelap = lookGelap();
+      const g = gelap ? GRADE_GELAP : (tema ?? GRADE_ASLI);
+      fx.finish.uniforms.uHitam.value = gelap ? HITAM_GELAP : 0.012;
+      fx.finish.uniforms.uVig.value = gelap ? VIGNET_GELAP : 0;
       (fx.finish.uniforms.uLo.value as THREE.Vector3).set(...g.lo);
       (fx.finish.uniforms.uHi.value as THREE.Vector3).set(...g.hi);
       fx.finish.uniforms.uSat.value = g.sat;

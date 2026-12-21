@@ -10,7 +10,8 @@
  *  2d. Templat sama maks. 2× berturut-turut; templat dimensi sama maks. 2× per video (`MAKS_DIMENSI_PER_VIDEO = 2`); globe maks. 25 % durasi video.
  *  2e. Angka HUD WAJIB diucapkan narasi di adegannya; mesin membuat hitungannya penuh tepat saat angka diucapkan.
  */
-import { ANDALAN_DIMENSI, bukuKategori, cariAndalan, kotakUmumLL, paramsAndalan } from "./buku-visual.ts";
+import { BENDA_LANGIT, cariBenda, FITUR, KAWAH, KOMET, kunciLangit, narasiAntariksa, WAHANA } from "./antariksa-data.ts";
+import { ANDALAN_ANTARIKSA, ANDALAN_DIMENSI, bukuKategori, cariAndalan, kotakUmumLL, paramsAndalan } from "./buku-visual.ts";
 import { angkaHud, waktuUcapAngka } from "./angka-ucap.ts";
 import type { CaptionWord, ProjectSpec } from "./schema.ts";
 import type { ResolvedScene } from "./timing.ts";
@@ -103,10 +104,11 @@ export const ATURAN_DIMENSI: AturanDimensi[] = [
   },
   {
     dimensi: "LUAS",
-    pola: /\b(kali lebih luas|kali lipat luas|seluas|setara .{1,24} luas|luasnya mencapai|perbandingan luas)\b/i,
+    pola: /\b(kali lebih luas|kali lipat luas|seluas|setara(?: .{1,24})? luas|luasnya mencapai|perbandingan luas)\b/i,
     andalanWajib: "dim-luas",
-    saran: 'pakai andalan "dim-luas" (templat "banding-luas"), "ukuran-asli", "peta-data", atau "manekin-skala" agar perbandingan luas terlihat nyata',
-    cocok: (c) => c === "banding-luas" || c === "ukuran-asli" || c === "peta-data" || c === "manekin-skala" || c === "globe",
+    saran: 'pakai andalan "dim-luas" (templat "banding-luas"), "ukuran-asli", "peta-data", "manekin-skala", atau antariksa dengan `tempel` negara ("ant-deret-ukuran"/"ant-planet-dekat") agar perbandingan luas terlihat nyata',
+    // Mesin Langit (2026-12-22): luas negara vs benda langit = siluet negara ASLI ditempel di planet (params.tempel)
+    cocok: (c, p) => c === "banding-luas" || c === "ukuran-asli" || c === "peta-data" || c === "manekin-skala" || c === "globe" || ((c === "deret-planet" || c === "planet-dekat") && !!p.tempel),
   },
   {
     dimensi: "ARUS_ALIRAN",
@@ -276,6 +278,9 @@ const namaNegara = (x: Negara) => {
   return [...v];
 };
 
+/** nama tampil (label) benda/kota/kawah → bentuk pendek yang wajar diucapkan: "Kawah Gale (Curiosity)" → gale */
+const namaPendek = (nama: string) => nama.replace(/\(.*?\)/g, "").replace(/^\s*(kawah|cekungan|komet|asteroid|wahana)\s+/i, "").trim();
+const TEMPLAT_LANGIT = new Set(ANDALAN_ANTARIKSA.map((a) => a.templat));
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x : "")).filter(Boolean) : typeof v === "string" && v ? [v] : []);
 
 const titikNegara = (x: Negara) => intiNegara(x).flatMap((p) => p[0]).map(([lon, lat]) => ({ lon, lat }));
@@ -362,7 +367,7 @@ export const periksaGeo = (o: { project: ProjectSpec; scenes: ResolvedScene[]; c
     errors.push(`kategori "${kat}" belum punya Buku Visual Geografi`);
     return { errors, warnings, info };
   }
-  const daftarAndalan = `${buku.andalan.map((a) => `${a.id} (${a.templat})`).join(", ")} + dimensi lintas-kategori (${ANDALAN_DIMENSI.map((a) => a.id).join(", ")}) + "kustom" (adegan 3D unik di pribadi/<slug>.tsx)`;
+  const daftarAndalan = `${buku.andalan.map((a) => `${a.id} (${a.templat})`).join(", ")} + dimensi lintas-kategori (${ANDALAN_DIMENSI.map((a) => a.id).join(", ")}) + antariksa lintas-kategori (${ANDALAN_ANTARIKSA.map((a) => a.id).join(", ")}) + "kustom" (adegan 3D unik di pribadi/<slug>.tsx)`;
   info.push(`Buku Visual ${kat}: tema ${buku.tema.nama}`);
   const isKustomSah = (cinematic: string | undefined, params: Record<string, unknown>) =>
     Boolean(
@@ -456,11 +461,80 @@ export const periksaGeo = (o: { project: ProjectSpec; scenes: ResolvedScene[]; c
     const s = sc.spec;
     const p = s.params;
     const id = `adegan "${s.id}"`;
+    // adegan 3D kustom: isi kodenya bebas, tetapi negara yang ditulis di params baku tetap wajib disebut (aturan 2a, Gelombang 0A)
+    if (isKustomSah(s.cinematic, p) && o.negara && o.captions.length) {
+      const kk = kalimat.filter((k) => k.mulai < sc.endSec - 0.05 && k.akhir > sc.startSec + 0.05);
+      const tk = tokenNarasi(kk.flatMap((k) => k.kata));
+      const lupa = [...new Set([...list(p.sorot), ...list(p.negara), ...list(p.bandingNegara)])]
+        .map((q) => cariNegara(o.negara!, q))
+        .filter((x): x is Negara => !!x)
+        .filter((x) => ![...namaNegara(x), ...(BENUA_ID[x.c] ?? [])].some((v) => muncul(v, tk)));
+      if (lupa.length) errors.push(`${id}: ${lupa.map((x) => x.id ?? x.n).join(", ")} tampil di layar (adegan kustom) tetapi tidak disebut di narasi adegan ini («${kk.map((k) => k.teks).join(" ").slice(0, 120)}…») — tampilkan hanya negara/wilayah yang disebut`);
+    }
     if (!s.cinematic || !templatGeo.includes(s.cinematic)) continue;
     const kal = kalimat.filter((k) => k.mulai < sc.endSec - 0.05 && k.akhir > sc.startSec + 0.05);
     const teksKal = kal.map((k) => k.teks).join(" ");
     const tok = tokenNarasi(kal.flatMap((k) => k.kata));
     const cek = o.captions.length > 0;
+
+    // Mesin Langit (2026-12-22; diperluas ke KE-15 templat 2026-12-22, Gelombang 0A): semua yang diberi label/pin di layar WAJIB
+    // disebut di narasi (aturan no. 12a). Pokok cerita (komet, wahana, kawah) cukup sudah diperkenalkan di judul / kalimat
+    // sebelumnya karena wajar dirujuk "komet itu"; benda, kota, fitur, dan negara tempel wajib di kalimat adegannya sendiri.
+    if (TEMPLAT_LANGIT.has(s.cinematic)) {
+      const tampil = (nama: string, jenis: string) =>
+        errors.push(`${id}: ${jenis} ${nama} tampil di layar tetapi tidak disebut di narasi adegan ini («${teksKal.slice(0, 120)}…») — tampilkan hanya yang disebut`);
+      const pakaiBenda = ["planet-dekat", "deret-planet", "orbit-tatasurya", "terbang-planet"].includes(s.cinematic);
+      const daftar = [...(pakaiBenda ? (Array.isArray(p.benda) ? p.benda : p.benda ? [p.benda] : []) : []), ...(pakaiBenda && Array.isArray(p.sorot) ? p.sorot : [])];
+      for (const x of daftar) if (!cariBenda(x)) errors.push(`${id}: benda langit "${String(x)}" tidak dikenal Mesin Langit (pakai: ${Object.values(BENDA_LANGIT).map((b) => b.nama).join(", ")})`);
+      if (cek) {
+        const teksK = teksKal.toLowerCase();
+        const hilang = daftar
+          .map((x) => cariBenda(x))
+          .filter((b): b is NonNullable<ReturnType<typeof cariBenda>> => !!b)
+          .filter((b) => ![b.nama, ...b.alias].some((n) => new RegExp(`\\b${n.toLowerCase()}(nya)?\\b`).test(teksK)));
+        if (hilang.length) errors.push(`${id}: ${hilang.map((b) => b.nama).join(", ")} tampil di layar tetapi tidak disebut di narasi adegan ini («${teksKal.slice(0, 120)}…») — tampilkan hanya benda langit yang disebut`);
+      }
+      // pokok cerita: preset harus dikenal + sudah diperkenalkan
+      const pokok = (nilai: unknown, tabel: Record<string, { nama: string }>, jenis: string) => {
+        const nama = nilai && typeof nilai === "object" ? String((nilai as { nama?: unknown }).nama ?? "") : tabel[kunciLangit(nilai)]?.nama;
+        if (!nama) {
+          errors.push(`${id}: ${jenis} "${typeof nilai === "object" ? JSON.stringify(nilai) : String(nilai)}" tidak dikenal (pakai: ${Object.keys(tabel).join(", ")}, atau objek dengan "nama")`);
+          return;
+        }
+        if (!cek) return;
+        const sampaiSini = kalimat.filter((k) => k.mulai < sc.endSec - 0.05).flatMap((k) => k.kata);
+        const tokS = tokenNarasi([...(o.project.title ?? "").split(/\s+/), ...sampaiSini]);
+        if (!muncul(norm(namaPendek(nama)), tokS)) tampil(nama, jenis);
+      };
+      if (s.cinematic === "lintasan-komet" && p.benda !== undefined) pokok(p.benda, KOMET, "komet/asteroid");
+      if (s.cinematic === "kawah-tumbukan" && p.kawah !== undefined) pokok(p.kawah, KAWAH, "kawah");
+      if (s.cinematic === "lintasan-wahana" && (p.nama ?? p.wahana) !== undefined) pokok(typeof p.nama === "string" ? { nama: p.nama } : p.wahana, WAHANA, "wahana");
+      // fitur permukaan: pin + label
+      if (s.cinematic === "terbang-planet") {
+        const tabel = FITUR[cariBenda(p.benda)?.id ?? ""] ?? {};
+        for (const x of [p.dari, p.ke, ...(Array.isArray(p.fitur) ? p.fitur : p.fitur ? [p.fitur] : [])])
+          if (typeof x === "string" && !tabel[kunciLangit(x)]) errors.push(`${id}: fitur "${x}" tidak dikenal di ${String(p.benda)} (pakai: ${Object.keys(tabel).join(", ") || "{lat, lon}"})`);
+        if (cek)
+          for (const x of list(p.fitur)) {
+            const f = tabel[kunciLangit(x)];
+            if (f && !muncul(norm(namaPendek(f.nama)), tok)) tampil(f.nama, "fitur");
+          }
+      }
+      // pin kota
+      if (cek) for (const k of Array.isArray(p.kota) ? p.kota : []) {
+        const nama = String((k as { nama?: unknown } | null)?.nama ?? "");
+        if (nama && !muncul(norm(nama), tok)) tampil(nama, "kota");
+      }
+      // siluet negara yang ditempel di benda langit
+      if (p.tempel && typeof p.tempel === "object")
+        for (const [bd, ng] of Object.entries(p.tempel as Record<string, unknown>)) {
+          if (!cariBenda(bd)) errors.push(`${id}: params.tempel "${bd}" bukan benda langit yang dikenal`);
+          if (!o.negara) continue;
+          const x = cariNegara(o.negara, String(ng));
+          if (!x) errors.push(`${id}: params.tempel negara "${String(ng)}" tidak ditemukan di data peta (periksa ejaannya)`);
+          else if (cek && !namaNegara(x).some((v) => muncul(v, tok))) tampil(x.id ?? x.n, "negara tempel");
+        }
+    }
 
     // 2e: angka HUD diucapkan di adegan ini
     const ah = angkaHud(p);
@@ -478,7 +552,15 @@ export const periksaGeo = (o: { project: ProjectSpec; scenes: ResolvedScene[]; c
       const dims = deteksiDimensiNarasi(teksKal);
       if (dims.length) {
         const pFinal = paramsAndalan(kat, p);
-        const adaCocok = dims.some((d) => ATURAN_DIMENSI.find((x) => x.dimensi === d)?.cocok(s.cinematic!, pFinal));
+        // Mesin Langit (Gelombang 0A, 2026-12-22): jarak/diameter/suhu/ketinggian DI ANTARIKSA dijawab andalan ant-* sendiri
+        // (`menjawab` di buku-visual.ts), bukan templat bentang alam Bumi. LUAS yang menyebut negara tetap wajib `tempel`.
+        const andalanIni = cariAndalan(kat, p.andalan);
+        const adaNegara = dims.includes("LUAS") && !!o.negara?.some((x) => namaNegara(x).some((v) => v.length >= 4 && muncul(v, tok)));
+        const dijawabLangit =
+          TEMPLAT_LANGIT.has(s.cinematic) &&
+          narasiAntariksa(teksKal) &&
+          dims.some((d) => (andalanIni?.menjawab ?? []).includes(d) && (d !== "LUAS" || !adaNegara));
+        const adaCocok = dijawabLangit || dims.some((d) => ATURAN_DIMENSI.find((x) => x.dimensi === d)?.cocok(s.cinematic!, pFinal));
         if (!adaCocok) {
           const utama = ATURAN_DIMENSI.find((x) => x.dimensi === dims[0])!;
           errors.push(
@@ -550,7 +632,9 @@ export const periksaGeo = (o: { project: ProjectSpec; scenes: ResolvedScene[]; c
       if (x) negaraTampil.push(x);
       else labelTampil.push(q);
     };
-    for (const k of ["negara", "fokus", "bandingNegara"]) if (typeof p[k] === "string" && s.cinematic !== "terbang-bumi") {
+    // di Mesin Langit `fokus`/`ke` hanya arah kamera (tidak berlabel di layar) → bukan "negara yang tampil"
+    const langit = TEMPLAT_LANGIT.has(s.cinematic);
+    for (const k of ["negara", "fokus", "bandingNegara"]) if (typeof p[k] === "string" && s.cinematic !== "terbang-bumi" && !langit) {
       if (k === "bandingNegara" && !cariNegara(o.negara, String(p[k]))) continue;
       // di banding-luas: negara/benua utama yang menjadi topik judul (mis. kalimat "benua seluas 14 juta km² ini") diizinkan bila disebut di judul proyek
       if (s.cinematic === "banding-luas" && k === "negara") {
@@ -573,7 +657,7 @@ export const periksaGeo = (o: { project: ProjectSpec; scenes: ResolvedScene[]; c
       }
     }
     else if (p.data && typeof p.data === "object") for (const q of Object.keys(p.data as object)) tambah(q);
-    if (typeof p.ke === "string") tambah(p.ke);
+    if (typeof p.ke === "string" && !langit) tambah(p.ke);
     if (typeof p.namaKe === "string" && p.namaKe) labelTampil.push(p.namaKe);
     if (s.cinematic === "rute" && Array.isArray(p.titik))
       for (const q of p.titik) {

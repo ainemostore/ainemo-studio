@@ -200,6 +200,14 @@ export const validateProject = (opts: {
   if (studioDariKategori(p.category) === "geografi-3d") {
     const g = periksaGeo({ project: p, scenes: res.scenes, captions: caps, negara: bacaGeo<Negara>("negara-50m"), kota: bacaGeo<KotaRingkas>("kota"), pribadiKeys });
     errors.push(...g.errors);
+    // Gerhana (Gelombang 0A, 2026-12-22): data jalur wajib sudah dihitung — tanpa ini render baru gagal di tengah jalan
+    for (const s of p.scenes) {
+      if (s.cinematic !== "gerhana-jalur" && s.cinematic !== "gerhana-peta") continue;
+      const tgl = String((s.params as Record<string, unknown>)?.gerhana ?? "");
+      if (!tgl) continue; // params wajib sudah ditolak pemeriksa andalan
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(tgl)) errors.push(`adegan "${s.id}": params.gerhana "${tgl}" harus berformat YYYY-MM-DD`);
+      else if (!existsSync(join(PUBLIC, "antariksa", "gerhana", `${tgl}.json`))) errors.push(`adegan "${s.id}": data gerhana ${tgl} belum dihitung — jalankan: npm run ainemo -- gerhana-data ${tgl}`);
+    }
     warnings.push(...g.warnings);
     info.push(...g.info);
     // Kamus Visual Realita 3D (pemilik 2026-12-21): periksa kecocokan kata narasi → wujud 3D nyata & cegah simbol pipa kuning abstrak pada adegan pegunungan nongol/muncul

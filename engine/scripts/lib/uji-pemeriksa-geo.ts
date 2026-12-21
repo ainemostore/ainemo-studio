@@ -11,6 +11,12 @@ import { projectSchema, type CaptionWord } from "../../src/scene/schema.ts";
 import { resolveProject } from "../../src/scene/timing.ts";
 import type { Negara } from "../../src/cinematic/geo-core.ts";
 import { PUBLIC } from "./paths.ts";
+import { ANDALAN_ANTARIKSA } from "../../src/scene/buku-visual.ts";
+import { periksaLonjakanKamera } from "../../src/scene/kamera-halus.ts";
+import { KAMUS_VISUAL_NYATA, PRIORITAS_KAMUS, ringkasanKamusUntukPrompt } from "../../src/scene/kamus-visual-nyata.ts";
+import { STUDIOS } from "../../src/scene/studios.ts";
+import { isTemplatAngkasa } from "./coverage.ts";
+import { NARASI_WAJAR } from "./narasi-wajar.ts";
 
 const baca = <T,>(n: string): T[] => {
   const f = join(PUBLIC, "geo", `${n}.json`);
@@ -325,6 +331,92 @@ export const KASUS: Kasus[] = [
     ],
     harap: null,
   },
+  // Mesin Langit (kategori ke-7 Antariksa & Tata Surya, 2026-12-22)
+  {
+    nama: "video antariksa benar (4 andalan Mesin Langit) lolos",
+    kategori: "Antariksa & Tata Surya",
+    kalimat: [
+      "Pluto adalah planet kerdil yang permukaannya dingin dan diselimuti es nitrogen.",
+      "Bumi jauh lebih besar dibanding Pluto yang mungil itu.",
+      "Bumi dan Pluto sama-sama mengelilingi Matahari di orbitnya masing-masing.",
+      "Dari Bumi kita bisa terus mundur sampai melihat seluruh galaksi Bima Sakti.",
+    ],
+    adegan: [
+      { cinematic: "planet-dekat", params: { andalan: "ant-planet-dekat", benda: "Pluto" } },
+      { cinematic: "deret-planet", params: { andalan: "ant-deret-ukuran", benda: ["Bumi", "Pluto"] } },
+      { cinematic: "orbit-tatasurya", params: { andalan: "ant-orbit", sorot: ["Bumi", "Pluto"], sampai: "Pluto" } },
+      { cinematic: "zoom-kosmik", params: { andalan: "ant-zoom-kosmik", sampai: "galaksi" } },
+    ],
+    harap: null,
+  },
+  {
+    nama: "luas negara vs planet (Rusia di Pluto, tempel) lolos lintas-kategori",
+    kategori: "Perbandingan Ukuran & Skala",
+    kalimat: [
+      "Rusia kelihatan raksasa di peta dunia yang biasa kita buka tiap hari.",
+      "Rusia di Bumi ternyata hampir seluas seluruh permukaan planet kerdil Pluto.",
+      "Peta itu dibuat untuk pelaut yang butuh arah di tengah laut lepas.",
+      "Rusia tetap sedikit lebih kecil daripada Pluto.",
+    ],
+    adegan: [
+      { cinematic: "globe", params: { andalan: "uk-globe-asli", sorot: ["Rusia"], fokus: "Rusia" } },
+      { cinematic: "deret-planet", params: { andalan: "ant-deret-ukuran", benda: ["Bumi", "Pluto"], tempel: { Bumi: "Rusia", Pluto: "Rusia" } } },
+      { cinematic: "ukuran-asli", params: { andalan: "uk-seret-siluet" } },
+      { cinematic: "planet-dekat", params: { andalan: "ant-planet-dekat", benda: "Pluto", tempel: { Pluto: "Rusia" } } },
+    ],
+    harap: null,
+  },
+  {
+    nama: "siang–malam, musim, fase Bulan, ISS (Mesin Langit tahap 2) lolos dalam satu video",
+    kategori: "Antariksa & Tata Surya",
+    kalimat: [
+      "Saat Jakarta masih gelap separuh Bumi yang lain sedang disinari Matahari.",
+      "Musim terjadi karena sumbu Bumi miring saat mengelilingi Matahari.",
+      "Bentuk Bulan berubah karena sudut cahaya Matahari yang kita lihat ikut berubah.",
+      "Stasiun Antariksa Internasional mengitari Bumi setiap sembilan puluh tiga menit.",
+    ],
+    adegan: [
+      { cinematic: "siang-malam", params: { andalan: "ant-siang-malam", waktu: "2026-03-20T19:00", jam: 8, kota: [{ nama: "Jakarta", lat: -6.2, lon: 106.82 }] } },
+      { cinematic: "musim-sumbu", params: { andalan: "ant-musim", tandai: ["2026-06-21", "2026-12-21"] } },
+      { cinematic: "fase-bulan", params: { andalan: "ant-fase-bulan", fase: "siklus" } },
+      { cinematic: "jejak-iss", params: { andalan: "ant-iss", orbit: 1 } },
+    ],
+    harap: null,
+  },
+  {
+    nama: "terbang di Mars, kawah Chicxulub, komet Halley, Voyager 2 (Mesin Langit tahap 3) lolos",
+    kategori: "Antariksa & Tata Surya",
+    kalimat: [
+      "Di Mars ada gunung berapi Olympus Mons yang tingginya hampir tiga kali Everest.",
+      "Enam puluh enam juta tahun lalu asteroid menghantam Semenanjung Yucatan dan membentuk kawah Chicxulub.",
+      "Komet Halley terakhir terlihat dari Bumi pada tahun 1986.",
+      "Voyager 2 menjadi satu-satunya wahana yang pernah mengunjungi Uranus dan Neptunus.",
+    ],
+    adegan: [
+      { cinematic: "terbang-planet", params: { andalan: "ant-terbang-planet", benda: "Mars", dari: "valles-marineris", ke: "olympus-mons", fitur: ["olympus-mons"] } },
+      { cinematic: "kawah-tumbukan", params: { andalan: "ant-kawah", kawah: "chicxulub" } },
+      { cinematic: "lintasan-komet", params: { andalan: "ant-komet", benda: "halley", sorot: ["Bumi"] } },
+      { cinematic: "lintasan-wahana", params: { andalan: "ant-wahana", wahana: "voyager-2" } },
+    ],
+    harap: null,
+  },
+  {
+    nama: "benda langit tampil tanpa disebut narasi ditolak",
+    kategori: "Antariksa & Tata Surya",
+    kalimat: [
+      "Planet kerdil ini sangat dingin dan jauh dari Matahari.",
+      "Bumi jauh lebih besar dibanding Pluto yang mungil itu.",
+      "Bumi dan Pluto sama-sama mengelilingi Matahari.",
+      "Dari Bumi kita mundur sampai melihat galaksi Bima Sakti.",
+    ],
+    adegan: [
+      { cinematic: "planet-dekat", params: { andalan: "ant-planet-dekat", benda: "Saturnus" } },
+      { cinematic: "deret-planet", params: { andalan: "ant-deret-ukuran", benda: ["Bumi", "Pluto"] } },
+      { cinematic: "orbit-tatasurya", params: { andalan: "ant-orbit", sorot: ["Bumi", "Pluto"], sampai: "Pluto" } },
+      { cinematic: "zoom-kosmik", params: { andalan: "ant-zoom-kosmik" } },
+    ],
+    harap: /Saturnus tampil di layar tetapi tidak disebut/,
+  },
 ];
 
 const ANGKA: [string, number][] = [
@@ -361,6 +453,53 @@ export const ujiPemeriksa = (log: (s: string) => void) => {
     if (!ok) gagal++;
     log(`${ok ? "✔" : "✖"} ${k.nama}${ok ? "" : ` — error: ${r.errors.join(" | ") || "(tidak ada)"}`}`);
   }
-  log(gagal ? `✖ ${gagal} kasus uji pemeriksa GAGAL` : `✔ semua ${ANGKA.length + KASUS.length} kasus uji pemeriksa lulus`);
+  let jml = ANGKA.length + KASUS.length;
+  const cek = (ok: boolean, nama: string) => {
+    jml++;
+    if (!ok) gagal++;
+    log(`${ok ? "✔" : "✖"} ${nama}`);
+  };
+  // UJI NARASI WAJAR (pemilik 2026-12-22): 5 kalimat harus lolos + 3 harus ditolak per andalan
+  const periksaKalimat = (kategori: string, andalan: string, templat: string, params: Record<string, unknown>, kalimat: string) => {
+    const ks = [kalimat, "Kalimat netral pertama tanpa isi khusus.", "Kalimat netral kedua tanpa isi khusus."];
+    const cap = caption(ks);
+    const netral = { cinematic: "uji-netral", params: { andalan: "kustom" } };
+    const project = projectSchema.parse({ title: "Uji narasi wajar", slug: "uji-pemeriksa", category: kategori, durationSec: 60, scenes: [{ id: "a1", cinematic: templat, params: { andalan, ...params } }, { id: "a2", ...netral, start: 4 }, { id: "a3", ...netral, start: 8 }] });
+    const res = resolveProject(project, cap, 12, 30, undefined, { slug: "uji-pemeriksa", salt: 0 });
+    return periksaGeo({ project, scenes: res.scenes, captions: cap, negara, kota }).errors.filter((e) => e.includes('"a1"'));
+  };
+  for (const n of NARASI_WAJAR) {
+    const a = ANDALAN_ANTARIKSA.find((x) => x.id === n.andalan);
+    const salah: string[] = [];
+    if (!a) salah.push("andalan tidak dikenal");
+    else {
+      if (n.lolos.length < 5 || n.tolak.length < 3) salah.push("minimal 5 kalimat lolos + 3 ditolak");
+      for (const k of n.lolos) {
+        const e = periksaKalimat("Antariksa & Tata Surya", a.id, a.templat, n.params, k);
+        if (e.length) salah.push(`harusnya LOLOS «${k}»: ${e[0].slice(0, 160)}`);
+      }
+      for (const t of n.tolak) {
+        const e = periksaKalimat("Antariksa & Tata Surya", a.id, a.templat, t.params ?? n.params, t.kalimat);
+        if (!e.some((x) => t.harap.test(x))) salah.push(`harusnya DITOLAK «${t.kalimat}»: ${e[0]?.slice(0, 160) ?? "(lolos)"}`);
+      }
+    }
+    cek(!salah.length, `narasi wajar ${n.andalan}: ${n.lolos.length} lolos + ${n.tolak.length} ditolak${salah.length ? ` — ${salah.join(" | ")}` : ""}`);
+  }
+  const tanpaNarasi = ANDALAN_ANTARIKSA.filter((a) => !NARASI_WAJAR.some((n) => n.andalan === a.id)).map((a) => a.id);
+  cek(!tanpaNarasi.length, `semua andalan Mesin Langit punya uji narasi wajar${tanpaNarasi.length ? ` — belum: ${tanpaNarasi.join(", ")}` : ""}`);
+  // adegan kustom: negara di params baku tetap wajib disebut
+  cek(periksaKalimat("Sejarah di Peta", "kustom", "uji-hero", { sorot: ["Brasil"] }, "Kerajaan itu runtuh perlahan.").some((e) => /Brasil tampil/.test(e)), "adegan kustom menampilkan negara yang tidak disebut ditolak");
+  cek(!periksaKalimat("Sejarah di Peta", "kustom", "uji-hero", { sorot: ["Brasil"] }, "Brasil pernah jadi pusat kerajaan Portugal.").length, "adegan kustom dengan negara yang disebut lolos");
+  // Kamus Visual: id prioritas prompt wajib ada (dulu 5 dari 12 salah ketik & hilang diam-diam)
+  const idHilang = PRIORITAS_KAMUS.filter((id) => !KAMUS_VISUAL_NYATA.some((e) => e.id === id));
+  cek(!idHilang.length && PRIORITAS_KAMUS.every((id) => ringkasanKamusUntukPrompt().includes(`[${id}:`)), `Kamus Visual: ${PRIORITAS_KAMUS.length} aturan prioritas sampai ke prompt AI${idHilang.length ? ` — id tidak ada: ${idHilang.join(", ")}` : ""}`);
+  // Pengawas kamera: gerak halus lolos, sentakan tertangkap, juga pada adegan berskala kecil
+  const kam = (skala: number, sentak: boolean) => (t: number) => ({ pos: { x: skala * (0.3 * t + (sentak && t > 3 ? 1.2 : 0)), y: skala, z: 6 * skala }, look: { x: 0, y: 0, z: 0 } });
+  cek(!periksaLonjakanKamera(kam(1, false), 6) && !periksaLonjakanKamera(kam(0.1, false), 6, 30, 0.1), "pengawas kamera meloloskan gerak halus (skala 1 & 0,1)");
+  cek(!!periksaLonjakanKamera(kam(1, true), 6) && !!periksaLonjakanKamera(kam(0.1, true), 6, 30, 0.1), "pengawas kamera menangkap sentakan (skala 1 & 0,1)");
+  // setiap templat Mesin Langit jelas aturan layar penuhnya: mode angkasa, kecuali gerhana-peta (peta datar)
+  const tplLangit = [...new Set(ANDALAN_ANTARIKSA.map((a) => a.templat))];
+  cek(tplLangit.every((t) => isTemplatAngkasa(t) === (t !== "gerhana-peta")) && STUDIOS["geografi-3d"].templat.filter((t) => !tplLangit.includes(t)).every((t) => !isTemplatAngkasa(t)), "mode layar penuh angkasa hanya untuk templat Mesin Langit (peta tetap ketat)");
+  log(gagal ? `✖ ${gagal} kasus uji pemeriksa GAGAL` : `✔ semua ${jml} kasus uji pemeriksa lulus`);
   return gagal;
 };

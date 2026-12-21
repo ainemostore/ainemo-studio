@@ -10,9 +10,9 @@
 import React, { createContext, useContext, useMemo } from "react";
 import * as THREE from "three";
 import type { GerakGeo, RencanaAdegan, TransisiGeo } from "../scene/rencana-geo.ts";
-import { periksaLonjakanKamera } from "../scene/kamera-halus.ts";
+import { periksaLonjakanKamera, skalaKamera } from "../scene/kamera-halus.ts";
 import { HUD_HEADER } from "./hud-geo.tsx";
-export { periksaLonjakanKamera };
+export { periksaLonjakanKamera, skalaKamera };
 
 export type Pose = { pos: THREE.Vector3; look: THREE.Vector3; fov: number; roll: number; up: THREE.Vector3 };
 export type ArahanFn = (t: number) => Pose;
@@ -48,7 +48,7 @@ const lajuRata = (u: number) => 0.55 * c01(u) + 0.45 * halus(u);
 type Kunci = Partial<Orientasi>;
 type DefGerak = { a: Kunci; b: Kunci };
 // PUSTAKA GERAK GIMBAL PRO (keputusan pemilik 2026-12-21):
-// gerak kamera mulus & stabil untuk semua 6 kategori Geografi 3D — orbit terkunci lembut ±8–12° di pusat subjek,
+// gerak kamera mulus & stabil untuk semua kategori Geografi 3D — orbit terkunci lembut ±8–12° di pusat subjek,
 // tanpa roll miring/pusing, tanpa whip liar, dan padding lega agar tidak pernah memotong area sekitar.
 const G: Record<GerakGeo, DefGerak> = {
   "orbit-kanan": { a: { az: -8, el: 58, isi: 0.78 }, b: { az: 8, el: 55, isi: 0.84 } },
@@ -460,6 +460,67 @@ export const useArahan = (subjek: THREE.Vector3[] | null, opsi: OpsiArahan): Ara
     const aman = pakaiHud ? AMAN_HUD : AMAN;
     const total = dur + ekor;
     const cache = new Map<number, Pose>();
+    const evalSubjekPada = (tt: number) => {
+      const m0 = opsi.mulai ?? 0;
+      let o = orientasiGerak(gerak, (tt - m0) / Math.max(0.1, total - m0), az0, globe);
+      o = { ...o, isi: o.isi * (opsi.isiKali ?? 1) };
+      if (tt < MASUK_DTK && !m0) o = ubahTransisi(o, rencana?.masuk ?? null, tt / MASUK_DTK, false, globe);
+      if (tt > dur && ekor > 0) o = ubahTransisi(o, rencana?.keluar ?? null, c01((tt - dur) / ekor), true, globe);
+      let b = bingkaiPeta(subjek, o, aman, opsi.minTinggi ?? 0.04, opsi.batas);
+      if (opsi.subjekPada) {
+        const mul = opsi.pindahMulai ?? dur * 0.4;
+        const sel = opsi.pindahSelesai ?? dur * 0.9;
+        const m = halus((tt - mul) / Math.max(0.2, sel - mul));
+        if (m > 0) {
+          const ptsNow = opsi.subjekPada(tt);
+          if (ptsNow && ptsNow.length) {
+            const oFlight = { ...o, isi: o.isi * (1 - (opsi.isiTerbang ?? 0.24) * Math.sin(Math.PI * m)) };
+            b = bingkaiPeta(ptsNow, oFlight, aman, opsi.minTinggi ?? 0.04, opsi.batas);
+          }
+          if (opsi.subjekAkhir && opsi.subjekAkhir.length && m > 0.6) {
+            const w = halus((m - 0.6) / 0.4);
+            const b2 = bingkaiPeta(opsi.subjekAkhir, o, aman, opsi.minTinggi ?? 0.01, opsi.batas);
+            const posM = b.pos.clone().lerp(b2.pos, w);
+            const lookM = b.look.clone().lerp(b2.look, w);
+            b = { ...b, pos: posM, look: lookM, muat: w < 0.5 ? b.muat : b2.muat, kotak: w < 0.5 ? b.kotak : b2.kotak };
+          }
+        }
+      }
+      return { o, b };
+    };
+    // Pre-bake lintasan spline C¹ mulus khusus subjek bergerak (`subjekPada`, mis. Rusia→Afrika di Mercator):
+    // dihitung 1× di useMemo (~24–32 titik kontrol, dihaluskan 2 pass, lalu di-CatmullRom centripetal) → 100% bebas snap 1-frame & jauh lebih cepat!
+    const splineSubjekPada = (() => {
+      if (globe || !opsi.subjekPada) return null;
+      const N = Math.max(18, Math.ceil(total / 0.25));
+      const posArr: THREE.Vector3[] = [];
+      const lookArr: THREE.Vector3[] = [];
+      for (let i = 0; i <= N; i++) {
+        const tt = (i / N) * total;
+        const ev = evalSubjekPada(tt);
+        posArr.push(ev.b.pos.clone());
+        lookArr.push(ev.b.look.clone());
+      }
+      // 2 pass penghalusan lembut (ujung dipertahankan) agar transisi antar-tahap bingkaiPeta 100% halus tanpa sudut tajam
+      const smoothCtrl = (arr: THREE.Vector3[]) => {
+        let cur = arr;
+        for (let pass = 0; pass < 2; pass++) {
+          const nxt = cur.map((v) => v.clone());
+          for (let i = 1; i < cur.length - 1; i++) {
+            nxt[i].set(
+              0.25 * cur[i - 1].x + 0.5 * cur[i].x + 0.25 * cur[i + 1].x,
+              0.25 * cur[i - 1].y + 0.5 * cur[i].y + 0.25 * cur[i + 1].y,
+              0.25 * cur[i - 1].z + 0.5 * cur[i].z + 0.25 * cur[i + 1].z,
+            );
+          }
+          cur = nxt;
+        }
+        return cur;
+      };
+      const posCurve = new THREE.CatmullRomCurve3(smoothCtrl(posArr), false, "centripetal");
+      const lookCurve = new THREE.CatmullRomCurve3(smoothCtrl(lookArr), false, "centripetal");
+      return { posCurve, lookCurve };
+    })();
     const fn: ArahanFn = (t) => {
       const key = Math.round(t * 1000);
       const hit = cache.get(key);
@@ -471,25 +532,9 @@ export const useArahan = (subjek: THREE.Vector3[] | null, opsi: OpsiArahan): Ara
       if (t < MASUK_DTK && !m0) o = ubahTransisi(o, rencana?.masuk ?? null, t / MASUK_DTK, false, globe);
       if (t > dur && ekor > 0) o = ubahTransisi(o, rencana?.keluar ?? null, c01((t - dur) / ekor), true, globe);
       let b = globe ? bingkaiGlobe(subjek, o, pakaiHud) : bingkaiPeta(subjek, o, aman, opsi.minTinggi ?? 0.04, opsi.batas);
-      if (!globe && opsi.subjekPada) {
-        const mul = opsi.pindahMulai ?? dur * 0.4;
-        const sel = opsi.pindahSelesai ?? dur * 0.9;
-        const m = halus((t - mul) / Math.max(0.2, sel - mul));
-        if (m > 0) {
-          const ptsNow = opsi.subjekPada(t);
-          if (ptsNow && ptsNow.length) {
-            const oFlight = { ...o, isi: o.isi * (1 - (opsi.isiTerbang ?? 0.24) * Math.sin(Math.PI * m)) };
-            b = bingkaiPeta(ptsNow, oFlight, aman, opsi.minTinggi ?? 0.04, opsi.batas);
-          }
-          if (opsi.subjekAkhir && opsi.subjekAkhir.length && m > 0.6) {
-            const w = halus((m - 0.6) / 0.4);
-            const b2 = bingkaiPeta(opsi.subjekAkhir, o, aman, opsi.minTinggi ?? 0.01, opsi.batas);
-            // 100% kontinu tanpa snap mendadak (keputusan pemilik 2026-12-21: larang gerakan kamera patah-patah!)
-            const posM = b.pos.clone().lerp(b2.pos, w);
-            const lookM = b.look.clone().lerp(b2.look, w);
-            b = { ...b, pos: posM, look: lookM, muat: w < 0.5 ? b.muat : b2.muat, kotak: w < 0.5 ? b.kotak : b2.kotak };
-          }
-        }
+      if (splineSubjekPada) {
+        const u = Math.max(0, Math.min(1, t / Math.max(0.001, total)));
+        b = { ...b, pos: splineSubjekPada.posCurve.getPoint(u), look: splineSubjekPada.lookCurve.getPoint(u), muat: true };
       } else if (opsi.subjekAkhir && opsi.subjekAkhir.length) {
         const m = halus(((t - (opsi.pindahMulai ?? dur * 0.4)) / Math.max(0.2, (opsi.pindahSelesai ?? dur * 0.9) - (opsi.pindahMulai ?? dur * 0.4))));
         if (m > 0) {

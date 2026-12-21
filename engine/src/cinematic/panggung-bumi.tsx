@@ -4,6 +4,7 @@
  * kamera halus (kecepatan rata, tanpa henti), dan HUD data opsional (`hud` di params templat).
  */
 import React, { useMemo } from "react";
+import { lookGelap } from "./look-geo.ts";
 import * as THREE from "three";
 import { teksturLaut, useSiangImg } from "./citra-bumi.ts";
 import { useBumiTex } from "./bumi.tsx";
@@ -104,7 +105,7 @@ export const PanggungBumi: React.FC<{
   const mats = useMemo(
     () => ({
       // biru samudra senada citra satelit (tidak ada wilayah hitam kosong di sekitar peta)
-      laut: teksturLaut(new THREE.MeshStandardMaterial({ color: tema?.laut ?? "#0d2a5a", emissive: new THREE.Color(tema?.laut ?? "#0d2a5a").multiplyScalar(0.47), emissiveIntensity: 0.6, roughness: 0.35, metalness: 0.1 }), { paksa: true, skala: 4 }),
+      laut: teksturLaut(new THREE.MeshStandardMaterial({ color: lookGelap() ? "#06303a" : tema?.laut ?? "#0d2a5a", emissive: new THREE.Color(lookGelap() ? "#031a22" : tema?.laut ?? "#0d2a5a").multiplyScalar(0.47), emissiveIntensity: 0.6, roughness: 0.35, metalness: 0.1 }), { paksa: true, skala: 4 }),
       silau: new THREE.SpriteMaterial({ map: glowTex(), color: "#ffd9a0", blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.5 }),
     }),
     [tema?.laut],
@@ -117,7 +118,7 @@ export const PanggungBumi: React.FC<{
   return (
     <CineCanvas
       bg="#010205"
-      exposure={(globe ? 0.95 : 1.18) * (tema?.eksposur ?? 1)}
+      exposure={(globe ? 0.95 : lookGelap() ? 1.0 : 1.18) * (tema?.eksposur ?? 1)}
       env={0.3}
       fx={fxOpts}
       overlay={

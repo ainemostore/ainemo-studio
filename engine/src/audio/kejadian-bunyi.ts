@@ -100,6 +100,31 @@ export const KEJADIAN_BUNYI: Record<string, AturanBunyi> = {
     { detik: Math.min(k.dur * 0.5, 2.0), id: "w-transform-fill", vol: 0.4 },
     ...geoUmum(k),
   ],
+  // Mesin Langit (Antariksa & Tata Surya, 2026-12-22)
+  "planet-dekat": () => [{ detik: 0.3, id: "w-shimmer-long-soft", vol: 0.34 }],
+  "deret-planet": (k) => [
+    { detik: 0.3, id: "w-shimmer-long-soft", vol: 0.3 },
+    { detik: Math.min(k.dur * 0.6, 1.6), id: "w-transform-fill", vol: 0.32 },
+  ],
+  "orbit-tatasurya": () => [{ detik: 0.3, id: "w-shimmer-long-soft", vol: 0.34 }],
+  "terbang-planet": () => [{ detik: 0.3, id: "w-whoosh-slow-medium", vol: 0.3 }],
+  "kawah-tumbukan": (k) => [
+    { detik: 0.3, id: "w-shimmer-long-soft", vol: 0.28 },
+    { detik: Math.max(0.5, k.dur * 0.34), id: "w-impact-heavy-hard", vol: 0.5 },
+  ],
+  "lintasan-komet": () => [{ detik: 0.3, id: "w-shimmer-long-soft", vol: 0.3 }],
+  "lintasan-wahana": () => [{ detik: 0.3, id: "w-shimmer-long-soft", vol: 0.3 }],
+  "siang-malam": () => [{ detik: 0.3, id: "w-shimmer-long-soft", vol: 0.3 }],
+  "musim-sumbu": () => [{ detik: 0.3, id: "w-shimmer-long-soft", vol: 0.3 }],
+  "fase-bulan": () => [{ detik: 0.3, id: "w-shimmer-long-soft", vol: 0.3 }],
+  "jejak-iss": () => [{ detik: 0.3, id: "w-shimmer-long-soft", vol: 0.3 }],
+  "gerhana-peta": () => [{ detik: 0.3, id: "w-shimmer-long-soft", vol: 0.3 }],
+  "gerhana-jalur": () => [{ detik: 0.3, id: "w-shimmer-long-soft", vol: 0.3 }],
+  "gerhana-langit": (k) => [{ detik: Math.min(k.dur * 0.5, 2.5), id: "w-shimmer-long-soft", vol: 0.36 }],
+  "zoom-kosmik": (k) => [
+    { detik: 0.3, id: "w-shimmer-long-soft", vol: 0.34 },
+    { detik: Math.min(k.dur * 0.55, 3.0), id: "w-transform-morph", vol: 0.3 },
+  ],
   "dinamika-peta": (k) => [
     { detik: 0.3, id: s(k.params.mode) === "waktu" ? "w-transform-morph" : "w-shimmer-long-soft", vol: 0.38 },
     ...geoUmum(k),

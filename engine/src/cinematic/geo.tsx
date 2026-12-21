@@ -8,6 +8,7 @@
  * Semua dihitung sekali (useMemo) dan dianimasikan dari prop turunan useCurrentFrame; data dimuat dengan delayRender.
  */
 import { useThree } from "@react-three/fiber";
+import { lookGelap, perdalamWarna } from "./look-geo.ts";
 import React, { useEffect, useMemo, useState } from "react";
 import { cancelRender, continueRender, delayRender, staticFile } from "remotion";
 import * as THREE from "three";
@@ -103,10 +104,20 @@ export const bahanNegara3D = (
   warnaHex: string,
   opts: { emissive?: number; roughness?: number; metalness?: number; polygonOffset?: boolean } = {},
 ): [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial] => {
-  const e = opts.emissive ?? 0.28;
-  const r = opts.roughness ?? 0.42;
-  const m = opts.metalness ?? 0.05;
-  const sisi = new THREE.Color(warnaHex).multiplyScalar(0.62);
+  // UJI COBA look A: warna jenuh (bukan pastel), emisi rendah agar tidak pudar, dinding lebih gelap → volume tegas
+  const gelapA = lookGelap();
+  if (gelapA) {
+    // rona tetap, tapi jenuh & tidak terlalu terang (lampu peta + ACES membuat warna terang jadi pastel)
+    const c = new THREE.Color(perdalamWarna(warnaHex));
+    const hsl = { h: 0, s: 0, l: 0 };
+    c.getHSL(hsl);
+    if (hsl.s > 0.25) c.setHSL(hsl.h, Math.max(hsl.s, 0.82), Math.min(hsl.l, 0.5));
+    warnaHex = `#${c.getHexString()}`;
+  }
+  const e = gelapA ? Math.min(opts.emissive ?? 0.28, 0.1) : (opts.emissive ?? 0.28);
+  const r = gelapA ? 0.34 : (opts.roughness ?? 0.42);
+  const m = gelapA ? 0.12 : (opts.metalness ?? 0.05);
+  const sisi = new THREE.Color(warnaHex).multiplyScalar(gelapA ? 0.42 : 0.62);
   const base: THREE.MeshStandardMaterialParameters = {
     roughness: r,
     metalness: m,

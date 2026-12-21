@@ -77,14 +77,14 @@ export const STUDIOS: Record<StudioId, StudioDef> = {
     id: "geografi-3d",
     nama: "Geografi 3D Maps",
     ikon: "🌍",
-    ringkas: "Globe, peta berelief asli, rute, peta data, dan perbandingan skala negara/kota.",
-    // 6 kategori (pemilik 2026-12-16) menggantikan "Geografi & Fakta Dunia" — topik wajib lulus "uji peta" (STYLE.md)
-    kategori: ["Negara & Perbatasan Unik", "Perbandingan Ukuran & Skala", "Rute & Jalur Dunia", "Peta Data & Statistik", "Tempat Ekstrem & Flyover", "Sejarah di Peta"],
+    ringkas: "Globe, peta berelief asli, rute, peta data, perbandingan skala negara/kota, dan antariksa (planet, orbit, galaksi).",
+    // 6 kategori awal (pemilik 2026-12-16; ke-7 Antariksa 2026-12-22) menggantikan "Geografi & Fakta Dunia" — topik wajib lulus "uji peta" (STYLE.md)
+    kategori: ["Negara & Perbatasan Unik", "Perbandingan Ukuran & Skala", "Rute & Jalur Dunia", "Peta Data & Statistik", "Tempat Ekstrem & Flyover", "Sejarah di Peta", "Antariksa & Tata Surya"],
     kategoriLama: ["Geografi & Fakta Dunia"],
-    templat: ["terbang-bumi", "peta-dunia", "globe", "peta-negara", "zoom-angkasa", "ukuran-asli", "manekin-skala", "rute", "peta-data", "potongan-vertikal", "ukur-bentang", "banding-luas", "dinamika-peta"],
+    templat: ["terbang-bumi", "peta-dunia", "globe", "peta-negara", "zoom-angkasa", "ukuran-asli", "manekin-skala", "rute", "peta-data", "potongan-vertikal", "ukur-bentang", "banding-luas", "dinamika-peta", "planet-dekat", "deret-planet", "orbit-tatasurya", "zoom-kosmik", "gerhana-jalur", "gerhana-langit", "gerhana-peta", "siang-malam", "musim-sumbu", "fase-bulan", "jejak-iss", "terbang-planet", "kawah-tumbukan", "lintasan-komet", "lintasan-wahana"],
     tema: { aksen: "#b8820b", gelap: "#0b223d", lembut: "#fbf1d8" },
     pendek: "geografi",
-    paket: ["styles/geografi-3d/", ".claude/skills/geografi-3d-nyata/", ".claude/skills/ainemo/references/geografi-3d.md", "engine/public/geo/"],
+    paket: ["styles/geografi-3d/", ".claude/skills/geografi-3d-nyata/", ".claude/skills/ainemo/references/geografi-3d.md", "engine/public/geo/", "engine/public/antariksa/"],
   },
   // studio ke-4 (keputusan pemilik 2026-12-17, docs/rencana-studio-tubuh.md): tubuh manusia gaya X-ray/hologram medis,
   // tokoh kapsul sebagai pembuka lalu tubuh kaca; tanpa Blender. Tahap 1 = kerangka; templat baru menyusul (tahap 3).

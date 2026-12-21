@@ -40,13 +40,13 @@ Latar: kotak diorama kecil di atas lantai grid neon, balok pink bernomor 1–14 
    - **4 Dimensi Dinamika Geografi:** `[LAPISAN_LEMPENG]`, `[ARUS_ALIRAN]`, `[IKLIM_SUHU]`, `[PERUBAHAN_WAKTU]`
    - **2 Dimensi Dasar Peta:** `[LETAK]` dan `[DATA]`.
 3. **Polisi Logika Dimensi & Larangan Pembanding Liar (`periksa-geo.ts`):** validator menolak peta datar untuk kalimat pengukuran/dinamika, **DAN** menolak `params.pembanding` bila nama pembanding tidak diucapkan di narasi adegan itu.
-4. **Kamera Gimbal Pro, Medan Bioma Nyata Bebas Tepi Kotak, & HUD Editorial (disetujui pemilik 2026-12-21, berlaku di SEMUA 6 kategori):**
+4. **Kamera Gimbal Pro, Medan Bioma Nyata Bebas Tepi Kotak, & HUD Editorial (disetujui pemilik 2026-12-21, berlaku di SEMUA 7 kategori):**
    - `terbang-bumi` (`bumi.tsx` + `templat-bumi.tsx`) otomatis memakai **bioma alam asli** (`es`, `tropis`, `gunung`, `gurun`, `vulkanik`, `sejarah` via `deteksiBiomaMedan`, boleh diisi manual di `params.bioma`), melandaikan tepi medan & membentangkan laut penuh `14×` agar **garis potongan kotak persegi mustahil terlihat**, serta memakai kamera drone **Gimbal Pro** mengikuti koridor tanpa putar balik 180°. **Deteksi naskah garis panjang (`narasiButuhGarisRute` di `periksa-geo.ts` + `templat-bumi.tsx`):** garis cahaya `RuteMenyala` **DILARANG & OTOMATIS MATI** bila kalimat narasi adegan tidak membahas **jarak, rute, batas, jalur, terusan, jalan, lintasan, koridor, selat, sungai, atau pelayaran/penerbangan** (baik di `ek-flyover` yang selalu `tampilRute: false` maupun di `rt-terbang-rendah`).
    - `rute` (`templat-geo2.tsx`) otomatis **mengikuti pergerakan pesawat/ujung rute** secara mulus lalu *pull-out* menampilkan keseluruhan jalur.
    - `sutradara.tsx` & `panggung-bumi.tsx` memakai pustaka gerak **Gimbal Pro** (orbit lembut ±8°–12° terkunci di tengah subjek, tanpa `roll` miring/pusing & tanpa `whip` liar, ketajaman 4K-feel bebas `grain`/`dof` berlebih).
    - **Layar Bersih Tanpa Judul Header (`HUD_HEADER = false`, keputusan pemilik 2026-12-21, berlaku di semua 5 studio):** `HudData` (`hud-geo.tsx`) dimatikan permanen sehingga di area header atas layar **HANYA tampil logo brand `ainemo.store`** (tanpa judul/kicker/sub HUD kiri-atas). Angka pengukuran & nama lokasi tetap hadir secara alami di dalam dunia 3D (mistar ketinggian/kedalaman 3D, pin lokasi peta, bendera negara, dan garis bentang geodesik).
 
-### Daftar 11 Andalan Dimensi Lintas-Kategori v7 (berlaku di SEMUA 6 kategori Geografi)
+### Daftar 11 Andalan Dimensi Lintas-Kategori v7 (berlaku di SEMUA 7 kategori Geografi)
 
 | andalan (`params.andalan`) | tag dimensi | templat | dikunci | wajib diisi | kapan dipakai & params penting |
 |---|---|---|---|---|---|
@@ -74,7 +74,8 @@ tanpa disebut, atas/bawah layar kosong, adegan kode khusus `pd-proyeksi` rusak. 
    `panggung-bumi.tsx`/`bumi.tsx`):
    - negara/wilayah yang tampil (sorot, fokus, negara, data, kelompok, tujuan, bendera titik) WAJIB disebut di kalimat narasi
      adegan itu (nama negara atau nama benuanya untuk data satu benua);
-   - **globe mengisi ≥ 80 % tinggi layar** (bola 84–90 % tinggi, sisi kiri-kanan boleh terpotong), kecuali pembuka ≤ 2 dtk;
+   - **globe mengisi ≥ 80 % tinggi layar** (bola 84–90 % tinggi, sisi kiri-kanan boleh terpotong), kecuali pembuka ≤ 2 dtk
+     dan templat Mesin Langit `siang-malam` & `jejak-iss` (perlu ruang angkasa di sekitar Bumi; di-ACC pemilik 2026-12-22);
      globe maks. **25 %** durasi video; wilayah di globe harus muat di belahan depan (negara sangat lebar → peta);
    - peta datar: tepi peta/kutub/langit tidak boleh terlihat; wilayah harus muat di 9:16 (±60–70° bujur di dekat khatulistiwa);
    - templat yang sama maks. **2× berturut-turut**;
@@ -154,7 +155,7 @@ berganti per adegan. Fase medan `terbang-bumi` (terbang rendah berkabut, disetuj
 - **Tokoh utama HANYA untuk perbandingan skala** (keputusan pemilik 2026-12-16): `TokohUtama` boleh muncul hanya di templat
   `manekin-skala` (tokoh raksasa berjalan di atas negara). Tidak ada adegan aksi/cerita tokoh, tidak ada `Kapsul` tambahan.
 
-## Kategori milik studio ini (pembeli hanya melihat kategori ini) — 6 kategori, pemilik 2026-12-16
+## Kategori milik studio ini (pembeli hanya melihat kategori ini) — 7 kategori (6 kategori pemilik 2026-12-16 + Antariksa & Tata Surya 2026-12-22)
 "Map Animation" adalah medium studio ini; kategorinya jenis cerita peta. Menggantikan kategori tunggal "Geografi & Fakta
 Dunia" (kategori lama itu hanya tetap diterima validator untuk proyek lama).
 
@@ -166,6 +167,79 @@ Dunia" (kategori lama itu hanya tetap diterima validator untuk proyek lama).
 | Peta Data & Statistik | penduduk, kepadatan, peringkat & sebaran antarnegara/antarwilayah | `peta-data` | percaya-diri |
 | Tempat Ekstrem & Flyover | terbang dari angkasa ke satu tempat unik/ekstrem lalu menjelaskannya di peta | `zoom-angkasa`, `globe` | megah-petualangan |
 | Sejarah di Peta | perubahan benua, batas, atau wilayah dari waktu ke waktu (lempeng, kerajaan, asal nama di peta) | `globe`, `peta-negara` berurutan waktu | sinematik |
+| Antariksa & Tata Surya | planet, orbit, Bulan, Matahari, galaksi, komet, satelit, skala kosmik (lihat "MESIN LANGIT") | `planet-dekat`, `deret-planet`, `orbit-tatasurya`, `zoom-kosmik` | kagum-ambient |
+
+## LOOK A "SINEMATIK GELAP" — BAWAAN SELURUH STUDIO GEOGRAFI (ACC pemilik 2026-12-22, setelah uji video Rusia)
+Kode: `engine/src/cinematic/look-geo.ts` (sakelar), dipasang di `AinemoVideo.tsx` untuk setiap kategori Geografi; proyek boleh
+memilih tampilan lama dengan `"lookGeo": "standar"` di scene.json.
+- Grading teal–oranye ala film, titik hitam pekat, vignette (`postfx.tsx`).
+- Laut gelap bergradien kedalaman TANPA kontur/grid (`citra-bumi.ts`), laut globe ikut digelapkan (`bumi.tsx`).
+- Warna negara TETAP & pekat per negara (`warnaTetap`: IDN/GRL emas, AFR magenta, RUS ungu, USA biru, BRA hijau, …) —
+  adegan kustom WAJIB memakai `warnaTetap(a3)` supaya satu negara selalu satu warna di semua video.
+- Label negara/HUD lebih besar (±1,6–1,7×) agar terbaca di HP; `dim-luas` memakai warna tetap negara + `params.tanpaUkur`
+  untuk menyembunyikan angka bentang yang tidak diucapkan narasi.
+- Subtitle Geografi: 50 px, huruf biasa (BUKAN kapital), garis tepi tebal, kata aktif disorot.
+
+## KATEGORI KE-7 · ANTARIKSA & TATA SURYA — "MESIN LANGIT" (disetujui pemilik 2026-12-22, TAHAP 1)
+Topik planet, orbit, Bulan, Matahari, galaksi, bintang, komet, asteroid, satelit, dan skala kosmik yang visualnya
+benda langit / orbit / peta / perbandingan skala. Pembagian dengan Sinematik: antariksa yang dijelaskan lewat **tokoh atau
+eksperimen fisika** (mis. "Apa jadinya kalau kamu melayang tanpa baju astronot") tetap **Sains & Alam** di Sinematik.
+- **Satu mesin bersama** (`engine/src/cinematic/antariksa.tsx` + data murni `engine/src/scene/antariksa-data.ts`):
+  tekstur ASLI NASA (`engine/public/antariksa/`, NASA 3D Resources — domain publik, kredit otomatis di paket unggah),
+  posisi planet dari **persamaan Kepler** pada `tanggal` (deterministik, tanpa internet, jalan di ketiga mesin AI).
+- **Benda tersedia:** Matahari, Merkurius, Venus, Bumi, Bulan, Mars, Jupiter, Saturnus (+cincin), Uranus, Neptunus, Pluto, Charon.
+  Jujur: tekstur Merkurius = turunan perkiraan dari permukaan Bulan; Uranus = gradien halus (aslinya memang nyaris polos);
+  sisi jauh Bulan = cerminan sisi dekat. Matahari & Bima Sakti prosedural.
+- **Aturan pemeriksa Mesin Langit (2026-12-22):** semua benda/negara/kota/kawah/komet/wahana yang tampil wajib disebut narasi; jarak/diameter/suhu benda langit dijawab `ant-*`; langit hitam berbintang bukan layar kosong; andalan baru wajib punya `menjawab` + uji narasi wajar (≥ 5 lolos, ≥ 3 ditolak) di `engine/scripts/lib/narasi-wajar.ts`.
+- **Look A "Sinematik gelap" = bawaan kategori ini** (tema Buku Visual `Langit Malam`).
+- **4 andalan (tahap 1)** — milik kategori ini DAN lintas-kategori (boleh di 6 kategori Geografi lain):
+  | andalan | templat | wajib diisi | kapan |
+  |---|---|---|---|
+  | `ant-planet-dekat` | `planet-dekat` | `benda` | satu benda memenuhi layar, berputar pelan; opsional `tempel: {"Pluto":"Rusia"}` |
+  | `ant-deret-ukuran` | `deret-planet` | `benda` (2–5) | perbandingan UKURAN ASLI (jari-jari km), muncul satu per satu + label; opsional `tempel` per benda |
+  | `ant-orbit` | `orbit-tatasurya` | – | Matahari + orbit, posisi asli pada `tanggal`, `sorot` = planet yang dibahas, `sampai` = planet terluar, `hariPerDetik` |
+  | `ant-zoom-kosmik` | `zoom-kosmik` | – | satu tarikan kamera: Bumi → orbit Bulan (jarak asli) → Tata Surya → Bima Sakti (`sampai`: galaksi/tatasurya) |
+- **Tempel negara (ukuran sebenarnya):** siluet negara ASLI dipindah ke planet lain dengan jarak permukaan yang sama (proyeksi
+  azimut berjarak sama) — mis. Rusia di atas Pluto (Rusia ±17,1 juta km² hampir menutupi Pluto ±17,6 juta km²). Lolos
+  pemeriksa dimensi LUAS. Bagian negara yang lebih jauh dari setengah keliling planet tidak muat (terpotong jujur).
+- **Skala jujur:** `orbit-tatasurya` memakai jarak "padat" (akar) & ukuran planet diperbesar agar terlihat — JANGAN dipakai
+  untuk membandingkan jarak antarplanet kecuali narasi menyebut bahwa jaraknya dipadatkan. Ukuran asli → `ant-deret-ukuran`.
+- **Pemeriksa:** benda langit di `benda`/`sorot` WAJIB disebut di narasi adegan (aturan no. 12a); nama benda tak dikenal ditolak.
+- **TAHAP 2 · GERHANA MATAHARI (2026-12-22, status UJI — menunggu ACC hasil 2 video uji)**:
+  - Data jalur DIHITUNG sendiri: `npm run ainemo -- gerhana-data <YYYY-MM-DD>` (pustaka MIT `astronomy-engine`, kerucut umbra
+    Bulan k2 = 0,272281, Bumi WGS84) → `engine/public/antariksa/gerhana/<tanggal>.json` (pusat + batas utara/selatan per 30 dtk,
+    lebar, durasi). Cocok dengan NASA: 2027-08-02 puncak 10:06:35 UT 25,49°LU 33,19°BT, terlama 6m23s, lebar 259 km;
+    2016-03-09 terlama 4m10s di Pasifik, Palu 1m57s pukul 00:38:50 UT. Gerhana baru = jalankan perintah itu dulu.
+  - `ant-gerhana-jalur` (`gerhana-jalur`): bola Bumi + jalur menyala (bagian yang sudah dilewati merah, sisanya oranye pudar)
+    + bayangan inti & penumbra bergerak sesuai jam UT `dari`/`sampai`; `zoom` < 3 = kamera mengunci bayangan; `sorot`
+    negara & `kota` [{nama, lat, lon}] WAJIB yang disebut kalimat itu.
+  - `ant-gerhana-peta` (`gerhana-peta`): peta datar citra satelit untuk jalur utuh/wilayah luas; bingkai maks. 75° bujur, jalur
+    lebih panjang diikuti kamera; melewati garis tanggal tetap utuh.
+  - `ant-gerhana-langit` (`gerhana-langit`): dari darat — `momen` lengkap | total (korona) | masuk | sebagian (luar jalur).
+  - Jam `dari`/`sampai` ambil dari data hitungan (cek lama & jam di kota: `durasiDiLokasi` di scripts/lib/gerhana-data.ts).
+- **TAHAP 2 · POSISI BUMI–BULAN–MATAHARI & SATELIT (ACC pemilik 2026-12-22 "terapkan sistem permanen, tanpa video uji")** —
+  satu sistem yang bisa dirangkai dalam SATU video (mis. "Kenapa Ada Siang, Malam, dan Musim?": `ant-siang-malam` →
+  `ant-musim` → `ant-fase-bulan`):
+  | andalan | templat | params penting | kapan |
+  |---|---|---|---|
+  | `ant-siang-malam` | `siang-malam` | `waktu` "YYYY-MM-DDTHH:MM" UT, `jam`, `fokus`, `kota` | garis siang–malam ASLI (deklinasi + persamaan waktu), Matahari selalu di kanan layar, kota bergerak dari malam ke siang, lampu kota di sisi malam |
+  | `ant-musim` | `musim-sumbu` | `dari`/`sampai` tanggal, `tandai` tanggal, `dekat` | Bumi mengorbit (posisi asli per tanggal), sumbu 23,44° arah tetap, label tanggal; `dekat` = kamera di samping Bumi |
+  | `ant-fase-bulan` | `fase-bulan` | `fase` daftar/"siklus", `belahan` utara/selatan/khatulistiwa | diagram orbit (atas) + Bulan dilihat dari Bumi (bawah) dengan sisi terang benar + nama fase; Indonesia → `khatulistiwa` (sabit "tersenyum") |
+  | `ant-iss` | `jejak-iss` | `orbit`, `mulai`, `kota` | ISS 420 km / 51,64° / 92,9 menit, jejak tanah bergeser ke barat — posisi ILUSTRATIF (bukan data TLE waktu nyata), narasi jangan menyebut "posisi saat ini" |
+- **SISTEM TANPA VIDEO UJI (ACC pemilik 2026-12-22, berlaku untuk tahap 3 dan seterusnya):** andalan antariksa baru dinyatakan
+  siap pakai bila (1) punya `contoh` di Buku Visual → otomatis masuk **galeri still** (`npm run ainemo -- galeri --andalan <id>`,
+  pemeriksa layar penuh/QA), (2) punya kasus di `uji-pemeriksa` (lolos & tolak), (3) still dicek oleh AI pembuatnya untuk
+  ketepatan fisika (arah cahaya, posisi, skala), (4) `tsc` lolos. Video uji per andalan TIDAK dibuat lagi; video nyata
+  pemilik menjadi uji akhir.
+- **TAHAP 3 · MENJELAJAH (ACC pemilik 2026-12-22, dibuat dengan SISTEM TANPA VIDEO UJI)** — `engine/src/cinematic/antariksa-jelajah.tsx`
+  (data tetap di file itu: `FITUR`, `KAWAH`, `KOMET`, `WAHANA`):
+  | andalan | templat | params penting | catatan jujur |
+  |---|---|---|---|
+  | `ant-terbang-planet` | `terbang-planet` | `benda`, `dari`/`ke` ({lat,lon} atau nama fitur), `fitur`, `tinggi` (0.2) | peta NASA + relief & detail prosedural; fitur Mars TEPAT (olympus-mons, valles-marineris, hellas, gale, jezero, tharsis, arsia-mons, kutub-utara); Bulan/Merkurius ilustratif; ketinggian regional (bukan permukaan tanah) |
+  | `ant-kawah` | `kawah-tumbukan` | `kawah` (chicxulub, vredefort, sudbury, popigai, manicouagan, barringer / {nama,lat,lon,diameterKm}), `momen` tumbukan / sekarang | diameter kawah ASLI di bola Bumi; kawah < 20 km (Barringer) tampil sebagai cincin kecil |
+  | `ant-komet` | `lintasan-komet` | `benda` (halley, hale-bopp, encke, ceres, vesta / {nama,a,e,peri,tPeri,retro}), `dari`/`sampai`, `sorot` | orbit Kepler digambar di bidang ekliptika (inklinasi diabaikan); ekor selalu menjauhi Matahari |
+  | `ant-wahana` | `lintasan-wahana` | `wahana` (voyager-1, voyager-2, new-horizons / `singgah` [{benda,tanggal}] + `nama`), `dari`/`sampai` | planet berada di posisi asli pada tanggal singgah; lengkung antarplanet = kurva halus (bukan lintasan navigasi) |
+  - Pemeriksa: benda di `terbang-planet` wajib disebut narasi (+ planet-dekat/deret/orbit); 34/34 kasus uji lulus.
 
 ### Uji peta (WAJIB sebelum memilih kategori / menerima judul)
 Topik hanya milik studio ini bila **sebagian besar adegannya bisa diceritakan di atas peta, globe, rute, atau perbandingan
@@ -177,8 +251,8 @@ Contoh tidak lulus: geiser (cutaway), api biru Ijen (kimia), Danau Pink (mikroba
 Pembeda dengan Sinematik "Sejarah & Rekonstruksi": cerita lewat perubahan peta → Sejarah di Peta; rekonstruksi kapal,
 bangunan, atau kejadian → Sinematik.
 
-## Fokus 6 Kategori (tanpa pilihan Format di UI Studio Geografi — keputusan pemilik 2026-12-21)
-Khusus Studio **Geografi 3D Maps**, dropdown *Format* dan *Alur cerita* disembunyikan di halaman Proyek Baru agar fokus murni pada **6 Kategori Geografi** (bawaan otomatis `penjelasan` + `beneran`; studio lainnya selain Geografi 3D tetap memiliki pilihan Format). Semua peningkatan visual v6.1 (Gimbal Pro, Bioma Alam Asli, HUD Editorial, & 10 Andalan Dimensi) berlaku menyeluruh di seluruh 6 kategori.
+## Fokus 7 Kategori (tanpa pilihan Format di UI Studio Geografi — keputusan pemilik 2026-12-21)
+Khusus Studio **Geografi 3D Maps**, dropdown *Format* dan *Alur cerita* disembunyikan di halaman Proyek Baru agar fokus murni pada **7 Kategori Geografi** (bawaan otomatis `penjelasan` + `beneran`; studio lainnya selain Geografi 3D tetap memiliki pilihan Format). Semua peningkatan visual v6.1 (Gimbal Pro, Bioma Alam Asli, HUD Editorial, & 11 Andalan Dimensi) berlaku menyeluruh di seluruh 7 kategori.
 
 ## DNA sinematik modern (sama di kelima studio, pemilik 2026-12-16; pengecualian Explainer di CLAUDE.md; revisi 2026-12-20: tanpa efek salju/titik melayang)
 Latar gelap bergradien bersih (tanpa titik bokeh/butiran debu melayang; bintang luar angkasa di belakang globe tetap), kamera selalu bergerak + getar genggam, depth of field, bloom, vignette, bingkai HUD tipis

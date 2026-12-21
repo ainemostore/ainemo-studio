@@ -3,11 +3,11 @@ name: geografi-3d-nyata
 description: Skill & kitab penyutradaraan khusus Studio Geografi 3D Maps (Geografi v7 — "Perspektif Dunia Nyata 3D, Gimbal Pro, & Arsitektur Hibrida Kustom per Topik"). WAJIB dibaca dan diikuti setiap kali membangun naskah, catatan visual, storyboard, atau scene.json untuk proyek dengan `- Style video: geografi-3d`. Melarang keras objek pembanding asing otomatis (Burj Khalifa/Eiffel/Monas/Jet tanpa disebut naskah), kotak diorama mainan, lantai grid neon, balok angka abstrak, dan pengulangan templat dimensi > 2×/video; mewajibkan adegan 3D kustom unik per topik di `pribadi/<slug>.tsx` (`andalan: "kustom"`), lanskap 3D penuh sampai cakrawala, poligon asli bumi, bioma sesuai lokasi, dan perspektif kamera sadar-fisika.
 ---
 
-# Geografi 3D Nyata — Kitab Penyutradaraan Studio Geografi 3D (v7 · Semua 6 Kategori + Gimbal Pro + Hibrida Kustom per Topik)
+# Geografi 3D Nyata — Kitab Penyutradaraan Studio Geografi 3D (v7 · Semua 7 Kategori + Gimbal Pro + Hibrida Kustom per Topik)
 
-Skill ini berlaku **WAJIB & PERMANEN** untuk setiap proyek `- Style video: geografi-3d` di **SELURUH 6 KATEGORI** (*Negara & Perbatasan Unik*, *Perbandingan Ukuran & Skala*, *Rute & Jalur Dunia*, *Peta Data & Statistik*, *Tempat Ekstrem & Flyover*, *Sejarah di Peta*) dan ketiga mesin AI (Claude, API KEY pribadi, Antigravity).
+Skill ini berlaku **WAJIB & PERMANEN** untuk setiap proyek `- Style video: geografi-3d` di **SELURUH 7 KATEGORI** (*Negara & Perbatasan Unik*, *Perbandingan Ukuran & Skala*, *Rute & Jalur Dunia*, *Peta Data & Statistik*, *Tempat Ekstrem & Flyover*, *Sejarah di Peta*, *Antariksa & Tata Surya*) dan ketiga mesin AI (Claude, API KEY pribadi, Antigravity).
 
-## 7 Aturan Emas (TIDAK BOLEH DILANGGAR DI SEMUA 6 KATEGORI)
+## 7 Aturan Emas (TIDAK BOLEH DILANGGAR DI SEMUA 7 KATEGORI)
 
 1. **HARAM Benda Pembanding Asing yang Tidak Disebut Naskah.**
    - **DILARANG** memunculkan Burj Khalifa, Menara Eiffel, Monas, Titanic, Pesawat Jet, atau Gunung Everest sebagai pembanding otomatis jika kalimat narasi adegan itu **tidak secara eksplisit menyebutnya**.
@@ -18,7 +18,7 @@ Skill ini berlaku **WAJIB & PERMANEN** untuk setiap proyek `- Style video: geogr
    - Luas benua/negara/pulau WAJIB menggunakan **poligon asli dari Natural Earth (`negara-50m.json`/`negara-10m.json`) di atas Bumi foto satelit nyata (`BumiNyata`)** — menyorot wujud aslinya + garis batas pesisir + garis ukur geodesik (dan garis siluet pembanding asli bila membandingkan 2 wilayah).
    - Setiap medan 3D — **termasuk `terbang-bumi`** (`MedanEmas` → bioma otomatis via `deteksiBiomaMedan`) — WAJIB memakai **bioma yang cocok dengan lokasi aslinya** (`bioma`: `"es" | "gunung" | "tropis" | "gurun" | "vulkanik" | "sejarah" | "laut"`), sehingga Antartika/Kutub tampil putih salju & es biru, Amazon/Indonesia hijau tropis, Sahara/Suez pasir emas, dan Sejarah nuansa perkamen (BUKAN gurun cokelat paksa di seluruh dunia!).
 4. **Kamera Gimbal Pro, Flyover Bersih Tanpa Garis Laser Asing, & Layar Bersih Tanpa Judul Header.**
-   - Kamera di semua 6 kategori memakai standar **Gimbal Pro**: `terbang-bumi` meluncur mulus dari belakang-atas mengikuti arah koridor (tanpa putar balik 180°), `rute` mengikuti pesawat/ujung jalur lalu pull-out halus, dan orbit peta (`sutradara.tsx`) lembut ±8°–12° terkunci di tengah subjek tanpa memotong tepi area.
+   - Kamera di semua 7 kategori memakai standar **Gimbal Pro**: `terbang-bumi` meluncur mulus dari belakang-atas mengikuti arah koridor (tanpa putar balik 180°), `rute` mengikuti pesawat/ujung jalur lalu pull-out halus, dan orbit peta (`sutradara.tsx`) lembut ±8°–12° terkunci di tengah subjek tanpa memotong tepi area.
    - **Deteksi naskah garis panjang (`narasiButuhGarisRute` di `periksa-geo.ts` + `templat-bumi.tsx`):** garis cahaya panjang `RuteMenyala` **HANYA** boleh muncul bila kalimat narasi adegan benar-benar membahas **jarak, rute, batas, jalur, terusan, jalan, lintasan, koridor, selat, sungai, atau pelayaran/penerbangan**. Jika naskah tidak membahas salah satunya, validator (`periksa-geo.ts` aturan `2h`) **menolak keras** dan mesin `templat-bumi.tsx` **otomatis mematikan garis** agar flyover selalu 100% bersih seperti rekaman drone dokumenter.
    - **TANPA Judul Header Overlay (keputusan pemilik 2026-12-21, berlaku di SEMUA 5 studio):** `HUD_HEADER = false` di `hud-geo.tsx` (selaras dengan `TEKS_LAYAR = false` di `labels.tsx`) — di area header atas layar **HANYA logo `ainemo.store`**, tanpa judul/kicker/sub HUD kiri-atas yang mengganggu visual 3D. Informasi angka & nama tempat disampaikan secara natural lewat **label 3D di dalam dunia 3D** (mistar kedalaman/ketinggian `-1.500 M`, `4.700 M`, pin lokasi `VICTORIA LAND`, bendera negara, garis bentang `↔ ±4.500 KM`) dan subtitle.
 5. **Arsitektur Hibrida Kustom per Topik & Anti-Monoton Maks. 2× per Dimensi (v7, keputusan pemilik 2026-12-21):**
@@ -43,9 +43,9 @@ Skill ini berlaku **WAJIB & PERMANEN** untuk setiap proyek `- Style video: geogr
 
 ---
 
-## Panduan Standar Realistis untuk Semua 6 Kategori Geografi 3D
+## Panduan Standar Realistis untuk Semua 7 Kategori Geografi 3D
 
-Studio Geografi 3D fokus murni pada **6 Kategori** (dropdown Format/Alur disembunyikan khusus di studio ini):
+Studio Geografi 3D fokus murni pada **7 Kategori** (dropdown Format/Alur disembunyikan khusus di studio ini):
 
 | Kategori | Ciri Visual & Andalan Utama | Standar Nyata v6.1 (Wajib) |
 |---|---|---|
@@ -55,6 +55,7 @@ Studio Geografi 3D fokus murni pada **6 Kategori** (dropdown Format/Alur disembu
 | **4. Peta Data & Statistik** | `dt-batang`, `dt-wilayah-warna`, `dt-sorot`, `dt-sebaran` + `dim-*` | Batang 3D tumbuh bersih di atas peta satelit gelap tajam (tanpa grain/blur berlebih) + angka HUD pas dengan ucapan narasi |
 | **5. Tempat Ekstrem & Flyover** | `ek-flyover` (bioma asli, bersih tanpa garis laser rute), `ek-menukik`, `dim-kedalaman`, `dim-ketinggian`, `dim-jurang`, `dim-lempeng`, `dim-iklim`, `dim-waktu` | Flyover drone bersih sesuai bioma (`tampilRute: false`, nol garis rute asing) + 4 templat dimensi 3D penuh sampai cakrawala |
 | **6. Sejarah di Peta** | `sj-wilayah`, `sj-globe`, `sj-ekspedisi` (pelacak rute), `dim-waktu`, `dim-luas` | Nuansa perkamen hangat sinematik + jalur ekspedisi terukur + perubahan wilayah lintas masa |
+| **7. Antariksa & Tata Surya** | 15 andalan `ant-*` (Mesin Langit: planet, orbit, gerhana, siang–malam, musim, fase Bulan, ISS, Mars, kawah, komet, wahana) | Tekstur NASA + posisi benda langit asli; SETIAP benda/negara/kota/kawah/komet/wahana yang tampil wajib disebut narasi; jarak/diameter/suhu benda langit dijawab `ant-*`, bukan `dim-*`; luas negara vs planet wajib `tempel` |
 
 ---
 
@@ -97,3 +98,64 @@ Selalu isi `"bioma"` pada adegan dimensi agar nuansa alam konsisten dengan geogr
    - Angka yang tampil di label 3D (`Pelat3D`, `MistarVertikal3D`) **WAJIB** sama persis dengan angka yang diucapkan di adegan tersebut.
    - Jangan mengisi `tahunAwal`/`tahunAkhir` di `dim-waktu` kalau narasinya tidak menyebut tahun (untuk pengangkatan daratan Antartika, pakai `jenisUbah: "angkat"`, `nilai: 1000`, `satuan: "M"` agar indikator menampilkan `0 M → +1.000 M` sesuai narasi!).
    - Untuk `[LUAS]` wilayah kutub seperti **Antartika**, selalu pakai `dim-luas` (`banding-luas` dengan `"negara": "Antartika"`) — JANGAN memaksa Antartika di peta datar Mercator yang merusak bentuk aslinya.
+
+
+## KATEGORI KE-7 · ANTARIKSA & TATA SURYA — "MESIN LANGIT" (disetujui pemilik 2026-12-22, TAHAP 1)
+Topik planet, orbit, Bulan, Matahari, galaksi, bintang, komet, asteroid, satelit, dan skala kosmik yang visualnya
+benda langit / orbit / peta / perbandingan skala. Pembagian dengan Sinematik: antariksa yang dijelaskan lewat **tokoh atau
+eksperimen fisika** (mis. "Apa jadinya kalau kamu melayang tanpa baju astronot") tetap **Sains & Alam** di Sinematik.
+- **Satu mesin bersama** (`engine/src/cinematic/antariksa.tsx` + data murni `engine/src/scene/antariksa-data.ts`):
+  tekstur ASLI NASA (`engine/public/antariksa/`, NASA 3D Resources — domain publik, kredit otomatis di paket unggah),
+  posisi planet dari **persamaan Kepler** pada `tanggal` (deterministik, tanpa internet, jalan di ketiga mesin AI).
+- **Benda tersedia:** Matahari, Merkurius, Venus, Bumi, Bulan, Mars, Jupiter, Saturnus (+cincin), Uranus, Neptunus, Pluto, Charon.
+  Jujur: tekstur Merkurius = turunan perkiraan dari permukaan Bulan; Uranus = gradien halus (aslinya memang nyaris polos);
+  sisi jauh Bulan = cerminan sisi dekat. Matahari & Bima Sakti prosedural.
+- **Look A "Sinematik gelap" = bawaan kategori ini** (tema Buku Visual `Langit Malam`).
+- **4 andalan (tahap 1)** — milik kategori ini DAN lintas-kategori (boleh di 6 kategori Geografi lain):
+  | andalan | templat | wajib diisi | kapan |
+  |---|---|---|---|
+  | `ant-planet-dekat` | `planet-dekat` | `benda` | satu benda memenuhi layar, berputar pelan; opsional `tempel: {"Pluto":"Rusia"}` |
+  | `ant-deret-ukuran` | `deret-planet` | `benda` (2–5) | perbandingan UKURAN ASLI (jari-jari km), muncul satu per satu + label; opsional `tempel` per benda |
+  | `ant-orbit` | `orbit-tatasurya` | – | Matahari + orbit, posisi asli pada `tanggal`, `sorot` = planet yang dibahas, `sampai` = planet terluar, `hariPerDetik` |
+  | `ant-zoom-kosmik` | `zoom-kosmik` | – | satu tarikan kamera: Bumi → orbit Bulan (jarak asli) → Tata Surya → Bima Sakti (`sampai`: galaksi/tatasurya) |
+- **Tempel negara (ukuran sebenarnya):** siluet negara ASLI dipindah ke planet lain dengan jarak permukaan yang sama (proyeksi
+  azimut berjarak sama) — mis. Rusia di atas Pluto (Rusia ±17,1 juta km² hampir menutupi Pluto ±17,6 juta km²). Lolos
+  pemeriksa dimensi LUAS. Bagian negara yang lebih jauh dari setengah keliling planet tidak muat (terpotong jujur).
+- **Skala jujur:** `orbit-tatasurya` memakai jarak "padat" (akar) & ukuran planet diperbesar agar terlihat — JANGAN dipakai
+  untuk membandingkan jarak antarplanet kecuali narasi menyebut bahwa jaraknya dipadatkan. Ukuran asli → `ant-deret-ukuran`.
+- **Pemeriksa:** benda langit di `benda`/`sorot` WAJIB disebut di narasi adegan (aturan no. 12a); nama benda tak dikenal ditolak.
+- **TAHAP 2 · GERHANA MATAHARI (2026-12-22, status UJI — menunggu ACC hasil 2 video uji)**:
+  - Data jalur DIHITUNG sendiri: `npm run ainemo -- gerhana-data <YYYY-MM-DD>` (pustaka MIT `astronomy-engine`, kerucut umbra
+    Bulan k2 = 0,272281, Bumi WGS84) → `engine/public/antariksa/gerhana/<tanggal>.json` (pusat + batas utara/selatan per 30 dtk,
+    lebar, durasi). Cocok dengan NASA: 2027-08-02 puncak 10:06:35 UT 25,49°LU 33,19°BT, terlama 6m23s, lebar 259 km;
+    2016-03-09 terlama 4m10s di Pasifik, Palu 1m57s pukul 00:38:50 UT. Gerhana baru = jalankan perintah itu dulu.
+  - `ant-gerhana-jalur` (`gerhana-jalur`): bola Bumi + jalur menyala (bagian yang sudah dilewati merah, sisanya oranye pudar)
+    + bayangan inti & penumbra bergerak sesuai jam UT `dari`/`sampai`; `zoom` < 3 = kamera mengunci bayangan; `sorot`
+    negara & `kota` [{nama, lat, lon}] WAJIB yang disebut kalimat itu.
+  - `ant-gerhana-peta` (`gerhana-peta`): peta datar citra satelit untuk jalur utuh/wilayah luas; bingkai maks. 75° bujur, jalur
+    lebih panjang diikuti kamera; melewati garis tanggal tetap utuh.
+  - `ant-gerhana-langit` (`gerhana-langit`): dari darat — `momen` lengkap | total (korona) | masuk | sebagian (luar jalur).
+  - Jam `dari`/`sampai` ambil dari data hitungan (cek lama & jam di kota: `durasiDiLokasi` di scripts/lib/gerhana-data.ts).
+- **TAHAP 2 · POSISI BUMI–BULAN–MATAHARI & SATELIT (ACC pemilik 2026-12-22 "terapkan sistem permanen, tanpa video uji")** —
+  satu sistem yang bisa dirangkai dalam SATU video (mis. "Kenapa Ada Siang, Malam, dan Musim?": `ant-siang-malam` →
+  `ant-musim` → `ant-fase-bulan`):
+  | andalan | templat | params penting | kapan |
+  |---|---|---|---|
+  | `ant-siang-malam` | `siang-malam` | `waktu` "YYYY-MM-DDTHH:MM" UT, `jam`, `fokus`, `kota` | garis siang–malam ASLI (deklinasi + persamaan waktu), Matahari selalu di kanan layar, kota bergerak dari malam ke siang, lampu kota di sisi malam |
+  | `ant-musim` | `musim-sumbu` | `dari`/`sampai` tanggal, `tandai` tanggal, `dekat` | Bumi mengorbit (posisi asli per tanggal), sumbu 23,44° arah tetap, label tanggal; `dekat` = kamera di samping Bumi |
+  | `ant-fase-bulan` | `fase-bulan` | `fase` daftar/"siklus", `belahan` utara/selatan/khatulistiwa | diagram orbit (atas) + Bulan dilihat dari Bumi (bawah) dengan sisi terang benar + nama fase; Indonesia → `khatulistiwa` (sabit "tersenyum") |
+  | `ant-iss` | `jejak-iss` | `orbit`, `mulai`, `kota` | ISS 420 km / 51,64° / 92,9 menit, jejak tanah bergeser ke barat — posisi ILUSTRATIF (bukan data TLE waktu nyata), narasi jangan menyebut "posisi saat ini" |
+- **SISTEM TANPA VIDEO UJI (ACC pemilik 2026-12-22, berlaku untuk tahap 3 dan seterusnya):** andalan antariksa baru dinyatakan
+  siap pakai bila (1) punya `contoh` di Buku Visual → otomatis masuk **galeri still** (`npm run ainemo -- galeri --andalan <id>`,
+  pemeriksa layar penuh/QA), (2) punya kasus di `uji-pemeriksa` (lolos & tolak), (3) still dicek oleh AI pembuatnya untuk
+  ketepatan fisika (arah cahaya, posisi, skala), (4) `tsc` lolos. Video uji per andalan TIDAK dibuat lagi; video nyata
+  pemilik menjadi uji akhir.
+- **TAHAP 3 · MENJELAJAH (ACC pemilik 2026-12-22, dibuat dengan SISTEM TANPA VIDEO UJI)** — `engine/src/cinematic/antariksa-jelajah.tsx`
+  (data tetap di file itu: `FITUR`, `KAWAH`, `KOMET`, `WAHANA`):
+  | andalan | templat | params penting | catatan jujur |
+  |---|---|---|---|
+  | `ant-terbang-planet` | `terbang-planet` | `benda`, `dari`/`ke` ({lat,lon} atau nama fitur), `fitur`, `tinggi` (0.2) | peta NASA + relief & detail prosedural; fitur Mars TEPAT (olympus-mons, valles-marineris, hellas, gale, jezero, tharsis, arsia-mons, kutub-utara); Bulan/Merkurius ilustratif; ketinggian regional (bukan permukaan tanah) |
+  | `ant-kawah` | `kawah-tumbukan` | `kawah` (chicxulub, vredefort, sudbury, popigai, manicouagan, barringer / {nama,lat,lon,diameterKm}), `momen` tumbukan / sekarang | diameter kawah ASLI di bola Bumi; kawah < 20 km (Barringer) tampil sebagai cincin kecil |
+  | `ant-komet` | `lintasan-komet` | `benda` (halley, hale-bopp, encke, ceres, vesta / {nama,a,e,peri,tPeri,retro}), `dari`/`sampai`, `sorot` | orbit Kepler digambar di bidang ekliptika (inklinasi diabaikan); ekor selalu menjauhi Matahari |
+  | `ant-wahana` | `lintasan-wahana` | `wahana` (voyager-1, voyager-2, new-horizons / `singgah` [{benda,tanggal}] + `nama`), `dari`/`sampai` | planet berada di posisi asli pada tanggal singgah; lengkung antarplanet = kurva halus (bukan lintasan navigasi) |
+  - Pemeriksa: benda di `terbang-planet` wajib disebut narasi (+ planet-dekat/deret/orbit); 34/34 kasus uji lulus.

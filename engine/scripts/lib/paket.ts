@@ -19,6 +19,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from "node:path";
 import { z } from "zod";
 import { DEM_CREDIT, SAT_CREDIT } from "../../src/cinematic/geo-core.ts";
+import { LANGIT_CREDIT } from "../../src/scene/antariksa-data.ts";
 const BUMI_CREDIT = "Citra Bumi: NASA Visible Earth — Blue Marble & Black Marble (domain publik)";
 const BENDERA_CREDIT = "Bendera: flag-icons oleh Panayiotis Lipiridis (lisensi MIT) — github.com/lipis/flag-icons";
 import { ENGINE, PUBLIC, outDir } from "./paths.ts";
@@ -79,6 +80,11 @@ export const readCredits = (slug: string, sceneJson: string) => {
   // Geografi v2/v2.1: semua templat geografi memakai citra Bumi NASA + label bendera flag-icons (MIT)
   const geo = /"cinematic"\s*:\s*"(terbang-bumi|peta-dunia|globe|peta-negara|zoom-angkasa|ukuran-asli|manekin-skala|rute|peta-data|potongan-vertikal|ukur-bentang|banding-luas|dinamika-peta)"/.test(sceneJson) || ["pribadi", "scenes"].some((sub) => { const f = join(ENGINE, "src", "cinematic", sub, `${slug}.tsx`); return existsSync(f) && readFileSync(f, "utf8").includes("GeoPanggung"); });
   if (geo) credits.push(BUMI_CREDIT, BENDERA_CREDIT);
+  // Mesin Langit (Antariksa & Tata Surya, 2026-12-22): tekstur planet & peta bintang NASA 3D Resources (bebas hak cipta)
+  if (/"cinematic"\s*:\s*"(planet-dekat|deret-planet|orbit-tatasurya|zoom-kosmik|gerhana-jalur|gerhana-langit|gerhana-peta|siang-malam|musim-sumbu|fase-bulan|jejak-iss|terbang-planet|kawah-tumbukan|lintasan-komet|lintasan-wahana)"/.test(sceneJson)) {
+    credits.push(LANGIT_CREDIT);
+    if (!geo) credits.push(BUMI_CREDIT, BENDERA_CREDIT);
+  }
   // studio Anatomi 3D (2026-12-17): data anatomi BodyParts3D (CC BY 4.0) → kredit wajib
   if (new RegExp(`"cinematic"\\s*:\\s*"(${ANATOMI_TEMPLATES.join("|")})"`).test(sceneJson)) credits.push(ANATOMI_CREDIT);
   for (const d of dirs) {

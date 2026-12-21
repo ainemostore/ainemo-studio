@@ -38,6 +38,7 @@ import { useSec, type CamKey } from "./stage.tsx";
 import type { ArahanFn } from "./sutradara.tsx";
 import { useSutradara } from "./sutradara.tsx";
 import { temaById } from "../scene/buku-visual.ts";
+import { lookGelap, perdalamWarna, warnaTetap } from "./look-geo.ts";
 import type { CineProps } from "./templates.tsx";
 
 const EMAS = "#ffb347";
@@ -248,6 +249,8 @@ export const BandingLuas: React.FC<CineProps> = ({ dur, params = {} }) => {
   const lokasi = str(params.lokasi, negaraParam || "ANTARTIKA");
   const bandingParam = str(params.bandingNegara, "");
   const bentangMinta = num(params.bentangKm, 0);
+  /** tanpaUkur: true = sembunyikan garis ukur & pelat angka bentang (bila narasi adegan tidak menyebut angka itu) */
+  const tanpaUkur = params.tanpaUkur === true;
 
   const penuh = rencana?.hudPenuh ?? null;
   const tSelesai = penuh !== null ? Math.max(1.8, Math.min(dur - 0.5, penuh)) : Math.max(2.2, dur * 0.75);
@@ -259,7 +262,9 @@ export const BandingLuas: React.FC<CineProps> = ({ dur, params = {} }) => {
   const info = useMemo(() => {
     if (!negaraList) return null;
     const tgt = cariTargetLuas(negaraList, negaraParam, lokasi);
-    const sorotTex = buatLuasTex(negaraList, tgt.target, aksen);
+    // Look A "Sinematik gelap" (UJI, belum ACC): isi wilayah = warna tetap & pekat per negara/benua, bukan aksen pucat tema
+    const kodeIsi = /afrika|africa/i.test(negaraParam + lokasi) ? "AFR" : tgt.target[0]?.a3 ?? negaraParam;
+    const sorotTex = buatLuasTex(negaraList, tgt.target, lookGelap() ? perdalamWarna(warnaTetap(kodeIsi)) : aksen);
 
     // tentukan 2 titik bentang melintang nyata untuk garis ukur geodesik (Opsi B)
     let ujungA: LL;
@@ -384,23 +389,23 @@ export const BandingLuas: React.FC<CineProps> = ({ dur, params = {} }) => {
         </mesh>
 
         {/* Opsi B: garis ukur bentang geodesik melintang dari pantai ke pantai */}
-        {geoBusurKini ? <mesh geometry={geoBusurKini} material={mats.busur} renderOrder={9} /> : null}
-        <mesh position={ptA} material={mats.titik} renderOrder={10}><sphereGeometry args={[0.042, 12, 12]} /></mesh>
-        {p > 0.85 ? <mesh position={ptB} material={mats.titik} renderOrder={10}><sphereGeometry args={[0.042, 12, 12]} /></mesh> : null}
+        {geoBusurKini && !tanpaUkur ? <mesh geometry={geoBusurKini} material={mats.busur} renderOrder={9} /> : null}
+        {tanpaUkur ? null : <mesh position={ptA} material={mats.titik} renderOrder={10}><sphereGeometry args={[0.042, 12, 12]} /></mesh>}
+        {p > 0.85 && !tanpaUkur ? <mesh position={ptB} material={mats.titik} renderOrder={10}><sphereGeometry args={[0.042, 12, 12]} /></mesh> : null}
 
         {/* Opsi B lanjutan: garis siluet asli wilayah pembanding (HANYA bila bandingNegara diisi & disebut narasi!) */}
         {info.batasBanding ? <lineSegments geometry={info.batasBanding} material={mats.batasBanding} renderOrder={11} /> : null}
       </BumiNyata>
 
       {/* label bentang geodesik menghadap lurus kamera di ruang dunia (ringkas & aman di atas subtitle!) */}
-      <Pelat3D
+      {tanpaUkur ? null : <Pelat3D
         pos={labelPos}
         judul={`↔ ±${info.bentangKm.toLocaleString("id-ID")} KM`}
         sub={info.namaBanding ? `vs ${info.namaBanding}` : info.nama}
         aksen={SIAN}
         tinggi={0.21}
         muncul={ramp(progres, 0.45, 0.82)}
-      />
+      />}
     </PanggungBumi>
   );
 };

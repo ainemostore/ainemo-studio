@@ -31,7 +31,7 @@ Catatan  : seri Membedah, sebutkan kenapa AC meneteskan air
 - 🎬 **Sinematik**: How to & Survival · Sains & Alam ·
   Sejarah & Rekonstruksi · Psikologi & Kebiasaan · Makanan & Gizi · Uang & Ekonomi
 - ⚙️ **Bedah Mekanisme**: Cara Kerja & Mekanisme · Teknologi & Inovasi
-- 🌍 **Geografi 3D Maps**: Negara & Perbatasan Unik, Perbandingan Ukuran & Skala, Rute & Jalur Dunia, Peta Data & Statistik, Tempat Ekstrem & Flyover, Sejarah di Peta
+- 🌍 **Geografi 3D Maps**: Negara & Perbatasan Unik, Perbandingan Ukuran & Skala, Rute & Jalur Dunia, Peta Data & Statistik, Tempat Ekstrem & Flyover, Sejarah di Peta, Antariksa & Tata Surya
 - 🫀 **Anatomi 3D**: Organ & Cara Kerja Tubuh · Penyakit & Pertahanan Tubuh · Kebiasaan & Efek ke Tubuh · Tubuh di Batas Ekstrem
 
 Pilih "otomatis" dan Claude yang menentukan kategorinya dari judul (hanya dari kategori studio itu). Bila judul jelas
