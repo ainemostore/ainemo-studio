@@ -42,12 +42,15 @@ export const hitungSfxAksi = (project: ProjectSpec, res: ResolvedProject, fps: n
     const pr = (sc.spec.params ?? {}) as Record<string, unknown>;
     const t0 = sc.from / fps;
     const dur = sc.durationInFrames / fps;
-    // kejadian templat (kelima studio, src/audio/kejadian-bunyi.ts)
+    // kejadian templat (kelima studio, src/audio/kejadian-bunyi.ts) + fallback sinematik otomatis untuk adegan kustom per topik
     const aturan = sc.spec.cinematic ? KEJADIAN_BUNYI[sc.spec.cinematic] : undefined;
     if (typeof aturan === "function") {
       const hud = (sc.visual as { hudPenuh?: number | null } | null)?.hudPenuh;
       for (const x of aturan({ dur, beats: (sc.spec.beats ?? {}) as Record<string, number>, params: pr, fps, hudDtk: typeof hud === "number" ? hud : null }))
         if (x.detik >= 0 && x.detik <= dur + 0.3) pasang(x.id, t0 + x.detik, x.vol);
+    } else if (sc.spec.cinematic && aturan === undefined) {
+      pasang("w-whoosh-slow-medium", t0 + 0.15, 0.34);
+      if (dur >= 3.2) pasang("w-shimmer-short-soft", t0 + dur * 0.48, 0.32);
     }
     if (sc.spec.cinematic !== "manekin-aksi" || !Array.isArray(pr.langkah)) continue;
     const benda = (Array.isArray(pr.benda) ? pr.benda : []) as B[];

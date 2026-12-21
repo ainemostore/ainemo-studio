@@ -19,6 +19,7 @@ import { catatRiwayatHook, checkGaya, GAYA_LABEL, POLA_HOOK } from "./lib/gaya-b
 import { BRAND, ENGINE, OUTPUT, PROJECTS, PUBLIC, ROOT, findStrayVoice, findUserMusic, proj } from "./lib/paths.ts";
 import { requireLicense, requireStudio } from "./lib/license.ts";
 import { narasiDariCaption, pindahProyekSuara, tulisNarasi } from "./lib/pindah-suara.ts";
+import { bersihkanAdeganPribadi } from "./lib/pribadi-clean.ts";
 import { BUNDLE_DIR, makeBundle, renderStills, renderVideo } from "./lib/render.ts";
 import { cekMesin } from "./lib/cek-mesin.ts";
 import { jagaFrame } from "./lib/jaga-frame.ts";
@@ -1165,6 +1166,8 @@ const runCommand = async () => {
           removed.push(d);
         }
       }
+      // keputusan pemilik 2026-12-21 (semua 5 studio): hapus juga file adegan kustom `pribadi/<slug>.tsx` + registrasinya di `pribadi/index.tsx` agar nol daur ulang
+      removed.push(...bersihkanAdeganPribadi(slug));
       // sisa folder sementara render Remotion
       for (const n of readdirSync(tmpdir())) {
         if (/^(remotion-|react-motion-render)/.test(n)) {

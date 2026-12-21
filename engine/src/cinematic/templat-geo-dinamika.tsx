@@ -356,14 +356,15 @@ const AlamIklim: React.FC<{
 const AlamWaktu: React.FC<{
   jenisUbah: string;
   bioma: BiomaGeo;
-  tahunAwal: number;
-  tahunAkhir: number;
+  lokasi: string;
+  tahunAwal: number | null;
+  tahunAkhir: number | null;
   persenUbah: number;
   nilai: number;
   satuan: string;
   progres: number;
   aksen: string;
-}> = ({ jenisUbah, bioma, tahunAwal, tahunAkhir, persenUbah, nilai, satuan, progres, aksen }) => {
+}> = ({ jenisUbah, bioma, lokasi, tahunAwal, tahunAkhir, persenUbah, nilai, satuan, progres, aksen }) => {
   const p = easeInOut(clamp01(progres));
   const angkat = jenisUbah === "angkat" || jenisUbah === "rebound";
   const tenggelam = jenisUbah === "tenggelam";
@@ -527,7 +528,17 @@ const AlamWaktu: React.FC<{
   // Mode menyusut (Laut Aral) / tenggelam / meluas / hutan di atas lanskap 3D penuh
   const rasioSusut = Math.max(0.18, 1 - clamp01(persenUbah / 100) * 0.8);
   const yAir = tenggelam ? -0.4 + p * 3.4 : meluas ? -0.6 + p * 2.2 : 1.3 - (1 - rasioSusut) * 2.4 * p;
-  const tahunKini = Math.round(tahunAwal + (tahunAkhir - tahunAwal) * p);
+  const pakaiTahun = tahunAwal !== null && tahunAkhir !== null;
+  const tahunKini = pakaiTahun ? Math.round(tahunAwal + (tahunAkhir - tahunAwal) * p) : 0;
+  // JANGAN memaksakan angka tahun "1960 → 2024" bila narasi tidak menyebut tahun! (perbaikan 2026-12-21)
+  const judulPelat = pakaiTahun
+    ? `${tahunAwal} → ${tahunKini}`
+    : `${Math.round(persenUbah * p)}% ${tenggelam ? "NAIK" : meluas ? "MELUAS" : "SURUT"}`;
+  const subPelat = pakaiTahun
+    ? tenggelam
+      ? "PERMUKAAN LAUT NAIK"
+      : `${Math.round(persenUbah * p)}% BERUBAH`
+    : (lokasi || (tenggelam ? "PERMUKAAN AIR NAIK" : "PERMUKAAN AIR SURUT")).slice(0, 26);
 
   return (
     <group>
@@ -542,13 +553,13 @@ const AlamWaktu: React.FC<{
           <ringGeometry args={[8.6, 8.95, 64]} />
         </mesh>
       ) : null}
-      {/* lencana tahun bersih di kanan-tengah (100 % di dalam bingkai 9:16 & TIDAK menabrak subtitle bawah!) */}
+      {/* lencana bersih di kanan-tengah (bebas tahun palsu 1960→2024!) */}
       <Pelat3D
-        pos={[1.8, 4.4, 3.5]}
-        judul={`${tahunAwal} → ${tahunKini}`}
-        sub={tenggelam ? "PERMUKAAN LAUT NAIK" : `${Math.round(persenUbah * p)}% BERUBAH`}
+        pos={[1.6, 4.4, 3.5]}
+        judul={judulPelat}
+        sub={subPelat}
         aksen={SIAN}
-        tinggi={0.62}
+        tinggi={0.58}
         muncul={1}
       />
     </group>
@@ -572,8 +583,8 @@ export const DinamikaPeta: React.FC<CineProps> = ({ dur, params = {} }) => {
   const jenisIklim = jenisIklimParam || (/vostok|subglasial|bawah es|danau/i.test(lokasi) ? "subglasial" : nilai < 0 ? "dingin" : "panas");
   const jenisUbahParam = str(params.jenisUbah, "");
   const jenisUbah = jenisUbahParam || (/angkat|naik|rebound|isosta/i.test(lokasi) ? "angkat" : "menyusut");
-  const tahunAwal = num(params.tahunAwal, 1960);
-  const tahunAkhir = num(params.tahunAkhir, 2024);
+  const tahunAwal = params.tahunAwal !== undefined && Number.isFinite(Number(params.tahunAwal)) ? Number(params.tahunAwal) : null;
+  const tahunAkhir = params.tahunAkhir !== undefined && Number.isFinite(Number(params.tahunAkhir)) ? Number(params.tahunAkhir) : null;
   const persenUbah = num(params.persenUbah, 85);
 
   const bioma = deteksiBioma(params.bioma, lokasi, `${jenisIklim} ${jenisUbah} ${mode === "arus" ? "laut" : ""}`);
@@ -626,7 +637,7 @@ export const DinamikaPeta: React.FC<CineProps> = ({ dur, params = {} }) => {
       {mode === "iklim" ? (
         <AlamIklim jenisIklim={jenisIklim} bioma={bioma} nilai={nilai} satuan={satuan} progres={progres} t={t} />
       ) : mode === "waktu" ? (
-        <AlamWaktu jenisUbah={jenisUbah} bioma={bioma} tahunAwal={tahunAwal} tahunAkhir={tahunAkhir} persenUbah={persenUbah} nilai={nilai} satuan={satuan} progres={progres} aksen={aksen} />
+        <AlamWaktu jenisUbah={jenisUbah} bioma={bioma} lokasi={lokasi} tahunAwal={tahunAwal} tahunAkhir={tahunAkhir} persenUbah={persenUbah} nilai={nilai} satuan={satuan} progres={progres} aksen={aksen} />
       ) : (
         <AlamArus jenisArus={jenisArus} bioma={bioma} t={t} />
       )}

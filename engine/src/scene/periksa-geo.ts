@@ -1,13 +1,13 @@
 /**
- * PEMERIKSA WAJIB studio Geografi 3D Maps (keputusan pemilik 2026-12-17, usulan nomor 1–3). Dipanggil validator (validate,
- * storyboard, render): setiap temuan di sini = ERROR → render ditolak. Murni (tanpa React/three/fs).
- *  1. Buku Visual: setiap adegan WAJIB memakai andalan kategori proyeknya (params.andalan) dan templat andalan itu.
- *  3. Kode adegan khusus DILARANG: hanya templat studio Geografi (andalan) yang boleh dipakai.
+ * PEMERIKSA WAJIB studio Geografi 3D Maps (keputusan pemilik 2026-12-17; diperbarui v7 Hibrida Kustom 2026-12-21).
+ * Dipanggil validator (validate, storyboard, render): setiap temuan di sini = ERROR → render ditolak. Murni (tanpa React/three/fs).
+ *  1. Arsitektur Hibrida v7: setiap adegan WAJIB memakai andalan kategori Buku Visual / dimensi lintas-kategori, ATAU
+ *     adegan 3D kustom unik per topik (`params.andalan: "kustom"` di `src/cinematic/pribadi/<slug>.tsx`, otomatis terhapus saat `clean`).
  *  2a. Negara yang tampil (sorot, fokus, negara, data, tujuan, bendera titik) WAJIB disebut di narasi adegan itu
  *      (nama negaranya atau nama benuanya untuk data satu benua).
  *  2b. Globe besar: negara/rute di adegan globe harus muat di belahan depan bola (perkiraan sudut) — bila tidak, pakai
  *      andalan peta. (Ukuran globe ≥ 80 % tinggi layar dan negara terpotong diperiksa lagi per frame saat still/render.)
- *  2d. Templat yang sama maks. 2× berturut-turut; globe maks. 25 % durasi video.
+ *  2d. Templat sama maks. 2× berturut-turut; templat dimensi sama maks. 2× per video (`MAKS_DIMENSI_PER_VIDEO = 2`); globe maks. 25 % durasi video.
  *  2e. Angka HUD WAJIB diucapkan narasi di adegannya; mesin membuat hitungannya penuh tepat saat angka diucapkan.
  */
 import { ANDALAN_DIMENSI, bukuKategori, cariAndalan, kotakUmumLL, paramsAndalan } from "./buku-visual.ts";
@@ -300,7 +300,7 @@ export const detikGlobe = (cinematic: string, jenis: string | null, params: Reco
   return 0;
 };
 
-export const periksaGeo = (o: { project: ProjectSpec; scenes: ResolvedScene[]; captions: CaptionWord[]; negara: Negara[] | null; kota: KotaRingkas[] | null }): HasilPeriksa => {
+export const periksaGeo = (o: { project: ProjectSpec; scenes: ResolvedScene[]; captions: CaptionWord[]; negara: Negara[] | null; kota: KotaRingkas[] | null; pribadiKeys?: Set<string> }): HasilPeriksa => {
   const errors: string[] = [];
   const warnings: string[] = [];
   const info: string[] = [];
@@ -311,19 +311,37 @@ export const periksaGeo = (o: { project: ProjectSpec; scenes: ResolvedScene[]; c
     errors.push(`kategori "${kat}" belum punya Buku Visual Geografi`);
     return { errors, warnings, info };
   }
-  const daftarAndalan = `${buku.andalan.map((a) => `${a.id} (${a.templat})`).join(", ")} + dimensi lintas-kategori (${ANDALAN_DIMENSI.map((a) => a.id).join(", ")})`;
+  const daftarAndalan = `${buku.andalan.map((a) => `${a.id} (${a.templat})`).join(", ")} + dimensi lintas-kategori (${ANDALAN_DIMENSI.map((a) => a.id).join(", ")}) + "kustom" (adegan 3D unik di pribadi/<slug>.tsx)`;
   info.push(`Buku Visual ${kat}: tema ${buku.tema.nama}`);
+  const isKustomSah = (cinematic: string | undefined, params: Record<string, unknown>) =>
+    Boolean(
+      cinematic &&
+        !templatGeo.includes(cinematic) &&
+        params.andalan === "kustom" &&
+        (!o.pribadiKeys || o.pribadiKeys.has(cinematic)),
+    );
 
-  // ---------- 1 & 3: andalan + larangan kode adegan khusus
+  // ---------- 1 & 3: Arsitektur Hibrida Kustom per Topik (v7, pemilik 2026-12-21)
+  // Adegan kustom unik per topik (`pribadi/<slug>.tsx` dengan `params.andalan: "kustom"`) DIIZINKAN & DIANJURKAN
+  // agar setiap video 100% unik (tidak berulang seperti cetakan templat), dan otomatis dihapus saat `clean` final!
+  let jmlKustom = 0;
   for (const sc of o.scenes) {
     const s = sc.spec;
     const id = `adegan "${s.id}"`;
     if (!s.cinematic) {
-      errors.push(`${id}: studio Geografi hanya boleh memakai adegan andalan Buku Visual (adegan objek/kode lain dilarang). Andalan ${kat}: ${daftarAndalan}`);
+      errors.push(`${id}: studio Geografi wajib memakai adegan andalan Buku Visual atau adegan 3D kustom ("andalan": "kustom" di pribadi/<slug>.tsx). Andalan ${kat}: ${daftarAndalan}`);
       continue;
     }
     if (!templatGeo.includes(s.cinematic)) {
-      errors.push(`${id}: "${s.cinematic}" adalah kode adegan khusus — DILARANG di studio Geografi (keputusan pemilik 2026-12-17). Pakai andalan Buku Visual: ${daftarAndalan}`);
+      if (isKustomSah(s.cinematic, s.params)) {
+        jmlKustom++;
+        continue;
+      }
+      if (s.params.andalan === "kustom" && o.pribadiKeys && !o.pribadiKeys.has(s.cinematic)) {
+        errors.push(`${id}: adegan kustom "${s.cinematic}" belum didaftarkan di src/cinematic/pribadi/index.tsx`);
+        continue;
+      }
+      errors.push(`${id}: "${s.cinematic}" adalah kode adegan khusus tanpa penanda "andalan": "kustom" — pakai andalan Buku Visual (${daftarAndalan}) atau bangun adegan kustom sah di pribadi/<slug>.tsx dengan "andalan": "kustom"`);
       continue;
     }
     const a = cariAndalan(kat, s.params.andalan);
@@ -336,8 +354,29 @@ export const periksaGeo = (o: { project: ProjectSpec; scenes: ResolvedScene[]; c
     if (s.params.bentuk === "batang" && s.params.data && typeof s.params.data === "object" && Object.keys(s.params.data).length > 8)
       errors.push(`${id}: batang 3D maks. 8 negara (label & bingkai) — pakai andalan peta warna untuk data banyak negara`);
   }
+  if (jmlKustom > 0) info.push(`adegan 3D kustom unik topik ini: ${jmlKustom} adegan (pribadi/<slug>.tsx)`);
 
-  // ---------- 2d: templat beruntun & kuota globe
+  // ---------- 2d: templat beruntun, batas anti-monoton templat dimensi (maks. 2×/video), & kuota globe
+  const MAKS_DIMENSI_PER_VIDEO = 2;
+  const hitDimensi = new Map<string, string[]>();
+  const TEMPLAT_DIM = new Set(["potongan-vertikal", "ukur-bentang", "dinamika-peta"]);
+  for (const sc of o.scenes) {
+    const c = sc.spec.cinematic ?? "";
+    if (!TEMPLAT_DIM.has(c)) continue;
+    const pFinal = paramsAndalan(kat, sc.spec.params);
+    const mode = String(pFinal.mode ?? "umum");
+    const kunci = `${c}:${mode}`;
+    const arr = hitDimensi.get(kunci) ?? [];
+    arr.push(sc.spec.id);
+    hitDimensi.set(kunci, arr);
+  }
+  for (const [kunci, ids] of hitDimensi) {
+    if (ids.length > MAKS_DIMENSI_PER_VIDEO) {
+      errors.push(
+        `templat dimensi "${kunci}" dipakai ${ids.length}× dalam 1 video (${ids.join(", ")}) — MAKSIMAL ${MAKS_DIMENSI_PER_VIDEO}× per video agar tidak membosankan/terlihat seperti cetakan sama! Variasikan sebagian dengan adegan 3D kustom unik ("andalan": "kustom" di pribadi/<slug>.tsx), flyover DEM asli (terbang-bumi), atau sudut perspektif lain`,
+      );
+    }
+  }
   let run = 1;
   for (let i = 1; i < o.scenes.length; i++) {
     const a = o.scenes[i - 1].spec.cinematic;
@@ -345,7 +384,8 @@ export const periksaGeo = (o: { project: ProjectSpec; scenes: ResolvedScene[]; c
     run = a && a === b ? run + 1 : 1;
     if (run === MAKS_BERUNTUN + 1) errors.push(`templat "${b}" dipakai lebih dari ${MAKS_BERUNTUN}× berturut-turut (mulai adegan "${o.scenes[i - MAKS_BERUNTUN].spec.id}") — selingi dengan andalan lain`);
     const aa = o.scenes[i - 1].spec.params.andalan;
-    if (aa && aa === o.scenes[i].spec.params.andalan) warnings.push(`adegan "${o.scenes[i].spec.id}": andalan "${String(aa)}" sama dengan adegan sebelumnya — variasikan bila bisa`);
+    if (aa && (aa !== "kustom" || a === b) && aa === o.scenes[i].spec.params.andalan)
+      warnings.push(`adegan "${o.scenes[i].spec.id}": andalan "${String(aa)}" sama dengan adegan sebelumnya — variasikan bila bisa`);
   }
   const total = o.scenes.reduce((m, s) => Math.max(m, s.endSec), 0) || o.project.durationSec;
   let gl = 0;
@@ -381,8 +421,9 @@ export const periksaGeo = (o: { project: ProjectSpec; scenes: ResolvedScene[]; c
         );
     }
 
-    // 2f: POLISI LOGIKA DIMENSI SPASIAL (Geografi v5/v6) — cegah AI asal pakai peta datar untuk kalimat pengukuran/fenomena
-    if (cek && teksKal) {
+    // 2f: POLISI LOGIKA DIMENSI SPASIAL (Geografi v5/v6/v7) — cegah AI asal pakai peta datar untuk kalimat pengukuran/fenomena
+    // Adegan kustom unik ("andalan": "kustom") dirancang khusus untuk narasinya → otomatis sah
+    if (cek && teksKal && !isKustomSah(s.cinematic, p)) {
       const dims = deteksiDimensiNarasi(teksKal);
       if (dims.length) {
         const pFinal = paramsAndalan(kat, p);

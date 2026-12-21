@@ -11,7 +11,8 @@
  *    terjaga di zona aman di atas subtitle.
  * 100 % deterministik (useSec, tanpa Math.random / useFrame), tanpa efek salju/bokeh melayang.
  */
-import React, { useLayoutEffect, useMemo } from "react";
+import React, { useLayoutEffect, useMemo, useRef } from "react";
+import { useCurrentFrame, useVideoConfig } from "remotion";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { angkaID, HudData, type HudIsi } from "./hud-geo.tsx";
@@ -565,45 +566,90 @@ export const texPelat3D = (judul: string, sub = "", aksen = "#3ee8ff"): { tex: T
     const img = hit.image as HTMLCanvasElement;
     return { tex: hit, rasio: img.width / img.height };
   }
-  const H = sub ? 124 : 88;
+  const H = sub ? 132 : 90;
   const m = document.createElement("canvas").getContext("2d")!;
   m.font = '800 44px "Plus Jakarta Sans", Inter, Arial, sans-serif';
   const w1 = m.measureText(judul).width;
-  m.font = '700 30px "JetBrains Mono", monospace';
+  m.font = '700 31px "Plus Jakarta Sans", Inter, Arial, sans-serif';
   const w2 = sub ? m.measureText(sub).width : 0;
-  const W = Math.max(196, Math.ceil(Math.max(w1, w2) + 58));
+  const W = Math.max(196, Math.ceil(Math.max(w1, w2) + 60));
   const cv = document.createElement("canvas");
   cv.width = W;
   cv.height = H;
   const c = cv.getContext("2d")!;
-  c.fillStyle = "rgba(8, 18, 36, 0.86)";
+  c.fillStyle = "rgba(6, 15, 30, 0.92)";
   c.beginPath();
-  c.roundRect(4, 4, W - 8, H - 8, 14);
+  c.roundRect(4, 4, W - 8, H - 8, 16);
   c.fill();
+  // Bingkai kaca lembut (anti-kedip sub-piksel saat pelat meluncur halus) + pita aksen vertikal kiri tegas
   c.strokeStyle = aksen;
-  c.globalAlpha = 0.72;
-  c.lineWidth = 4.5;
+  c.globalAlpha = 0.28;
+  c.lineWidth = 6;
   c.stroke();
   c.globalAlpha = 1;
   c.fillStyle = aksen;
-  c.fillRect(15, 16, 6, H - 32);
-  c.fillStyle = "#f2f7ff";
+  c.beginPath();
+  c.roundRect(14, 16, 8, H - 32, 4);
+  c.fill();
+  c.fillStyle = "#f4f8ff";
   c.font = '800 44px "Plus Jakarta Sans", Inter, Arial, sans-serif';
   c.textBaseline = "middle";
-  c.fillText(judul, 32, sub ? 42 : H / 2);
+  c.fillText(judul, 34, sub ? 44 : H / 2);
   if (sub) {
     c.fillStyle = aksen;
-    c.font = '700 30px "JetBrains Mono", monospace';
-    c.fillText(sub, 32, 88);
+    c.font = '700 31px "Plus Jakarta Sans", Inter, Arial, sans-serif';
+    c.fillText(sub, 34, 92);
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = 4;
+  tex.anisotropy = 1;
   texCache.set(key, tex);
   return { tex, rasio: W / H };
 };
+
+/**
+ * KEPUTUSAN PEMILIK 2026-12-21 (permanen di seluruh topik & studio Geografi):
+ * - Pelat3D selalu anti-tutup batu (`depthTest: false`), ramping konstan di layar (tidak membesar saat zoom),
+ *   dan terkunci di zona aman 9:16 (6%–94% horizontal, 13%–70% vertikal — selalu di atas subtitle).
+ * - MistarVertikal3D selalu tegak lurus 90° sempurna sejajar bidang kamera di sisi kanan aman (mustahil miring
+ *   oleh perspektif kamera menunduk, mustahil tertutup batu, dan seluruh angka 0→maks tampil utuh di atas subtitle).
+ */
+export const PELAT_TERKUNCI_LAYAR = true;
+export const MISTAR_TEGAK_90 = true;
+
+const basisKamera = (cam: THREE.PerspectiveCamera, jarak: number, aspectOverride?: number) => {
+  cam.updateMatrixWorld(true);
+  const aspect = aspectOverride && aspectOverride > 0.1 ? aspectOverride : cam.aspect > 0.1 ? cam.aspect : 9 / 16;
+  const visH = 2 * jarak * Math.tan(((cam.fov || 42) * Math.PI) / 360);
+  const visW = visH * aspect;
+  const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion).normalize();
+  const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion).normalize();
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion).normalize();
+  return { visW, visH, fwd, right, up };
+};
+
+const tempatkanDiLokal = (obj: THREE.Object3D, worldPos: THREE.Vector3, worldQuat: THREE.Quaternion) => {
+  if (obj.parent) {
+    obj.parent.updateWorldMatrix(true, false);
+    const invMat = obj.parent.matrixWorld.clone().invert();
+    obj.position.copy(worldPos).applyMatrix4(invMat);
+    const pPos = new THREE.Vector3();
+    const pQuat = new THREE.Quaternion();
+    const pScale = new THREE.Vector3();
+    obj.parent.matrixWorld.decompose(pPos, pQuat, pScale);
+    obj.quaternion.copy(pQuat).invert().multiply(worldQuat);
+    obj.scale.set(1 / (pScale.x || 1), 1 / (pScale.y || 1), 1 / (pScale.z || 1));
+  } else {
+    obj.position.copy(worldPos);
+    obj.quaternion.copy(worldQuat);
+    obj.scale.set(1, 1, 1);
+  }
+  obj.updateMatrixWorld(true);
+};
+
+type PelatBox = { x: number; y: number; hw: number; hh: number };
 
 export const Pelat3D: React.FC<{
   pos: [number, number, number];
@@ -613,16 +659,105 @@ export const Pelat3D: React.FC<{
   tinggi?: number;
   muncul?: number;
   rot?: [number, number, number];
-}> = ({ pos, judul, sub = "", aksen = "#3ee8ff", tinggi = 0.42, muncul = 1, rot = [0, 0, 0] }) => {
+}> = ({ pos, judul, sub = "", aksen = "#3ee8ff", muncul = 1 }) => {
+  const frame = useCurrentFrame();
+  const { width, height } = useVideoConfig();
+  const aspect = height > 0 ? width / height : 9 / 16;
+  const cam = useThree((s) => s.camera) as THREE.PerspectiveCamera;
+  const grpRef = useRef<THREE.Group>(null);
+  const meshRef = useRef<THREE.Mesh>(null);
   const { tex, rasio } = useMemo(() => texPelat3D(judul, sub, aksen), [judul, sub, aksen]);
   const op = clamp01(muncul);
+  const s = 0.92 + 0.08 * easeInOut(op);
+  // Tandai reset daftar tabrakan di fase render (sebelum seluruh useLayoutEffect jalan) agar re-render frame yang sama tidak bertabrakan dengan diri sendiri
+  cam.userData._pelatClear = true;
+
+  useLayoutEffect(() => {
+    const grp = grpRef.current;
+    const mesh = meshRef.current;
+    if (!grp || !mesh || op <= 0.01) return;
+
+    const D = 2.0;
+    const { visW, visH, fwd, right, up } = basisKamera(cam, D, aspect);
+    const adaMistar = cam.userData._mistarFrame === frame;
+
+    // 1. Hitung titik jangkar 3D sesungguhnya di ruang dunia (mendukung Pelat3D di dalam <group> bersarang!)
+    const worldAnchor = new THREE.Vector3(pos[0], pos[1], pos[2]);
+    if (grp.parent) {
+      grp.parent.updateWorldMatrix(true, false);
+      worldAnchor.applyMatrix4(grp.parent.matrixWorld);
+    }
+
+    // 2. Proyeksikan ke NDC layar [-1..+1] memakai kamera referensi statis adegan (tenang terbaca & 0% kedip sub-piksel!)
+    const projCam = (cam.userData._camStatis as THREE.PerspectiveCamera | undefined) ?? cam;
+    projCam.updateMatrixWorld(true);
+    const ndc = worldAnchor.clone().project(projCam);
+    if (ndc.z > 1) {
+      ndc.x = -ndc.x;
+      ndc.y = -ndc.y;
+    }
+
+    // 3. Ukuran layar konstan & ramping (tidak pernah membengkak saat zoom-in atau meluber keluar bingkai!)
+    let h = visH * (sub ? 0.044 : 0.0285);
+    const maxW = visW * (adaMistar ? 0.56 : 0.72);
+    let w = h * rasio;
+    if (w > maxW) {
+      w = maxW;
+      h = w / rasio;
+    }
+    const hwNdc = w / visW;
+    const hhNdc = h / visH;
+
+    // 4. Kunci ketat di dalam Zona Aman 9:16 (kiri–kanan 6%–94%, vertikal 14%–69% di atas subtitle!)
+    const minX = -0.88 + hwNdc;
+    let maxX = (adaMistar ? 0.36 : 0.88) - hwNdc;
+    if (maxX < minX) maxX = 0.88 - hwNdc;
+    const minY = -0.38 + hhNdc; // ≥ 69% ke atas → selalu aman di atas subtitle (y ≈ 75%)
+    const maxY = 0.72 - hhNdc; // ≤ 14% dari atas → selalu aman di bawah logo ainemo.store
+
+    const nx = Math.max(minX, Math.min(maxX, Number.isFinite(ndc.x) ? ndc.x : 0));
+    let ny = Math.max(minY, Math.min(maxY, Number.isFinite(ndc.y) ? ndc.y : 0.1));
+
+    // 5. Anti-tumpuk otomatis antar Pelat3D di frame yang sama (100% deterministik sesuai urutan render, aman terhadap re-render)
+    const reg = cam.userData._pelatBoxes as { frame: number; boxes: PelatBox[] } | undefined;
+    const reset = Boolean(cam.userData._pelatClear) || !reg || reg.frame !== frame;
+    const boxes = reset ? [] : reg!.boxes;
+    if (reset) {
+      cam.userData._pelatBoxes = { frame, boxes };
+      cam.userData._pelatClear = false;
+    }
+    for (let pass = 0; pass < 3; pass++) {
+      let tabrak = false;
+      for (const b of boxes) {
+        if (Math.abs(nx - b.x) < hwNdc + b.hw + 0.03 && Math.abs(ny - b.y) < hhNdc + b.hh + 0.032) {
+          const atas = b.y + b.hh + hhNdc + 0.042;
+          const bawah = b.y - b.hh - hhNdc - 0.042;
+          ny = atas <= maxY ? atas : Math.max(minY, bawah);
+          tabrak = true;
+        }
+      }
+      if (!tabrak) break;
+    }
+    boxes.push({ x: nx, y: ny, hw: hwNdc, hh: hhNdc });
+
+    // 6. Pasang rata sejajar bidang kamera di jarak D (anti-tertelan tebing, anti-miring, anti-kabut!)
+    const worldTarget = cam.position
+      .clone()
+      .addScaledVector(fwd, D)
+      .addScaledVector(right, nx * visW * 0.5)
+      .addScaledVector(up, ny * visH * 0.5);
+    tempatkanDiLokal(grp, worldTarget, cam.quaternion);
+    mesh.scale.set(w * s, h * s, 1);
+  });
+
   if (op <= 0.01) return null;
-  const s = 0.88 + 0.12 * easeInOut(op);
   return (
-    <mesh position={pos} rotation={rot} scale={[s, s, 1]} renderOrder={14}>
-      <planeGeometry args={[tinggi * rasio, tinggi]} />
-      <meshBasicMaterial map={tex} transparent opacity={op} depthWrite={false} toneMapped side={THREE.DoubleSide} />
-    </mesh>
+    <group ref={grpRef}>
+      <mesh ref={meshRef} renderOrder={999} frustumCulled={false}>
+        <planeGeometry args={[1, 1]} />
+        <meshBasicMaterial map={tex} transparent opacity={op} depthTest={false} depthWrite={false} fog={false} toneMapped={false} side={THREE.DoubleSide} />
+      </mesh>
+    </group>
   );
 };
 
@@ -731,7 +866,7 @@ export const ObjekPembanding3D: React.FC<{
   );
 };
 
-// ------------------------------------------------------------------ MISTAR ELEVASI / KEDALAMAN 3D DOKUMENTER (BERSIH & PRESISI)
+// ------------------------------------------------------------------ MISTAR ELEVASI / KEDALAMAN TEGAK LURUS 90° TERKUNCI KAMERA
 export const MistarVertikal3D: React.FC<{
   x: number;
   z: number;
@@ -746,68 +881,190 @@ export const MistarVertikal3D: React.FC<{
   tandaMinus?: boolean;
   /** true = label menjorok ke KIRI (ke dalam layar 9:16 agar tidak pernah terpotong tepi kanan!) */
   labelKiri?: boolean;
-}> = ({ x, z, yAtas, yBawah, nilaiMaks, satuan, nolDiAtas, progres, aksen = "#3ee8ff", skalaLabel = 1, tandaMinus = false, labelKiri = true }) => {
-  const p = clamp01(progres);
-  const tinggi = Math.max(0.4, yAtas - yBawah);
-  const yKini = nolDiAtas ? yAtas - tinggi * p : yBawah + tinggi * p;
-  const yTengahIsi = nolDiAtas ? yAtas - (tinggi * p) / 2 : yBawah + (tinggi * p) / 2;
+}> = ({ nilaiMaks, satuan, nolDiAtas, progres, aksen = "#3ee8ff", tandaMinus = false, labelKiri = true }) => {
+  const frame = useCurrentFrame();
+  const { width, height } = useVideoConfig();
+  const aspect = height > 0 ? width / height : 9 / 16;
+  const cam = useThree((s) => s.camera) as THREE.PerspectiveCamera;
+  const grpRef = useRef<THREE.Group>(null);
+  // Tandai di render body (SEBELUM useLayoutEffect Pelat3D jalan) agar Pelat3D otomatis menghindar ke kiri!
+  cam.userData._mistarFrame = frame;
 
-  const mats = useMemo(
-    () => ({
-      rel: new THREE.MeshBasicMaterial({ color: "#80b8dc", transparent: true, opacity: 0.44 }),
-      isi: new THREE.MeshBasicMaterial({ color: aksen, toneMapped: false }),
-      kursor: new THREE.MeshBasicMaterial({ color: "#ffffff", toneMapped: false }),
-    }),
-    [aksen],
-  );
+  const D = 2.15;
+  const visH = 2 * D * Math.tan(((cam.fov || 42) * Math.PI) / 360);
+  const visW = visH * aspect;
+
+  // Terkunci tegak lurus 90,00° sejajar bidang kamera: kanan aman 91%, rentang vertikal 16%–69% (utuh di atas subtitle!)
+  const xBar = (labelKiri ? 0.415 : -0.415) * visW;
+  const arah = labelKiri ? -1 : 1;
+  const yTop = 0.34 * visH;
+  const yBot = -0.19 * visH;
+  const span = yTop - yBot;
+
+  const p = clamp01(progres);
+  const yKini = nolDiAtas ? yTop - span * p : yBot + span * p;
+  const yTengahIsi = nolDiAtas ? yTop - (span * p) / 2 : yBot + (span * p) / 2;
+
+  const wRel = visW * 0.0046;
+  const wIsi = visW * 0.0085;
+  const hCap = visH * 0.0038;
+  const wCap = visW * 0.044;
+  const hTick = visH * 0.0026;
+  const wTick = visW * 0.028;
+  const rDot = visW * 0.0155;
+  const gapLabel = visW * 0.042;
+  const hLabelBase = visH * 0.0215;
+  const maxLabelW = visW * 0.25;
 
   const ticks = useMemo(() => {
     return buatTicksSkala(nilaiMaks, satuan, 5, tandaMinus).map((tk) => ({
       ...tk,
-      y: nolDiAtas ? yAtas - tk.f * tinggi : yBawah + tk.f * tinggi,
+      texInfoAktif: texPelat3D(tk.label, "", aksen),
+      texInfoPasif: texPelat3D(tk.label, "", "#6b95ba"),
     }));
-  }, [yAtas, yBawah, tinggi, nilaiMaks, satuan, nolDiAtas, tandaMinus]);
+  }, [nilaiMaks, satuan, tandaMinus, aksen]);
 
-  const rRel = 0.024 * skalaLabel;
-  const rIsi = 0.04 * skalaLabel;
-  const arah = labelKiri ? -1 : 1;
+  useLayoutEffect(() => {
+    const grp = grpRef.current;
+    if (!grp) return;
+    const { fwd } = basisKamera(cam, D, aspect);
+    const worldCenter = cam.position.clone().addScaledVector(fwd, D);
+    tempatkanDiLokal(grp, worldCenter, cam.quaternion);
+  });
 
   return (
-    <group position={[x, 0, z]}>
-      <mesh position={[0, (yAtas + yBawah) / 2, 0]} material={mats.rel}>
-        <cylinderGeometry args={[rRel, rRel, tinggi, 8]} />
+    <group ref={grpRef}>
+      {/* Rel dasar tegak lurus 90° sempurna */}
+      <mesh position={[xBar, (yTop + yBot) / 2, 0]} renderOrder={990} frustumCulled={false}>
+        <planeGeometry args={[wRel, span]} />
+        <meshBasicMaterial color="#9cc6e4" transparent opacity={0.48} depthTest={false} depthWrite={false} fog={false} toneMapped={false} />
       </mesh>
-      {p > 0.01 ? (
-        <mesh position={[0, yTengahIsi, 0.01]} material={mats.isi}>
-          <cylinderGeometry args={[rIsi, rIsi, Math.max(0.04, tinggi * p), 10]} />
+      {/* Batang progres aktif tegak lurus 90° */}
+      {p > 0.008 ? (
+        <mesh position={[xBar, yTengahIsi, 0.001]} renderOrder={992} frustumCulled={false}>
+          <planeGeometry args={[wIsi, Math.max(visH * 0.005, span * p)]} />
+          <meshBasicMaterial color={aksen} depthTest={false} depthWrite={false} fog={false} toneMapped={false} />
         </mesh>
       ) : null}
-      <mesh position={[0, nolDiAtas ? yAtas : yBawah, 0.01]} material={mats.isi}>
-        <boxGeometry args={[0.36 * skalaLabel, 0.042 * skalaLabel, 0.042 * skalaLabel]} />
+      {/* Garis topi pangkal (0 M) */}
+      <mesh position={[xBar, nolDiAtas ? yTop : yBot, 0.002]} renderOrder={993} frustumCulled={false}>
+        <planeGeometry args={[wCap, hCap]} />
+        <meshBasicMaterial color={aksen} depthTest={false} depthWrite={false} fog={false} toneMapped={false} />
       </mesh>
-      <group position={[0, yKini, 0.02]}>
-        <mesh material={mats.kursor}><sphereGeometry args={[0.095 * skalaLabel, 14, 14]} /></mesh>
-        <mesh position={[arah * 0.28 * skalaLabel, 0, 0]} material={mats.isi}>
-          <boxGeometry args={[0.52 * skalaLabel, 0.03 * skalaLabel, 0.03 * skalaLabel]} />
-        </mesh>
-      </group>
+      {/* Titik kursor aktif dwilapis (cincin aksen + inti putih mulus tanpa garis tipis 1 px yang bergetar) */}
+      <mesh position={[xBar, yKini, 0.003]} renderOrder={996} frustumCulled={false}>
+        <circleGeometry args={[rDot * 1.45, 24]} />
+        <meshBasicMaterial color={aksen} transparent opacity={0.85} depthTest={false} depthWrite={false} fog={false} toneMapped={false} />
+      </mesh>
+      <mesh position={[xBar, yKini, 0.004]} renderOrder={997} frustumCulled={false}>
+        <circleGeometry args={[rDot * 0.92, 24]} />
+        <meshBasicMaterial color="#ffffff" depthTest={false} depthWrite={false} fog={false} toneMapped={false} />
+      </mesh>
+      {/* 5 penanda angka skala rapi & utuh di depan semua tebing (depthTest: false!) */}
       {ticks.map((tk, idx) => {
         const aktif = p >= tk.f - 0.05;
+        const yTk = nolDiAtas ? yTop - tk.f * span : yBot + tk.f * span;
+        const info = aktif ? tk.texInfoAktif : tk.texInfoPasif;
+        let hL = hLabelBase;
+        let wL = hL * info.rasio;
+        if (wL > maxLabelW) {
+          wL = maxLabelW;
+          hL = wL / info.rasio;
+        }
         return (
-          <group key={idx} position={[0, tk.y, 0.01]}>
-            <mesh position={[arah * 0.1 * skalaLabel, 0, 0]} material={aktif ? mats.isi : mats.rel}>
-              <boxGeometry args={[0.2 * skalaLabel, 0.028 * skalaLabel, 0.028 * skalaLabel]} />
+          <group key={idx} position={[0, yTk, 0]}>
+            <mesh position={[xBar + arah * (wTick * 0.5), 0, 0.002]} renderOrder={994} frustumCulled={false}>
+              <planeGeometry args={[wTick, hTick]} />
+              <meshBasicMaterial color={aktif ? aksen : "#8ab4d6"} transparent opacity={aktif ? 0.96 : 0.62} depthTest={false} depthWrite={false} fog={false} toneMapped={false} />
             </mesh>
-            <Pelat3D
-              pos={[arah * 0.88 * skalaLabel, 0, 0.03]}
-              judul={tk.label}
-              aksen={aktif ? aksen : "#5e85a8"}
-              tinggi={0.34 * skalaLabel}
-              muncul={aktif ? 0.96 : 0.48}
-            />
+            <mesh position={[xBar + arah * (gapLabel + wL * 0.5), 0, 0.003]} renderOrder={995} frustumCulled={false}>
+              <planeGeometry args={[wL, hL]} />
+              <meshBasicMaterial map={info.tex} transparent opacity={aktif ? 0.96 : 0.58} depthTest={false} depthWrite={false} fog={false} toneMapped={false} />
+            </mesh>
           </group>
         );
       })}
+    </group>
+  );
+};
+
+// ------------------------------------------------------------------ KOMPONEN 3D NYATA: PEGUNUNGAN BAWAH LAUT NONGOL DARI AIR SURUT
+/**
+ * Deretan pegunungan batu 3D bergerigi nyata (Punggung Tengah Samudra / Cincin Api / Pegunungan Tektonik)
+ * yang benar-benar MUNCUL / NONGOL dari permukaan air laut yang surut — menggantikan garis pipa kuning abstrak!
+ * Dapat dipakai ulang oleh topik geografi mana pun (Kamus Visual Realita 3D: pegunungan + nongol/muncul/berderet).
+ */
+export const PegununganBawahLaut3D: React.FC<{
+  progres: number;
+  retakanMagma?: boolean;
+  seed?: number;
+}> = ({ progres, retakanMagma = true, seed = 463 }) => {
+  const p = easeInOut(clamp01(progres));
+  const texBatu = useMemo(() => texBatuan("gunung"), []);
+  const texAir = useMemo(() => texAirPermukaan("#1489cf", "#82ecff"), []);
+  const texBump = useMemo(() => texReliefDetail(16), []);
+
+  // Deretan pegunungan bawah laut kembar mengapit lembah retakan tektonik (rift valley) melengkung sampai cakrawala!
+  const geoPegunungan = useMemo(() => {
+    const g = new THREE.PlaneGeometry(72, 92, 160, 180);
+    g.rotateX(-Math.PI / 2);
+    const pos = g.attributes.position as THREE.BufferAttribute;
+    const hs = new Float32Array(pos.count);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      // sumbu punggung pegunungan melengkung alami seperti Punggung Tengah Samudra raksasa melingkari Bumi
+      const poros = Math.sin(z * 0.068) * 4.6 + Math.cos(z * 0.032) * 2.2;
+      const d = Math.abs(x - poros);
+      const rTajam = ridge2(x * 0.24 + 3.1, z * 0.2 + 5.7, seed, 5);
+      const rDetail = fbm2(x * 0.45 + 1.2, z * 0.4 + 2.4, seed + 17, 4);
+      // dua punggung pegunungan berderet tinggi di kanan & kiri poros, dengan lembah retakan (rift valley) tepat di d ≈ 0!
+      const sayapUtama = Math.exp(-Math.pow((d - 2.6) / 4.2, 2)) * (5.6 + rTajam * 4.8);
+      const deretPuncak = Math.exp(-Math.pow((d - 2.2) / 1.9, 2)) * Math.pow(rTajam, 1.35) * 4.2;
+      const punggungJauh = Math.exp(-Math.pow((d - 11.5) / 5.5, 2)) * (1.8 + rTajam * 2.6);
+      const cekungRift = Math.exp(-Math.pow(d / 1.25, 2)) * 2.4;
+      const y = -3.8 + sayapUtama + deretPuncak + punggungJauh - cekungRift + (rDetail - 0.5) * 1.1;
+      hs[i] = y;
+      pos.setY(i, y);
+    }
+    g.computeVertexNormals();
+    const norm = g.attributes.normal as THREE.BufferAttribute;
+    const col = new Float32Array(pos.count * 3);
+    const c = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      const y = hs[i];
+      const ny = clamp01(norm.getY(i));
+      const poros = Math.sin(z * 0.068) * 4.6 + Math.cos(z * 0.032) * 2.2;
+      const d = Math.abs(x - poros);
+      const k = clamp01((y + 3.6) / 10.5);
+      const ao = 0.62 + 0.46 * ny;
+      const retak = retakanMagma ? Math.exp(-Math.pow(d / 0.85, 2)) * clamp01((2.2 - y) / 4.0) : 0;
+      // puncak batu basal-granit terang keemasan saat menyembul keluar air, lereng biru-kelabu samudra, celah retakan berpendar hangat!
+      const r = (0.18 + 0.48 * k + retak * 0.72) * ao;
+      const gCol = (0.24 + 0.36 * k + retak * 0.28) * ao;
+      const b = (0.31 + 0.22 * k) * ao;
+      c.setRGB(Math.min(1, r), Math.min(1, gCol), Math.min(1, b));
+      col[i * 3] = c.r;
+      col[i * 3 + 1] = c.g;
+      col[i * 3 + 2] = c.b;
+    }
+    g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    return g;
+  }, [retakanMagma, seed]);
+
+  // Air laut BENAR-BENAR TURUN dari y = +4.8 (menutupi gunung) → y = -1.2 (seluruh deretan pegunungan bawah laut nongol utuh!)
+  const yAir = 4.6 - p * 5.8;
+  return (
+    <group>
+      <mesh geometry={geoPegunungan} receiveShadow>
+        <meshStandardMaterial vertexColors map={texBatu} bumpMap={texBump} bumpScale={0.62} roughness={0.82} metalness={0.07} />
+      </mesh>
+      <mesh position={[0, yAir, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={4}>
+        <planeGeometry args={[140, 140]} />
+        <meshStandardMaterial map={texAir} color="#1896d6" emissive="#0a5485" emissiveIntensity={0.55} roughness={0.18} metalness={0.22} transparent opacity={0.78} />
+      </mesh>
     </group>
   );
 };
@@ -960,7 +1217,7 @@ export const PanggungAlam: React.FC<{
         ) : null
       }
     >
-      <Camera shots={shots} shake={renderAman ? 0.05 : 0.1} halus arahan={arahan} />
+      <Camera shots={shots} shake={renderAman ? 0.05 : 0.1} halus dur={dur} arahan={arahan} />
       <KabutAlam color={fogCol} near={fogNear} far={fogFar} />
       <Backdrop top={skyTop} bottom={skyBot} glow={skyGlow} />
       <ambientLight intensity={0.32} color={pal.hemiSky} />

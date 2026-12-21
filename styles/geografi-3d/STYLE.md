@@ -6,6 +6,17 @@ spesifikasi, teknis, QA, audio, pembersihan, lisensi) tetap dari `CLAUDE.md`. At
 teks di layar, tata letak 9:16, kamera selalu bergerak, layar penuh, QA) TETAP berlaku; yang diatur ulang di sini: kategori,
 tokoh, latar, palet, templat.
 
+## VERSI 7 "ARSITEKTUR HIBRIDA KUSTOM PER TOPIK" (disetujui pemilik 2026-12-21 — WAJIB, MELENGKAPI v6.1 & MENCABUT larangan mutlak kode adegan khusus v4)
+Latar: larangan mutlak kode adegan khusus di v4 dulu memaksa AI mengulang templat dimensi yang sama berkali-kali lintas topik yang berbeda (mis. 5× `dim-kedalaman` identik di *Kalau Bumi Dikeringkan* seperti video *Antartika*, atau memasang danau gurun `1960 → 2022` untuk narasi menguras samudra Bumi). Mulai **v7**:
+1. **Adegan 3D Kustom Unik per Topik (`andalan: "kustom"` di `src/cinematic/pribadi/<slug>.tsx`):** DIIZINKAN & DIANJURKAN untuk adegan hero atau fenomena spesifik topik yang tidak cocok dipaksa ke templat generik (mis. Bumi dikuras air lautnya, Paparan Sunda menyatukan Indonesia–Asia dari `negara-50m.json`, Punggung Tengah Samudra 65.000 km melingkari bola Bumi, Gunung Everest 3D di dasar Palung Mariana, perbandingan 2 palung berdampingan). Daftarkan di `engine/src/cinematic/pribadi/index.tsx` (`PRIVATE_SCENES`) dan tandai `"params": { "andalan": "kustom" }` di `scene.json` (SFX otomatis memakai fallback sinematik di `sfx-aksi.ts`, tanpa perlu mengotori `kejadian-bunyi.ts`).
+2. **Batas Anti-Monoton Keras (`MAKS_DIMENSI_PER_VIDEO = 2` di `periksa-geo.ts`):** satu mode templat dimensi (`potongan-vertikal:kedalaman`, `potongan-vertikal:jurang`, `ukur-bentang:jarak`, `dinamika-peta:waktu`, dll.) **MAKSIMAL 2× dalam 1 video** (ditolak validator jika dipakai ≥ 3×).
+3. **Otomatis Terhapus Bersih Saat Final (`ainemo clean <slug> --yes` — berlaku di SEMUA 5 studio):** begitu video final dan dibersihkan, `scripts/lib/pribadi-clean.ts` otomatis menghapus `src/cinematic/pribadi/<slug>.tsx` dan melepas import/pendaftarannya dari `src/cinematic/pribadi/index.tsx`. Nol adegan lama yang tersimpan atau didaur ulang sebagai templat video berikutnya.
+4. **Upgrade Visual v7:** `dim-lempeng` (`jenisLempeng: "subduksi"`) kini memakai kerak samudra & busur pegunungan vulkanik 3D terpahat realistis + label aman 9:16 (bukan balok kotak kartun terpotong tepi); `dim-waktu` menghapus default paksa `1960 → 2024` (tahun hanya tampil bila benar-benar disebut narasi).
+5. **Anotasi Layar-Kunci 90° & Kamus Visual Realita 3D (disetujui pemilik 2026-12-21, permanen di semua topik):**
+   - `Pelat3D` (`geo-skala.tsx`, `PELAT_TERKUNCI_LAYAR = true`) selalu tampil berukuran ramping konstan, terkunci penuh di zona aman 9:16 di atas subtitle (`6%–94%` X, `14%–69%` Y), anti-tumpuk otomatis + menghindar dari mistar kanan, dan memakai `depthTest: false` agar **tidak pernah terpotong tepi maupun tertutup tebing 3D**.
+   - `MistarVertikal3D` (`geo-skala.tsx`, `MISTAR_TEGAK_90 = true`) selalu **tegak lurus 90° sempurna** sejajar bidang kamera di tepi kanan aman (`16%–69%` Y, `depthTest: false`) sehingga tidak pernah miring oleh perspektif kamera maupun tertelan batu.
+   - **Kamus Visual Realita 3D** (`engine/src/scene/kamus-visual-nyata.ts`) memetakan 20 pola kata geografis & kata kerja narasi ke wujud 3D nyatanya (termasuk komponen siap pakai `<PegununganBawahLaut3D>` untuk narasi pegunungan yang nongol/muncul/berderet — validator `validate.ts` menolak keras pipa/garis `TubeGeometry` abstrak untuk adegan pegunungan nongol).
+
 ## VERSI 6 "PERSPEKTIF DUNIA NYATA 3D" (disetujui pemilik 2026-12-20 — WAJIB, MENGGANTIKAN Opsi C kotak diorama & Auto-Anchor v5)
 **Baca & ikuti kitab khusus studio ini terlebih dulu: `.claude/skills/geografi-3d-nyata/SKILL.md`.**
 Latar: kotak diorama kecil di atas lantai grid neon, balok pink bernomor 1–14 di `banding-luas`, dan Auto-Anchor Burj Khalifa/Menara Eiffel/Pesawat Jet yang muncul otomatis tanpa disebut naskah ditolak pemilik karena terasa palsu dan tidak mencerminkan geografi nyata.
@@ -64,7 +75,7 @@ tanpa disebut, atas/bawah layar kosong, adegan kode khusus `pd-proyeksi` rusak. 
    - templat yang sama maks. **2× berturut-turut**;
    - **angka HUD wajib sama dengan angka yang diucapkan** di adegan itu; mesin membuat hitungannya penuh TEPAT saat diucapkan.
    Kasus uji tetap: `npm run ainemo -- uji-pemeriksa` (wajib lulus setelah pemeriksa diubah).
-3. **Kode adegan khusus DILARANG** di studio ini (`src/cinematic/pribadi/` tidak boleh dipakai video Geografi).
+3. ~~Kode adegan khusus DILARANG~~ → **Diperbarui VERSI 7 (2026-12-21):** adegan 3D kustom unik per topik **DIIZINKAN & DIANJURKAN** di `src/cinematic/pribadi/<slug>.tsx` selama ditandai `"andalan": "kustom"`, didaftarkan di `pribadi/index.tsx`, mematuhi standar visual Geografi Nyata (bebas kedip, tanpa header overlay), dan otomatis dihapus bersih oleh `clean <slug> --yes`. Kode khusus liar tanpa `"andalan": "kustom"` tetap ditolak `periksa-geo.ts`.
 4. **Galeri uji manual** (`docs/galeri-geo`, `npm run ainemo -- galeri [--video]`, halaman `#/galeri`): alat uji regresi opsional
    (sejak 2026-12-20 Opsi 1 **dilepas dari gerbang `render`** agar alur render Geografi 100% seragam dengan 4 studio lainnya dan
    tidak menyela atau membatalkan render video). Tokoh skala tetap hanya untuk wilayah ≥ ±15 km.
@@ -291,4 +302,4 @@ transisi menyambung). Kode inti: `engine/src/cinematic/sutradara.tsx`, `engine/s
   Cesium ion gratis, dan Google 3D Tiles DILARANG (non-komersial / berbayar).
 - **E. Pratinjau storyboard** sebelum render penuh: `npm run ainemo -- storyboard <slug>` → `projects/<slug>/build/storyboard.jpg`
   (3 gambar per adegan: awal/tengah/akhir) — cek komposisi, keutuhan negara, dan variasi.
-- (Diganti VERSI 4, 2026-12-17) adegan kode khusus (`src/cinematic/pribadi/`) DILARANG di studio ini.
+- (Diperbarui VERSI 7, 2026-12-21) adegan 3D kustom sekali-pakai (`src/cinematic/pribadi/<slug>.tsx` dengan `"andalan": "kustom"`) diizinkan & otomatis dihapus saat `clean <slug> --yes`.

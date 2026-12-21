@@ -75,6 +75,7 @@ export type CamKey = { t: number; pos: V3; look: V3; fov?: number; roll?: number
  * panjang busur → kecepatan rata, TIDAK melambat di titik kunci tengah.
  */
 const kamLalu = new THREE.PerspectiveCamera();
+const kamRef = new THREE.PerspectiveCamera();
 /** pasang pose arahan (Sutradara Geografi) ke kamera + simpan matriks pandang setengah frame sebelumnya (kabur gerak) */
 const pasangPose = (c: THREE.PerspectiveCamera, p: { pos: THREE.Vector3; look: THREE.Vector3; fov: number; roll: number }) => {
   c.position.copy(p.pos);
@@ -87,7 +88,7 @@ const pasangPose = (c: THREE.PerspectiveCamera, p: { pos: THREE.Vector3; look: T
   }
   c.updateMatrixWorld(true);
 };
-export const Camera: React.FC<{ shots: CamKey[][]; shake?: number; halus?: boolean; arahan?: ((t: number) => { pos: THREE.Vector3; look: THREE.Vector3; fov: number; roll: number }) | null }> = ({ shots, shake = 1, halus = false, arahan = null }) => {
+export const Camera: React.FC<{ shots: CamKey[][]; shake?: number; halus?: boolean; dur?: number; arahan?: ((t: number) => { pos: THREE.Vector3; look: THREE.Vector3; fov: number; roll: number }) | null }> = ({ shots, shake = 1, halus = false, dur, arahan = null }) => {
   const t = useSec();
   const { fps } = useVideoConfig();
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
@@ -108,6 +109,11 @@ export const Camera: React.FC<{ shots: CamKey[][]; shake?: number; halus?: boole
     kamLalu.updateProjectionMatrix();
     const now = arahan(t);
     pasangPose(camera, now);
+    // Kamera referensi statis di tengah adegan agar Pelat3D layar-kunci tenang terbaca & 0% kedip sub-piksel
+    kamRef.aspect = camera.aspect;
+    pasangPose(kamRef, arahan((dur ?? 5) * 0.5));
+    kamRef.updateProjectionMatrix();
+    camera.userData._camStatis = kamRef;
     camera.userData.focus = now.pos.distanceTo(now.look);
     camera.userData.prevVP = new THREE.Matrix4().multiplyMatrices(kamLalu.projectionMatrix, kamLalu.matrixWorldInverse);
     return null;
@@ -157,6 +163,16 @@ export const Camera: React.FC<{ shots: CamKey[][]; shake?: number; halus?: boole
     camera.fov = fov;
     camera.updateProjectionMatrix();
   }
+  camera.updateMatrixWorld(true);
+  kamRef.aspect = camera.aspect;
+  pasangPose(kamRef, {
+    pos: keys.length > 1 ? pos.getPointAt(0.5) : pos.getPoint(0.5),
+    look: keys.length > 1 ? look.getPointAt(0.5) : look.getPoint(0.5),
+    fov: ((k0.fov ?? 32) + (kN.fov ?? k0.fov ?? 32)) * 0.5,
+    roll: 0,
+  });
+  kamRef.updateProjectionMatrix();
+  camera.userData._camStatis = kamRef;
   return null;
 };
 

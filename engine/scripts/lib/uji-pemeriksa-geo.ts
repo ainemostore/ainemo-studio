@@ -240,6 +240,40 @@ export const KASUS: Kasus[] = [
     ],
     harap: null,
   },
+  {
+    nama: "adegan 3D kustom unik (andalan: kustom) lolos di Studio Geografi v7",
+    kategori: "Tempat Ekstrem & Flyover",
+    kalimat: [
+      "Gimana jadinya kalau semua lautan Bumi dikuras habis.",
+      "Peta dunia menampilkan kawasan lautan luas.",
+      "Rute penerbangan melewati pasifik.",
+      "Sebagian wilayah dikelilingi lautan.",
+    ],
+    adegan: [
+      { cinematic: "uji-bumi-kering", params: { andalan: "kustom" } },
+      { cinematic: "peta-dunia", params: { andalan: "ek-peta" } },
+      { cinematic: "rute", params: { andalan: "ek-jalur" } },
+      { cinematic: "peta-dunia", params: { andalan: "ek-peta" } },
+    ],
+    harap: null,
+  },
+  {
+    nama: "templat dimensi sama dipakai > 2× dalam 1 video ditolak (anti-monoton v7)",
+    kategori: "Tempat Ekstrem & Flyover",
+    kalimat: [
+      "Palung Jawa sedalam 7.200 meter di selatan Indonesia.",
+      "Palung Puerto Rico sedalam 8.400 meter di Atlantik.",
+      "Palung Tonga sedalam 10.800 meter di Pasifik Selatan.",
+      "Challenger Deep sedalam 10.935 meter.",
+    ],
+    adegan: [
+      { cinematic: "potongan-vertikal", params: { andalan: "dim-kedalaman", lokasi: "PALUNG JAWA", nilai: 7200, satuan: "M" } },
+      { cinematic: "peta-dunia", params: { andalan: "ek-peta" } },
+      { cinematic: "potongan-vertikal", params: { andalan: "dim-kedalaman", lokasi: "PALUNG TONGA", nilai: 10800, satuan: "M" } },
+      { cinematic: "potongan-vertikal", params: { andalan: "dim-kedalaman", lokasi: "CHALLENGER DEEP", nilai: 10935, satuan: "M" } },
+    ],
+    harap: /dipakai 3× dalam 1 video.*MAKSIMAL 2× per video/,
+  },
 ];
 
 const ANGKA: [string, number][] = [

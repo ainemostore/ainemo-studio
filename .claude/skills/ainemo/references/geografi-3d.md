@@ -2,15 +2,17 @@
 
 Dipindah dari sinematik.md (2026-12-16). Aturan studio: `styles/geografi-3d/STYLE.md`. Sejak 2026-12-16 semua templat di bawah memakai latar `PanggungAtlas` (angkasa & atlas, `engine/src/cinematic/latar-studio.tsx`) dengan aksen emas bawaan (`palet` bawaan = `atlas`). Tokoh utama hanya di `manekin-skala`.
 
-## VERSI 6 "PERSPEKTIF DUNIA NYATA 3D" (disetujui pemilik 2026-12-20 — WAJIB, baca `.claude/skills/geografi-3d-nyata/SKILL.md`)
+## VERSI 7 "ARSITEKTUR HIBRIDA KUSTOM PER TOPIK" & v6.1 "PERSPEKTIF DUNIA NYATA 3D" (disetujui pemilik 2026-12-21 — WAJIB, baca `.claude/skills/geografi-3d-nyata/SKILL.md`)
 Setiap kalimat di `## Catatan visual` WAJIB diberi tag salah satu dari **12 Dimensi Spasial**:
 - Pengukuran fisik: `[KEDALAMAN]`, `[JURANG]`, `[KETINGGIAN]`, `[LEBAR]`, `[JARAK]`, `[LUAS]`
 - Dinamika geografi: `[LAPISAN_LEMPENG]`, `[ARUS_ALIRAN]`, `[IKLIM_SUHU]`, `[PERUBAHAN_WAKTU]`
 - Dasar peta: `[LETAK]`, `[DATA]`
 
 10 andalan dimensi (`dim-kedalaman`, `dim-jurang`, `dim-ketinggian`, `dim-lempeng`, `dim-lebar`, `dim-jarak`, `dim-luas`,
-`dim-arus`, `dim-iklim`, `dim-waktu`) **BOLEH dipakai lintas semua 6 kategori Geografi** dan semuanya kini merender **lanskap dunia 3D penuh sampai cakrawala** atau **poligon asli di Bumi satelit** (nol kotak mainan, nol lantai grid neon, nol balok pink bernomor).
+`dim-arus`, `dim-iklim`, `dim-waktu`) **BOLEH dipakai lintas semua 6 kategori Geografi** (dibatasi **MAKSIMAL 2× per mode dimensi dalam 1 video** — `MAKS_DIMENSI_PER_VIDEO = 2` agar tidak monoton/mengulang cetakan lintas topik) dan semuanya merender **lanskap dunia 3D penuh sampai cakrawala** atau **poligon asli di Bumi satelit** (nol kotak mainan, nol lantai grid neon, nol balok pink bernomor).
+- **Adegan 3D Kustom Unik per Topik (`params.andalan: "kustom"`):** untuk momen hero atau fenomena spesifik narasi, bangun adegan 3D kustom sekali-pakai di `engine/src/cinematic/pribadi/<slug>.tsx` dan daftarkan di `pribadi/index.tsx` (`PRIVATE_SCENES`) — otomatis dihapus bersih oleh `clean <slug> --yes` saat video final.
 - **HARAM Auto-Anchor:** Burj Khalifa / Eiffel / Monas / Pesawat Jet **TIDAK PERNAH muncul otomatis**. `params.pembanding` HANYA boleh diisi jika naskah adegan itu benar-benar menyebut benda pembanding tersebut (ditolak validator `periksa-geo.ts` bila tidak disebut).
+- **TANPA Judul Header Overlay (`HUD_HEADER = false`):** di header atas layar HANYA logo brand; data/lokasi tampil melalui label 3D di dalam dunia 3D (`Pelat3D`, `MistarVertikal3D`, pin lokasi, bendera negara).
 - Selalu isi `"bioma": "es"|"gunung"|"tropis"|"gurun"|"vulkanik"|"laut"` sesuai geografi lokasi aslinya.
 
 ### Contoh JSON 4 templat dimensi v6 (`potongan-vertikal`, `ukur-bentang`, `banding-luas`, `dinamika-peta`)
@@ -46,7 +48,7 @@ tanpa disebut, atas/bawah layar kosong, adegan kode khusus `pd-proyeksi` rusak. 
    - templat yang sama maks. **2× berturut-turut**;
    - **angka HUD wajib sama dengan angka yang diucapkan** di adegan itu; mesin membuat hitungannya penuh TEPAT saat diucapkan.
    Kasus uji tetap: `npm run ainemo -- uji-pemeriksa` (wajib lulus setelah pemeriksa diubah).
-3. **Kode adegan khusus DILARANG** di studio ini (`src/cinematic/pribadi/` tidak boleh dipakai video Geografi).
+3. ~~Kode adegan khusus DILARANG~~ → **Diperbarui VERSI 7 (2026-12-21):** adegan 3D kustom unik per topik **DIIZINKAN & DIANJURKAN** di `src/cinematic/pribadi/<slug>.tsx` dengan `"andalan": "kustom"` (terdaftar di `pribadi/index.tsx`, otomatis dihapus oleh `clean <slug> --yes`). Kode liar tanpa `"andalan": "kustom"` tetap ditolak.
 4. **Galeri uji manual** (`docs/galeri-geo`, `npm run ainemo -- galeri [--video]`, halaman `#/galeri`): alat uji regresi opsional
    (sejak 2026-12-20 Opsi 1 **dilepas dari gerbang `render`** agar alur render Geografi 100% seragam dengan 4 studio lainnya).
    Tokoh skala tetap hanya untuk wilayah ≥ ±15 km.

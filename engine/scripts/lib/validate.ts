@@ -14,9 +14,11 @@ import { BUTUH_BENDA, GERAK_KEPALA, GERAK_TANGAN, lengkapiPulang } from "../../s
 /** kunci organ templat xray-organ (sama dengan ORGAN_TUBUH di src/cinematic/anatomi-nyata.tsx) */
 const ORGAN_ANATOMI = ["jantung", "paru", "otak", "hati", "lambung", "usus", "ginjal", "kandung-kemih", "limpa", "pankreas", "kerongkongan", "mata", "tulang", "otot", "arteri", "vena", "saraf"];
 import { periksaGeo, type KotaRingkas } from "../../src/scene/periksa-geo.ts";
+import { cocokkanKamusVisual } from "../../src/scene/kamus-visual-nyata.ts";
+import { daftarKunciPribadi } from "./pribadi-clean.ts";
 import type { Negara } from "../../src/cinematic/geo-core.ts";
 import { join } from "node:path";
-import { PUBLIC } from "./paths.ts";
+import { ENGINE, PUBLIC } from "./paths.ts";
 
 /** data peta untuk pemeriksa Geografi (null bila belum diunduh) */
 const bacaGeo = <T,>(nama: string): T[] | null => {
@@ -84,8 +86,12 @@ export const validateProject = (opts: {
     if (pemilik && pemilik !== studio && !(S.templatLama ?? []).includes(s.cinematic) && !(S.templatPinjam ?? []).includes(s.cinematic)) errors.push(`adegan "${s.id}": templat "${s.cinematic}" milik studio ${STUDIOS[pemilik].nama}, tidak boleh dipakai di studio ${S.nama}`);
   }
   info.push(`studio ${S.nama} (${studio})`);
-  // PETA BUNYI (pemilik 2026-12-19): setiap templat wajib terdaftar di src/audio/kejadian-bunyi.ts
-  for (const sc of p.scenes) if (sc.cinematic && !KEJADIAN_BUNYI[sc.cinematic]) errors.push(`adegan "${sc.id}": templat "${sc.cinematic}" belum punya peta bunyi — daftarkan di engine/src/audio/kejadian-bunyi.ts (atau TANPA("alasan"))`);
+  // PETA BUNYI (pemilik 2026-12-19): setiap templat resmi studio wajib terdaftar di src/audio/kejadian-bunyi.ts;
+  // adegan kustom per topik (`pribadi/<slug>.tsx`, 2026-12-21) mendapat SFX sinematik bawaan otomatis di sfx-aksi.ts
+  const pribadiKeys = daftarKunciPribadi();
+  for (const sc of p.scenes)
+    if (sc.cinematic && !KEJADIAN_BUNYI[sc.cinematic] && !pribadiKeys.has(sc.cinematic))
+      errors.push(`adegan "${sc.id}": templat "${sc.cinematic}" belum punya peta bunyi — daftarkan di engine/src/audio/kejadian-bunyi.ts (atau TANPA("alasan"))`);
   for (const s of p.scenes) if (transisiDitolak().includes(String(s.transition ?? ""))) errors.push(`adegan "${s.id}": transisi "${String(s.transition)}" ditolak pemilik (dihapus / 👎 di Pratinjau transisi) — pakai "otomatis" atau jenis lain`);
   // studio Anatomi 3D (pemilik 2026-12-18): pembuka tokoh kapsul → pindai wajib di adegan bedah pertama; nama organ &
   // simulasi harus dikenal (simulasi organ yang disorot dipasang otomatis oleh templat)
@@ -190,12 +196,45 @@ export const validateProject = (opts: {
   }
   const res = resolveProject(p, caps, totalSec, VIDEO.fps);
   if (caps.length) errors.push(...res.problems);
-  // PEMERIKSA WAJIB studio Geografi (pemilik 2026-12-17): Buku Visual, larangan kode khusus, negara disebut, globe, HUD
+  // PEMERIKSA WAJIB studio Geografi (v7 Hibrida Kustom per Topik, 2026-12-21): andalan Buku Visual + adegan kustom pribadi/<slug>.tsx, anti-ulang dimensi, negara disebut, globe, deteksi garis rute, & Kamus Visual Realita 3D
   if (studioDariKategori(p.category) === "geografi-3d") {
-    const g = periksaGeo({ project: p, scenes: res.scenes, captions: caps, negara: bacaGeo<Negara>("negara-50m"), kota: bacaGeo<KotaRingkas>("kota") });
+    const g = periksaGeo({ project: p, scenes: res.scenes, captions: caps, negara: bacaGeo<Negara>("negara-50m"), kota: bacaGeo<KotaRingkas>("kota"), pribadiKeys });
     errors.push(...g.errors);
     warnings.push(...g.warnings);
     info.push(...g.info);
+    // Kamus Visual Realita 3D (pemilik 2026-12-21): periksa kecocokan kata narasi → wujud 3D nyata & cegah simbol pipa kuning abstrak pada adegan pegunungan nongol/muncul
+    const pribadiFile = join(ENGINE, "src", "cinematic", "pribadi", `${p.slug}.tsx`);
+    const pribadiSrc = existsSync(pribadiFile) ? readFileSync(pribadiFile, "utf8") : "";
+    let hitKamus = 0;
+    for (const rs of res.scenes) {
+      const capTeks = caps
+        .filter((w) => w.endMs / 1000 > rs.startSec + 0.05 && w.startMs / 1000 < rs.endSec - 0.05)
+        .map((w) => w.text)
+        .join(" ");
+      const narasiAdegan = `${capTeks} ${rs.spec.say ?? ""}`.trim();
+      const cocok = cocokkanKamusVisual(narasiAdegan);
+      if (!cocok.length) continue;
+      hitKamus += cocok.length;
+      if (pribadiSrc && rs.spec.cinematic && cocok.some((k) => k.id === "pegunungan-nongol")) {
+        const keyEsc = rs.spec.cinematic.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const mMap = new RegExp(`["']${keyEsc}["']\\s*:\\s*([A-Za-z0-9_]+)`).exec(pribadiSrc);
+        if (mMap) {
+          const sym = mMap[1];
+          const idxDef = pribadiSrc.indexOf(`const ${sym}`);
+          if (idxDef >= 0) {
+            const after = pribadiSrc.slice(idxDef + 10);
+            const nextDef = after.search(/\n(?:const|export const)\s+[A-Z][A-Za-z0-9_]*\s*(?::|=)/);
+            const body = nextDef >= 0 ? pribadiSrc.slice(idxDef, idxDef + 10 + nextDef) : pribadiSrc.slice(idxDef);
+            if (/TubeGeometry/.test(body) && !/(PegununganBawahLaut3D|ridge2|PlaneGeometry)/.test(body)) {
+              errors.push(
+                `adegan "${rs.spec.id}" (${rs.spec.cinematic}): narasi membahas pegunungan yang muncul/nongol — DILARANG diwakili pipa/garis TubeGeometry abstrak! Gunakan deretan pegunungan 3D nyata (<PegununganBawahLaut3D> atau medan PlaneGeometry + ridge2) sesuai Kamus Visual Realita 3D.`,
+              );
+            }
+          }
+        }
+      }
+    }
+    if (hitKamus > 0) info.push(`kamus visual realita 3D: ${hitKamus} kecocokan kata→wujud nyata terpantau di ${res.scenes.length} adegan`);
   }
   // aturan layar penuh: setiap adegan memakai set lingkungan (otomatis bila tidak ditulis)
   const setCount = new Map<string, number>();

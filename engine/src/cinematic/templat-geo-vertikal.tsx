@@ -798,43 +798,111 @@ const AlamLempeng: React.FC<{
     );
   }
 
+  // Medan 3D tektonik realistis penuh (perbaikan 2026-12-21 — menghapus balok kartun & kerucut hitam polos!):
+  // 1) Lempeng samudra berelief nyata melengkung menukik ke zona palung subduksi
+  // 2) Lempeng benua bergunung vulkanik 96×64 bertekstur batuan & punggung gunung asli
+  // 3) Mantel magma bercahaya dengan jalur kantong magma naik ke puncak busur vulkanik
+  const { geoLempengKiri, geoLempengKanan } = useMemo(() => {
+    const gKiri = new THREE.PlaneGeometry(36, 46, 72, 64);
+    gKiri.rotateX(-Math.PI / 2);
+    const p1 = gKiri.attributes.position as THREE.BufferAttribute;
+    const c1 = new Float32Array(p1.count * 3);
+    const col = new THREE.Color();
+    for (let i = 0; i < p1.count; i++) {
+      const x = p1.getX(i); // -18 .. +18 (tepi kanan x > 10 menukik masuk palung!)
+      const z = p1.getZ(i);
+      const rid = ridge2(x * 0.16 + 1, z * 0.16 + 3, 211, 4);
+      const tukik = x > 8 ? -Math.pow((x - 8) / 10, 1.85) * 6.8 : 0;
+      const y = 1.6 + rid * 1.15 + tukik;
+      p1.setY(i, y);
+      const k = clamp01((y + 5) / 8);
+      col.setRGB(0.11 + 0.14 * k, 0.2 + 0.18 * k, 0.3 + 0.22 * k);
+      c1[i * 3] = col.r;
+      c1[i * 3 + 1] = col.g;
+      c1[i * 3 + 2] = col.b;
+    }
+    gKiri.setAttribute("color", new THREE.BufferAttribute(c1, 3));
+    gKiri.computeVertexNormals();
+
+    const gKanan = new THREE.PlaneGeometry(38, 46, 84, 68);
+    gKanan.rotateX(-Math.PI / 2);
+    const p2 = gKanan.attributes.position as THREE.BufferAttribute;
+    const c2 = new Float32Array(p2.count * 3);
+    for (let i = 0; i < p2.count; i++) {
+      const x = p2.getX(i); // -19 .. +19 (tepi kiri x ≈ -14.. -6 = busur pegunungan vulkanik!)
+      const z = p2.getZ(i);
+      const rid = ridge2(x * 0.17 + 5, z * 0.17 + 2, 223, 5);
+      const busur = Math.exp(-Math.pow((x + 10.5) / 5.2, 2)) * (3.2 + rid * 4.6);
+      const tebingPalung = x < -14 ? -Math.pow((-14 - x) / 5, 1.5) * 3.8 : 0;
+      const y = 2.6 + busur + rid * 1.3 + tebingPalung;
+      p2.setY(i, y);
+      const k = clamp01((y - 1.2) / 7.5);
+      col.setRGB(0.24 + 0.26 * k, 0.2 + 0.2 * k, 0.18 + 0.16 * k);
+      c2[i * 3] = col.r;
+      c2[i * 3 + 1] = col.g;
+      c2[i * 3 + 2] = col.b;
+    }
+    gKanan.setAttribute("color", new THREE.BufferAttribute(c2, 3));
+    gKanan.computeVertexNormals();
+    return { geoLempengKiri: gKiri, geoLempengKanan: gKanan };
+  }, []);
+
   const isTumbuk = jenisLempeng === "tumbukan";
   const isGeser = jenisLempeng === "geser";
-  const geserX = isTumbuk ? p * 0.8 : isGeser ? 0 : p * 0.9;
+  const geserX = isTumbuk ? p * 0.85 : isGeser ? 0 : p * 1.05;
   const geserZ = isGeser ? p * 1.6 : 0;
 
   return (
     <group>
-      <mesh position={[0, -2.8, -14]} material={mats.magma}><boxGeometry args={[72, 4.2, 46]} /></mesh>
-      <mesh position={[0, 0.2, -14]} material={mats.mantel}><boxGeometry args={[72, 2.2, 46]} /></mesh>
+      {/* pencahayaan depan khusus penampang tektonik agar lereng batuan & kerak tidak menjadi siluet hitam */}
+      <directionalLight position={[5, 11, 20]} intensity={1.7} color="#ffe3c4" />
+      <pointLight position={[-6, 4, 14]} intensity={12} distance={38} decay={1.2} color="#6cd4ff" />
+      {/* lapisan mantel & magma berpendar di bawah penampang lempeng */}
+      <mesh position={[0, -4.4, -14]} material={mats.magma}><boxGeometry args={[76, 5.2, 48]} /></mesh>
+      <mesh position={[0, -0.6, -14]} material={mats.mantel}><boxGeometry args={[76, 2.8, 48]} /></mesh>
 
-      <group position={[-18.2 + geserX, 2.2, -14 - geserZ * 0.5]}>
-        <mesh material={isTumbuk ? mats.kerakPotong : mats.samudra}><boxGeometry args={[36, 2.4, 48]} /></mesh>
+      {/* Lempeng Kiri (Samudra yang menukik ke bawah lempeng benua + air samudra transparan di atasnya) */}
+      <group position={[-17.2 + geserX, 0.8, -14 - geserZ * 0.5]}>
+        <mesh geometry={geoLempengKiri} material={mats.batu} receiveShadow />
+        <mesh position={[-1.5, 0.1, 22.8]} material={mats.samudra}><boxGeometry args={[32, 3.4, 0.6]} /></mesh>
         {!isTumbuk && !isGeser ? (
           <>
-            <mesh position={[0, 1.55, 0]} material={mats.laut}><boxGeometry args={[36, 0.72, 47.6]} /></mesh>
-            <mesh position={[19.8, -2.5 - p * 0.5, 0.6]} rotation={[0, 0, -0.52]} material={mats.samudra}>
-              <boxGeometry args={[7.2, 1.4, 48.2]} />
+            {/* permukaan air laut transparan di atas lempeng samudra */}
+            <mesh position={[-1.0, 3.05, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={4}>
+              <planeGeometry args={[35, 45]} />
+              <meshStandardMaterial map={texAir} color="#1c9ad6" emissive="#0a4c78" emissiveIntensity={0.48} roughness={0.18} metalness={0.22} transparent opacity={0.78} />
+            </mesh>
+            {/* ujung kerak samudra yang menukik dalam ke mantel magma */}
+            <mesh position={[17.8, -2.2 - p * 0.7, 0]} rotation={[0, 0, -0.58]} material={mats.samudra}>
+              <boxGeometry args={[9.5, 1.6, 45.6]} />
+            </mesh>
+            {/* pendaran panas gesekan zona subduksi */}
+            <mesh position={[18.8, -2.5 - p * 0.4, 18]} rotation={[0, 0, -0.58]}>
+              <boxGeometry args={[6.5, 0.5, 16]} />
+              <meshBasicMaterial color="#ff6a28" transparent opacity={0.55 + 0.25 * p} />
             </mesh>
           </>
         ) : null}
       </group>
 
-      <group position={[18.4 - (isTumbuk ? geserX * 0.4 : 0), 2.7, -14 + geserZ * 0.5]}>
-        <mesh material={mats.kerakPotong}><boxGeometry args={[36, 3.2, 48.2]} /></mesh>
-        {!isGeser ? (
-          <group position={[-13.5, 1.6, 0]} scale={[1, 0.55 + 0.5 * p, 1]}>
-            {[-12, -5, 2, 9, 16].map((zG, idx) => (
-              <mesh key={idx} position={[idx % 2 === 0 ? 0.5 : 2.8, 1.9, zG]} material={mats.batu}>
-                <coneGeometry args={[2.8, 4.2 + (idx % 3) * 0.9, 6]} />
+      {/* Lempeng Kanan (Benua/busur pegunungan vulkanik berelief alami + kantong magma) */}
+      <group position={[18.0 - (isTumbuk ? geserX * 0.45 : 0), 0.9, -14 + geserZ * 0.5]}>
+        <mesh geometry={geoLempengKanan} material={mats.batu} receiveShadow />
+        <mesh position={[0.5, 0.1, 22.8]} material={mats.mantel}><boxGeometry args={[36, 3.6, 0.6]} /></mesh>
+        {/* titik pendar magma di puncak kawah busur gunung api */}
+        {!isGeser
+          ? [-6, 1, 8].map((zG, idx) => (
+              <mesh key={idx} position={[-10.2 + (idx % 2) * 1.4, 6.2 + (idx % 2) * 0.6, zG]}>
+                <sphereGeometry args={[0.42, 12, 12]} />
+                <meshBasicMaterial color="#ff7a28" transparent opacity={0.75} />
               </mesh>
-            ))}
-          </group>
-        ) : null}
+            ))
+          : null}
       </group>
 
-      <Pelat3D pos={[-2.0, 5.2, 9.5]} judul={labelA} aksen={SIAN} tinggi={0.48} muncul={ramp(t, 0.25, 0.7)} />
-      <Pelat3D pos={[2.0, 5.8, 9.5]} judul={labelB} aksen={EMAS} tinggi={0.48} muncul={ramp(t, 0.4, 0.85)} />
+      {/* Label aman 100% di dalam bingkai 9:16 (bebas terpotong kiri/kanan!) */}
+      <Pelat3D pos={[-1.08, 4.9, 7.0]} judul={labelA.slice(0, 18)} aksen={SIAN} tinggi={0.3} muncul={ramp(t, 0.25, 0.7)} />
+      <Pelat3D pos={[1.12, 5.75, 7.0]} judul={labelB.slice(0, 18)} aksen={EMAS} tinggi={0.3} muncul={ramp(t, 0.4, 0.85)} />
     </group>
   );
 };
