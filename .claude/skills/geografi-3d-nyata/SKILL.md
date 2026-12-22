@@ -5,6 +5,10 @@ description: Skill & kitab penyutradaraan khusus Studio Geografi 3D Maps (Geogra
 
 # Geografi 3D Nyata — Kitab Penyutradaraan Studio Geografi 3D (v7 · Semua 7 Kategori + Gimbal Pro + Hibrida Kustom per Topik)
 
+> **EDISI PRIBADI (pemilik 2026-12-22, mengalahkan bagian hibrida di bawah):** setiap adegan dirakit BARU di `pribadi/<slug>.tsx`; templat & `src/geografi/contoh/` hanya
+> dipelajari. Urutan: baca `src/geografi/KATALOG.md` → rancang tempat, kejadian, kamera, dan cahaya per kalimat → tempat nyata memakai `<MedanAsli>` → `validate` (sidik kode)
+> → `storyboard` (sidik gambar). Bila ditolak karena mirip, ubah rancangannya, bukan angkanya.
+
 Skill ini berlaku **WAJIB & PERMANEN** untuk setiap proyek `- Style video: geografi-3d` di **SELURUH 7 KATEGORI** (*Negara & Perbatasan Unik*, *Perbandingan Ukuran & Skala*, *Rute & Jalur Dunia*, *Peta Data & Statistik*, *Tempat Ekstrem & Flyover*, *Sejarah di Peta*, *Antariksa & Tata Surya*) dan ketiga mesin AI (Claude, API KEY pribadi, Antigravity).
 
 **Urutan baca (hemat token, Gelombang 0B 2026-12-22):** (1) `styles/geografi-3d/STYLE.md` = inti; (2) SATU file kategori proyek di
@@ -40,7 +44,7 @@ Skill ini berlaku **WAJIB & PERMANEN** untuk setiap proyek `- Style video: geogr
 6. **Anotasi Layar-Kunci 90° (`Pelat3D` & `MistarVertikal3D`) & Kamus Visual Realita 3D (`kamus-visual-nyata.ts`, keputusan pemilik 2026-12-21):**
    - **Label 3D Ramping, Bebas Terpotong, & Anti-Tertutup Tebing (`Pelat3D`, `PELAT_TERKUNCI_LAYAR = true`):** semua pelat label keterangan di `geo-skala.tsx` dikunci ukuran layarnya secara konstan (tidak membesar saat kamera zoom-in, tidak meluber melewati tepi 9:16), terkunci di zona aman tengah-atas (`6%–94%` lebar, `14%–69%` tinggi — selalu di atas subtitle & otomatis bergeser ke kiri saat ada mistar kanan), dilengkapi anti-tumpuk deterministik, dan memakai `depthTest: false` sehingga **mustahil tertutup tebing batu atau kabut**.
    - **Mistar Kedalaman / Ketinggian Wajib Tegak Lurus 90° (`MistarVertikal3D`, `MISTAR_TEGAK_90 = true`):** batang dan skala angka mistar kedalaman/ketinggian selalu dikunci sejajar bidang kamera di sisi kanan aman (`16%–69%` tinggi, utuh di atas subtitle, `depthTest: false`), sehingga **mustahil miring oleh sudut pandang kamera menunduk maupun tertelan dinding jurang**.
-    - **Kamus Visual Realita 3D Permanen (`engine/src/scene/kamus-visual-nyata.ts`, 26 aturan):** setiap kata benda & kata kerja geografis di narasi WAJIB diwujudkan sebagai **bentuk 3D alam nyata** (bukan simbol abstrak!). Contoh wajib:
+    - **Kamus Visual Realita 3D Permanen (`engine/src/geografi/aturan/kamus-visual-nyata.ts`, 26 aturan):** setiap kata benda & kata kerja geografis di narasi WAJIB diwujudkan sebagai **bentuk 3D alam nyata** (bukan simbol abstrak!). Contoh wajib:
       - `jarak antar kota / antar negara / antar pulau / Sabang–Merauke / London–Istanbul` → **peta satelit Bumi nyata (`dim-jarak-peta` / `rute` tampilan peta) + garis busur geodesik + pin kota + pelat jarak layar-kunci (`↔ 2.500 KM`)** — **HARAM memakai gunung prosedural `dim-jarak`** (ditolak keras `periksa-geo.ts` aturan `2i`!).
       - `pegunungan / punggung samudra + nongol / muncul / berderet` → **deretan pegunungan batu 3D bergerigi nyata yang menyembul keluar dari air surut** (`<PegununganBawahLaut3D>` di `geo-skala.tsx`) — **HARAM diwakili pipa/garis kuning `TubeGeometry` abstrak** (ditolak validator `validate.ts`!).
       - `air surut / dikeringkan / mengering` → permukaan air semi-transparan benar-benar turun menyibak dasar laut/batuan/daratan di bawahnya.

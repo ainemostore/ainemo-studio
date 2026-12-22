@@ -13,7 +13,7 @@ import { VIDEO } from "../../src/scene/catalog.ts";
 import { tailSec, type CaptionWord, type ProjectSpec } from "../../src/scene/schema.ts";
 import { resolveProject } from "../../src/scene/timing.ts";
 import { fontsLokalSiap } from "./fonts-lokal.ts";
-import { GEO_DIR, geoReady } from "./geo-data.ts";
+import { GEO_DIR, geoReady } from "../../src/geografi/alat/geo-data.ts";
 import type { Kedip } from "./jaga-kedip.ts";
 import { defaultConcurrency, readMesin } from "./mesin.ts";
 import { bacaLockRender, tulisAtomik } from "./net.ts";

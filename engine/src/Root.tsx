@@ -6,10 +6,11 @@ import { Cover, coverSchema } from "./cover/Cover.tsx";
 import { DEMO_CAPTIONS, DEMO_PROJECT, DEMO_SECONDS } from "./demo/demo.ts";
 import { STYLES, VIDEO } from "./scene/catalog.ts";
 import { UJI_MESIN_FRAMES, UjiMesin } from "./UjiMesin.tsx";
-import { UJI_BUMI_DETIK, UjiBumi } from "./UjiBumi.tsx";
-import { UjiBahan } from "./UjiBahan.tsx";
-import { UjiGeo } from "./UjiGeo.tsx";
-import { GALERI_DETIK, GaleriGeo, hitungGaleri, type GaleriProps } from "./GaleriGeo.tsx";
+import { UJI_BUMI_DETIK, UjiBumi } from "./geografi/uji/UjiBumi.tsx";
+import { UjiBahan } from "./geografi/uji/UjiBahan.tsx";
+import { UjiGeo } from "./geografi/uji/UjiGeo.tsx";
+import { UjiMedan } from "./geografi/uji/UjiMedan.tsx";
+import { GALERI_DETIK, GaleriGeo, hitungGaleri, type GaleriProps } from "./geografi/uji/GaleriGeo.tsx";
 import { UJI_KOLASE_FRAMES, UjiKolase } from "./kolase/UjiKolase.tsx";
 import { UJI_TRANSISI_FRAMES, UjiTransisi } from "./dokumenter/UjiTransisi.tsx";
 import { SampulDokumenter, UJI_DOKUMENTER_FRAMES, UjiDokumenter } from "./dokumenter/UjiDokumenter.tsx";
@@ -72,6 +73,7 @@ export const RemotionRoot: React.FC = () => (
     {/* Klip uji Geografi versi 2 "Bumi Sinematik" (2026-12-16) */}
     {/* lembar contoh pustaka bahan & objek realistis (2026-12-22) */}
     <Composition id="UjiBahan" component={UjiBahan} defaultProps={{ lembar: "bahan" }} durationInFrames={30} fps={VIDEO.fps} width={VIDEO.width} height={VIDEO.height} />
+    <Composition id="UjiMedan" component={UjiMedan} defaultProps={{ medan: { lat: -8.108, lon: 112.922, lebarKm: 40 }, opsi: {}, ke: null, kamera: { jarak: 26, az: 30, el: 14 } }} durationInFrames={150} fps={VIDEO.fps} width={VIDEO.width} height={VIDEO.height} />
     <Composition id="UjiGeo" component={UjiGeo} defaultProps={{ kunci: "globe", params: {}, dur: 6 }} durationInFrames={VIDEO.fps * 6} fps={VIDEO.fps} width={VIDEO.width} height={VIDEO.height} />
     {/* Galeri uji Buku Visual Geografi (2026-12-17): satu klip per adegan andalan — `ainemo galeri` */}
     <Composition<z.ZodTypeAny, GaleriProps>

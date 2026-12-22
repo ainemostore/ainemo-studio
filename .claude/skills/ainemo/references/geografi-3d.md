@@ -30,7 +30,7 @@ Setiap kalimat di `## Catatan visual` WAJIB diberi tag salah satu dari **12 Dime
 ```
 - Detail lengkap kitab penyutradaraan: `.claude/skills/geografi-3d-nyata/SKILL.md` dan `styles/geografi-3d/RIWAYAT.md` bagian VERSI 6.
 
-## VERSI 2 "Bumi Sinematik" (2026-12-16) — templat `terbang-bumi` (`src/cinematic/templat-bumi.tsx`)
+## VERSI 2 "Bumi Sinematik" (2026-12-16) — templat `terbang-bumi` (`src/geografi/contoh/templat-bumi.tsx`)
 Satu tarikan kamera: globe foto satelit (A) → menembus awan → meluncur di atas medan berelief gurun emas (B) dengan rute
 menyala, berkas cahaya + label lokasi/koordinat, dan HUD data (boleh khusus studio Geografi). Pakai untuk hook + isi
 kalimat yang bercerita tentang satu kawasan/rute; durasi adegan ideal 10–18 dtk.
@@ -66,8 +66,8 @@ Globe foto satelit, peta satelit berelief, relief gurun emas, kamera halus. Seti
   `transition` lain kecuali `"cut"` bila memang perlu potongan keras; penjaga frame otomatis setelah render.
 
 ### VERSI 3 "Atlas 3D Modern" (pemilik 2026-12-17) — WAJIB
-- JANGAN mengatur kamera sendiri: Sutradara (`src/cinematic/sutradara.tsx`) membingkai semua negara yang disebut agar UTUH &
-  DI TENGAH tiap frame, dan memilih gerak + transisi per adegan (`src/scene/rencana-geo.ts`) yang berbeda dari video lama
+- JANGAN mengatur kamera sendiri: Sutradara (`src/geografi/panggung/sutradara.tsx`) membingkai semua negara yang disebut agar UTUH &
+  DI TENGAH tiap frame, dan memilih gerak + transisi per adegan (`src/geografi/aturan/rencana-geo.ts`) yang berbeda dari video lama
   (sidik visual, `docs/riwayat-visual-geo.json`). `params.gerak` / `params.transisi` hanya untuk penimpaan yang disengaja.
 - (Diganti VERSI 4) wilayah peta datar harus lolos pemeriksa "muat 9:16"; adegan kode khusus DILARANG.
 - Sebelum render penuh jalankan `npm run ainemo -- storyboard <slug>` dan periksa `projects/<slug>/build/storyboard.jpg`.
@@ -78,7 +78,7 @@ Globe foto satelit, peta satelit berelief, relief gurun emas, kamera halus. Seti
 ## Paket GEOGRAFI (2026-12-15) — templat peta-dunia · globe · peta-negara
 Data: Natural Earth (domain publik) di `engine/public/geo/` (diunduh sekali otomatis / `npm run ainemo -- geo-data`);
 relief = data ketinggian ASLI Terrain Tiles (AWS Open Data), tile per negara diunduh otomatis saat still/render, kredit
-wajib masuk paket unggah otomatis. Kode: `src/cinematic/geo.tsx`, `geo-core.ts`, `templat-geo.tsx`. Diuji 10 adegan
+wajib masuk paket unggah otomatis. Kode: `src/geografi/bumi/geo.tsx`, `geo-core.ts`, `templat-geo.tsx`. Diuji 10 adegan
 (Jepang, Korea, Brasil, Indonesia, Swiss, Mesir, Chili, Vatikan): layar penuh 10/10 (lembar: docs/katalog/geografi-uji.jpg).
 Nama negara: Indonesia ("Jepang", "Swiss", "Mesir", "Chili", "Vatikan"), Inggris, atau ISO-3.
 ```json
@@ -95,7 +95,7 @@ Nama negara: Indonesia ("Jepang", "Swiss", "Mesir", "Chili", "Vatikan"), Inggris
   diperlihatkan bersama sekitarnya (rentang minimum 0,8°).
 - Tanpa teks di layar (aturan pemilik). Manekin tetap bisa dipakai di adegan lain (`manekin-aksi`).
 
-### Templat Geografi lanjutan (2026-12-15, ide pemilik 1–5) — `src/cinematic/templat-geo2.tsx`
+### Templat Geografi lanjutan (2026-12-15, ide pemilik 1–5) — `src/geografi/contoh/templat-geo2.tsx`
 Diuji 10 adegan → layar penuh 10/10, QA 0 (docs/katalog/geografi-lanjutan-uji.jpg, fase globe: zoom-angkasa-fase-globe.jpg).
 ```json
 { "cinematic": "zoom-angkasa",  "params": { "negara": "Jepang", "titik": "Tokyo", "relief": 0.6, "lamaGlobe": 2.6 } }

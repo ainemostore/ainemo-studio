@@ -3,7 +3,7 @@
  * Tidak ada teks lain — sesuai brief, satu-satunya teks adalah subtitle.
  */
 import type { Caption } from "@remotion/captions";
-import { lookGelap } from "../cinematic/look-geo.ts";
+import { lookGelap } from "../geografi/panggung/look-geo.ts";
 import React, { useEffect, useMemo, useState } from "react";
 import { AbsoluteFill, Img, cancelRender, continueRender, delayRender, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { FONT_INTER, FONT_JAKARTA } from "../fonts.ts";
@@ -169,7 +169,7 @@ export const Subtitles: React.FC<{ captions: Caption[] }> = ({ captions }) => {
           textAlign: "center",
           fontFamily: jakarta,
           fontWeight: 800,
-          fontSize: A ? 50 : SUBTITLE.fontSize,
+          fontSize: A ? 35 : SUBTITLE.fontSize,
           lineHeight: A ? 1.14 : 1.15,
           letterSpacing: A ? -0.2 : -0.3,
           // spasi lebar: outline + kata aktif yang membesar tidak boleh menelan celah antarkata
@@ -202,7 +202,7 @@ export const Subtitles: React.FC<{ captions: Caption[] }> = ({ captions }) => {
                 <span
                   style={{
                     color: A ? "#ffffff" : spoken ? SUBTITLE.spoken : SUBTITLE.color,
-                    WebkitTextStroke: `${A ? SUBTITLE.strokeW + 1 : SUBTITLE.strokeW}px ${A ? "#05080d" : SUBTITLE.stroke}`,
+                    WebkitTextStroke: `${A ? 8 : SUBTITLE.strokeW}px ${A ? "#05080d" : SUBTITLE.stroke}`,
                     paintOrder: "stroke fill",
                     textShadow: A ? "0 8px 22px rgba(0,0,0,0.75), 0 0 2px rgba(0,0,0,0.9)" : "0 6px 16px rgba(0,0,0,0.42)",
                   }}

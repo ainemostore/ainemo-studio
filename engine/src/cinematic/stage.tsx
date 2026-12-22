@@ -114,7 +114,7 @@ export const Camera: React.FC<{ shots: CamKey[][]; shake?: number; halus?: boole
     pasangPose(kamRef, arahan((dur ?? 5) * 0.5));
     kamRef.updateProjectionMatrix();
     camera.userData._camStatis = kamRef;
-    camera.userData.focus = now.pos.distanceTo(now.look);
+    camera.userData.focus = (now as { fokus?: number }).fokus ?? now.pos.distanceTo(now.look); // Buku Gerak Kamera: pindah fokus
     camera.userData.prevVP = new THREE.Matrix4().multiplyMatrices(kamLalu.projectionMatrix, kamLalu.matrixWorldInverse);
     return null;
   }

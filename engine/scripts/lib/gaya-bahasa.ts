@@ -51,7 +51,7 @@ export const deteksiPolaHook = (firstSent: string): PolaHookId => {
   if (/^(kalau|kalo)\b/i.test(s)) return "skenario-kalau";
   if (/^(setiap|tiap)\s+(kali\s+)?(lo|lu|kamu)\b/i.test(s)) return "kebiasaan-setiap";
   if (/(kebanyakan\s+orang|banyak\s+orang|selama\s+ini|lo\s+mungkin\s+(mikir|ngira)|orang-orang\s+mikir)/i.test(s)) return "bongkar-mitos";
-  if (/^(cuma\s+butuh|hanya\s+butuh|dalam\s+(hitungan|waktu|\w+\s+(detik|menit|jam|hari))|kurang\s+dari|lebih\s+dari|hampir\s+\w+|setiap\s+(detik|menit|jam|hari))/i.test(s)) return "angka-menohok";
+  if (/^(cuma\s+butuh|hanya\s+butuh|dalam\s+(hitungan|waktu|\w+\s+(detik|menit|jam|hari|malam))|kurang\s+dari|lebih\s+dari|hampir\s+\w+|setiap\s+(detik|menit|jam|hari))/i.test(s)) return "angka-menohok";
   return "tanya-kontradiksi";
 };
 

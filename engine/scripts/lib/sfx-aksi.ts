@@ -13,7 +13,49 @@ import type { ResolvedProject } from "../../src/scene/timing.ts";
 import { bacaPustaka } from "./pustaka.ts";
 import { KEJADIAN_BUNYI } from "../../src/audio/kejadian-bunyi.ts";
 
-export type SfxAksi = { frame: number; file: string; volume: number; id: string };
+import { random } from "remotion";
+import { join } from "node:path";
+import type { CaptionWord } from "../../src/scene/schema.ts";
+import { rancangBunyiGeo } from "../../src/geografi/bunyi/bunyi-geo.ts";
+import { campurSfx, campurSuasana, ukurKeras, type Keras } from "./keras.ts";
+import { PUBLIC } from "./paths.ts";
+
+/** `volume` = volume akhir (sudah diukur terhadap kerasnya suara, 2026-12-22); tidak dikalikan sfxVolume lagi kecuali pemilik mengubahnya */
+export type SfxAksi = { frame: number; file: string; volume: number; id: string; asal?: string };
+export type Suasana = { from: number; durasi: number; file: string; volume: number; id: string };
+const keras = (file: string) => ukurKeras(join(PUBLIC, file));
+/** tanpa rekaman suara (pratinjau) dianggap −20 dB */
+const acuan = (suara: Keras | null) => suara?.isi ?? -20;
+
+/** STUDIO GEOGRAFI: suasana tempat + bunyi dari ucapan & gambar (src/geografi/bunyi/bunyi-geo.ts) */
+export const hitungBunyiGeo = (slug: string, res: ResolvedProject, captions: CaptionWord[], fps: number, suara: Keras | null, log: (s: string) => void = () => {}) => {
+  const kat = new Map(bacaPustaka().sfx.suara.map((s) => [s.id, s]));
+  const adegan = res.scenes.map((s) => ({ id: s.spec.id, cinematic: s.spec.cinematic ?? "", params: (s.spec.params ?? {}) as Record<string, unknown>, mulai: s.from / fps, akhir: (s.from + s.durationInFrames) / fps }));
+  const r = rancangBunyiGeo(adegan, captions, (k) => random(`${slug}|${k}`));
+  const aksi: SfxAksi[] = [];
+  const pasang = (id: string, detik: number, bobot: number, asal: string) => {
+    const s = kat.get(id);
+    if (!s) return log(`! bunyi "${id}" tidak ada di pustaka (${asal})`);
+    aksi.push({ id, file: s.file, volume: Math.round(campurSfx(acuan(suara), keras(s.file), bobot) * 1000) / 1000, frame: Math.max(0, Math.round((detik - (s.sinkron ?? 0)) * fps)), asal });
+  };
+  for (const b of r.bunyi) pasang(b.id, b.detik, b.vol, b.asal);
+  // pergantian adegan: desis halus yang berganti-ganti, hanya bila belum ada bunyi lain di dekatnya
+  const halus = ["w-swish-soft", "w-whoosh-medium-soft", "w-swipe-medium-soft", "w-reverse-whoosh-short-soft", "w-whoosh-fast-soft", "w-swipe-slow-soft", "w-whoosh-slow-soft"];
+  let lalu = -1;
+  for (const a of adegan.slice(1)) {
+    if (r.bunyi.some((b) => Math.abs(b.detik - a.mulai) < 1.6) || random(`${slug}|perlu${a.id}`) < 0.5) continue; // ±separuh pergantian dibiarkan hening: tidak berpola
+    let i = Math.floor(random(`${slug}|pindah${a.id}`) * halus.length);
+    if (i === lalu) i = (i + 1) % halus.length;
+    lalu = i;
+    pasang(halus[i], a.mulai, 0.26, "pindah adegan");
+  }
+  aksi.sort((x, y) => x.frame - y.frame);
+  const suasana: Suasana[] = r.suasana.flatMap((x) => {
+    const s = kat.get(`g-${x.id}`);
+    return s ? [{ id: s.id, file: s.file, from: Math.max(0, Math.round((x.mulai - 0.4) * fps)), durasi: Math.round((x.akhir - x.mulai + 0.8) * fps), volume: Math.round(campurSuasana(acuan(suara), keras(s.file), x.bobot) * 1000) / 1000 }] : [];
+  });
+  return { aksi, suasana };
+};
 type L = { gerak: GerakTangan | GerakKepala; mulai: number; lama?: number; tangan?: "l" | "r"; benda?: string; ke?: string; sasaran?: [number, number, number] };
 type B = { id: string; jenis: string; pos: [number, number, number]; nyala?: number };
 
@@ -30,13 +72,13 @@ const PETA: Record<string, Record<string, [string, number, number]>> = {
   lempar: { "*": ["w-swish-medium", 0.55, 0.7] },
 };
 
-export const hitungSfxAksi = (project: ProjectSpec, res: ResolvedProject, fps: number): SfxAksi[] => {
+export const hitungSfxAksi = (project: ProjectSpec, res: ResolvedProject, fps: number, suara: Keras | null = null): SfxAksi[] => {
   const kat = new Map(bacaPustaka().sfx.suara.map((s) => [s.id, s]));
   const out: SfxAksi[] = [];
   const pasang = (id: string, detik: number, vol: number) => {
     const s = kat.get(id);
     if (!s) return;
-    out.push({ id, file: s.file, volume: vol, frame: Math.max(0, Math.round((detik - (s.sinkron ?? 0)) * fps)) });
+    out.push({ id, file: s.file, volume: Math.round(campurSfx(acuan(suara), keras(s.file), vol) * 1000) / 1000, frame: Math.max(0, Math.round((detik - (s.sinkron ?? 0)) * fps)) });
   };
   for (const sc of res.scenes) {
     const pr = (sc.spec.params ?? {}) as Record<string, unknown>;

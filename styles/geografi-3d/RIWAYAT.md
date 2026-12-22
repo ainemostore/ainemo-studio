@@ -175,7 +175,7 @@ memilih tampilan lama dengan `"lookGeo": "standar"` di scene.json.
   adegan kustom WAJIB memakai `warnaTetap(a3)` supaya satu negara selalu satu warna di semua video.
 - Label negara/HUD lebih besar (±1,6–1,7×) agar terbaca di HP; `dim-luas` memakai warna tetap negara + `params.tanpaUkur`
   untuk menyembunyikan angka bentang yang tidak diucapkan narasi.
-- Subtitle Geografi: 50 px, huruf biasa (BUKAN kapital), garis tepi tebal, kata aktif disorot.
+- Subtitle Geografi: 35 px (2026-12-22; sebelumnya 50 px), huruf biasa (BUKAN kapital), garis tepi tebal, kata aktif disorot.
 
 (Bagian Mesin Langit & uji peta pindah ke kategori/antariksa.md dan STYLE.md.)
 

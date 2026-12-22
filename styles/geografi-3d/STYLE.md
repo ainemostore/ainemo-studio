@@ -33,9 +33,12 @@ Dipecah 2026-12-22 (Gelombang 0B) supaya hemat token. **Urutan baca:** file ini 
 
 ## Tampilan
 - **Look A "Sinematik gelap"** = bawaan (ACC 2026-12-22): teal–oranye, hitam pekat, laut gelap tanpa kontur, warna negara tetap (`warnaTetap(a3)`), label besar,
-  subtitle 50 px huruf biasa. Tampilan lama: `"lookGeo": "standar"`.
+  subtitle 35 px huruf biasa. Tampilan lama: `"lookGeo": "standar"`.
 - **Layar bersih:** header atas HANYA logo (`HUD_HEADER = false`, `TEKS_LAYAR = false`); `hud` tidak tampil lagi, jangan diandalkan. Angka & nama lewat label di dunia 3D
   (`LabelNegara` untuk kota, `Pelat3D`, `MistarVertikal3D`, `LabelJarak3D`), narasi, dan subtitle.
+- **NAMA NEGARA DISEBUT = BENDERA + ANIMASI GARIS BATAS (pemilik 2026-12-22, ditegaskan dua kali, TANPA PENGECUALIAN templat/kategori):** begitu nama negara diucapkan, benderanya
+  memudar masuk mengisi bentuk negaranya lalu garis batas kuning tergambar, tepat di kata itu. Ikon bendera kecil di tengah negara BUKAN pengganti. Tulis negaranya di `params.sorot`;
+  adegan kustom memakai `<BenderaBolaUcap>` (globe) / `<BenderaBidangUcap>` (peta datar) dari `src/geografi/negara/bendera-negara.tsx`. Validator menolak video baru yang melanggar.
 - **Negara = BENDERA, tanpa tulisan nama (pemilik 2026-12-22):** bendera mengisi bentuk negaranya di atas medan satelit, lalu garis tepi kuning `#ffe600`
   tergambar menyusuri batasnya. Otomatis di semua templat; adegan kustom WAJIB `<NegaraBendera>` (peta datar) / `<BenderaBola>` (globe) dari `bendera-negara.tsx`.
   Nama tetap ditulis hanya untuk kota, benua, kerajaan lama, benda langit, dan keterangan angka/tahun. Negara mungil: lencana bendera kecil.
@@ -59,6 +62,35 @@ Dipecah 2026-12-22 (Gelombang 0B) supaya hemat token. **Urutan baca:** file ini 
 ## Adegan kustom per topik
 Dianjurkan untuk momen hero yang tidak cocok dipaksa ke templat: `engine/src/cinematic/pribadi/<slug>.tsx`, daftar di `pribadi/index.tsx`, `"andalan": "kustom"`.
 Panggung baru memakai `PanggungGeoInti` (`panggung-inti.tsx`): pengawas kamera, tema, dan label anti-tumpuk sudah terpasang. Terhapus otomatis saat `clean`.
+
+**Tempat nyata = `<MedanAsli>`** (`src/geografi/alam/medan-asli.tsx`; gunung, lembah, danau, pantai, pulau, palung): `"medan": { "lat": -8.108, "lon": 112.922, "lebarKm": 40 }`
+di params adegan → ketinggian & citra satelit aslinya terunduh. `useMedanAsli(params.medan, { danau, bawahAir, lebihkan })`, `kameraMedan(...)`, `useJalur(...)`, `<PanggungMedan suasana>`
+(titik `danau` harus jatuh di airnya, mis. Toba 2.66, 98.90; suasana: fajar, pagi, siang, senja, mendung, abu, bulan, bawah-air; arah & tinggi matahari lewat `ubah`). Bentuk tempat nyata tidak boleh dikarang dengan noise.
+
+## Buku Gerak Kamera (pemilik 2026-12-22, permanen)
+Setiap adegan video baru mengisi `"kamera": { "gerak": "derek-naik", "lensa": 35, "arah": 140 }` di params (opsional `kuat`, `tangan`, `terbalik`, `naik`, `fokus: { dari, ke, buram }`) dan memakainya:
+`const arahan = useGerakKamera(params.kamera, subjekMedan(m, { lat, lon }, jariKm))` → `<PanggungMedan arahan={arahan} buram={arahan.buram}>`. Pilih dari RASA kalimatnya.
+
+| Gerakan | Rasa | Cocok untuk | Lensa | Subjek utuh |
+|---|---|---|---|---|
+| `dorong-pelan` | penasaran makin dalam | fakta kunci, objek tunggal | 50 mm | ya |
+| `tarik-ungkap` | ternyata jauh lebih besar | skala, kejutan ukuran | 35 mm | tidak |
+| `derek-naik` | megah, terbuka | bentang luas, awal cerita | 35 mm | ya |
+| `derek-turun` | mendarat ke lokasi | dari peta ke tempat nyata | 35 mm | ya |
+| `orbit-lambat` | mengamati dari segala sisi | gunung, pulau, bangunan | 50 mm | ya |
+| `spiral-puncak` | klimaks | momen paling dahsyat (maks. 1×) | 28 mm | ya |
+| `geser-samping` | berjalan melewati | pegunungan panjang, pantai, sungai | 35 mm | tidak |
+| `terbang-rendah` | seperti di dalam pesawat | lembah, laut, mendekati gunung | 24 mm | ya |
+| `menukik` | jatuh ke titiknya | kawah, jurang, titik lokasi | 28 mm | ya |
+| `dolly-zoom` | dunia membesar, tegang | bahaya, titik balik (maks. 1×) | 24 mm | ya |
+| `sisir-tele` | mengintai dari jauh | puncak berlapis, kabut, kota di kejauhan | 85 mm | tidak |
+| `lintas-atas` | satelit / burung | sungai, kota, jejak bencana | 28 mm | tidak |
+
+Ditolak otomatis: adegan tanpa gerakan, gerakan sama berturut-turut, > 2× per video (`spiral-puncak` & `dolly-zoom` 1×), pembuka sama dengan 3 video terakhir, urutan ≥ 60 % sama dengan
+10 video terakhir, dan gerakan "tidak utuh" di adegan negara berbendera. Kecepatan tetap (tidak mengerem), dipotong saat masih bergerak, selang-seling ukuran bidik.
+
+Bunyi adegan kustom: `params.suasana` (angin-gunung, angin-gurun, angin-es, ombak, bawah-air, sungai, hutan, hujan, gemuruh-bumi, lava, angkasa, tanpa) dan
+`params.bunyi: [{ "kata": "meletus", "id": "g-letusan" }]` untuk kejadian yang terlihat. Angka dan penekanan tidak dibunyikan. Cek: `ainemo dengar <slug>`.
 
 ## Pola video
 Hook 0–3 dtk: menukik/terbang ke lokasi. Isi: satu lokasi/angka per kalimat, gerak & andalan bervariasi. Penutup: kamera naik menjauh, kalimat terakhir tuntas.

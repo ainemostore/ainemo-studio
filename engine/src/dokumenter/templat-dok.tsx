@@ -10,7 +10,7 @@
 import React from "react";
 import { AbsoluteFill, OffthreadVideo, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import type { CineProps } from "../cinematic/templates.tsx";
-import { useSutradara } from "../cinematic/sutradara.tsx";
+import { useSutradara } from "../geografi/panggung/sutradara.tsx";
 import { BingkaiSobek, Butiran, KartuBukti, Kursor, TeksKinetik, type Kartu, type Segmen } from "../kolase/komponen.tsx";
 import { CahayaMeja, DuniaMeja, geserKonten, type Suasana } from "./dunia-meja.tsx";
 import { FotoHidup, GrafikPena, LiniMasa, PetaPolaroid, type Batang, type Titik } from "./komponen.tsx";

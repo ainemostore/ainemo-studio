@@ -8,8 +8,8 @@
  *    paralel lebih aman (`concurrency → 4 → 2`) dan mencoba ulang tanpa lempar error ke pemilik.
  */
 import { bundle } from "@remotion/bundler";
-import { openBrowser, renderMedia, renderStill, selectComposition } from "@remotion/renderer";
-import { mkdirSync } from "node:fs";
+import { openBrowser, renderFrames, renderMedia, renderStill, selectComposition } from "@remotion/renderer";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ENGINE, PUBLIC } from "./paths.ts";
 import { glMode } from "./mesin.ts";
@@ -151,6 +151,99 @@ export const renderStills = async (opts: {
   } finally {
     await tutupBrowser();
   }
+};
+
+/**
+ * STORYBOARD CEPAT (pemilik 2026-12-22): tiap titik dipotret 3 frame berurutan (f, f+1, f+2) dalam SATU halaman yang sudah
+ * termuat, dan beberapa titik dikerjakan bersamaan (tiap pekerja punya browser sendiri). Frame ke-1 = gambar storyboard,
+ * ketiganya = bahan cek kedip. Gagal/terpotret kosong → diulang, terakhir lewat `renderStills` cara lama.
+ */
+export const renderTigaan = async (opts: {
+  serveUrl: string;
+  compId: string;
+  inputProps: Record<string, unknown>;
+  frames: number[];
+  outDir: string;
+  prefix: string;
+  scale: number;
+  paralel: number;
+  geo?: boolean;
+  angkasa?: (frame: number) => boolean;
+  log: (s: string) => void;
+}) => {
+  mkdirSync(opts.outDir, { recursive: true });
+  const nama = (f: number, ke: number) => join(opts.outDir, `${ke ? "ks" : opts.prefix}-f${String(f).padStart(5, "0")}${ke ? `-${ke}` : ""}.png`);
+  const hasil = new Map<number, { file: string; tiga: [string, string, string]; qa: string[] }>();
+  const antre = [...opts.frames];
+  const pekerja = async () => {
+    let browser: Awaited<ReturnType<typeof openBrowser>> | null = null;
+    let comp: Awaited<ReturnType<typeof selectComposition>> | null = null;
+    const tutup = async () => {
+      await browser?.close({ silent: true }).catch(() => {});
+      browser = null;
+    };
+    try {
+      for (let f = antre.shift(); f !== undefined; f = antre.shift()) {
+        const frame = f;
+        const tiga: [string, string, string] = [nama(frame, 0), nama(frame, 1), nama(frame, 2)];
+        let qa: string[] = [];
+        for (let coba = 1; ; coba++) {
+          try {
+            if (!browser) {
+              browser = await openBrowser("chrome", { chromiumOptions });
+              comp = await selectComposition({ serveUrl: opts.serveUrl, id: opts.compId, inputProps: opts.inputProps, puppeteerInstance: browser, chromiumOptions, timeoutInMilliseconds: 120000 });
+            }
+            // f, f+1, f+2 digeser mundur bila melewati ujung video
+            const awal = Math.max(0, Math.min(frame, comp!.durationInFrames - 3));
+            const kumpul = qaCollector();
+            await renderFrames({
+              composition: comp!,
+              serveUrl: opts.serveUrl,
+              inputProps: comp!.props,
+              frameRange: [awal, awal + 2],
+              outputDir: null,
+              onFrameBuffer: (buf, n) => writeFileSync(tiga[n - awal], buf),
+              onStart: () => {},
+              onFrameUpdate: () => {},
+              onBrowserLog: kumpul.onBrowserLog,
+              puppeteerInstance: browser,
+              chromiumOptions,
+              imageFormat: "png",
+              scale: opts.scale,
+              concurrency: 1,
+              muted: true,
+              timeoutInMilliseconds: 120000,
+            });
+            qa = [...kumpul.items];
+            const batas = opts.angkasa?.(frame) ? MAX_BLANK_CELLS_ANGKASA + 1 : 40;
+            if (coba < 3 && tiga.some((x) => analyzeCoverage(x, { geo: !!opts.geo }).blankCells >= batas)) {
+              opts.log(`  ↻ [Self-Healing] frame ${frame} terpotret kosong sesaat — memotret ulang otomatis (${coba + 1}/3)…`);
+              await tidur(450);
+              continue;
+            }
+            break;
+          } catch (e) {
+            opts.log(`  ↻ [Self-Healing] potret frame ${frame} terganggu (${(e as Error).message.slice(0, 90)}) — mencoba lagi…`);
+            await tutup();
+            await tidur(700);
+            if (coba >= 2) {
+              const r = await renderStills({ serveUrl: opts.serveUrl, compId: opts.compId, inputProps: opts.inputProps, frames: [frame, frame + 1, frame + 2], outDir: join(opts.outDir, "cadangan"), prefix: "c", scale: opts.scale, geo: opts.geo, angkasa: opts.angkasa, log: () => {} });
+              r.files.forEach((x, i) => writeFileSync(tiga[i], readFileSync(x)));
+              qa = r.qa;
+              break;
+            }
+          }
+        }
+        hasil.set(frame, { file: tiga[0], tiga, qa });
+        opts.log(`  still frame ${frame} → ${tiga[0]}`);
+      }
+    } finally {
+      await tidur(250); // beri waktu halaman terakhir menutup sendiri (tanpa pesan galat palsu)
+      await tutup();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(opts.paralel, opts.frames.length)) }, pekerja));
+  return hasil;
 };
 
 export const renderVideo = async (opts: {

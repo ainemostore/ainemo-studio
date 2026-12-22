@@ -14,7 +14,8 @@
   "langkah": "Langkah kaki",
   "muncul": "Muncul & pop",
   "logo-nada": "Logo, nada & jingle",
-  "waktu": "Waktu & jam"
+  "waktu": "Waktu & jam",
+  "alam": "Alam, bumi & angkasa"
  },
  "suara": [
   {
@@ -8762,7 +8763,7 @@
    "lisensi": "CC0 1.0",
    "tautan": "https://github.com/wyzowl/sfx-kit",
    "file": "pustaka/sfx/waktu/w-time-clock.ogg",
-   "durasi": 3.0
+   "durasi": 3
   },
   {
    "id": "w-time-clock-fast",
@@ -9025,7 +9026,7 @@
    "lisensi": "CC0 1.0",
    "tautan": "https://github.com/wyzowl/sfx-kit",
    "file": "pustaka/sfx/uang/w-money-coins-pour.ogg",
-   "durasi": 1.0
+   "durasi": 1
   },
   {
    "id": "w-money-notes",
@@ -18350,7 +18351,7 @@
    "lisensi": "milik ainemo",
    "tautan": "",
    "file": "sfx/sparkle.wav",
-   "durasi": 1.0
+   "durasi": 1
   },
   {
    "id": "a-blip",
@@ -18611,7 +18612,7 @@
    ],
    "hindari": [],
    "ket": "sendok logam menyentuh piring keramik, dua dentingan kecil + gesekan nasi",
-   "sinkron": 0.0,
+   "sinkron": 0,
    "level": "soft",
    "sumber": "ainemo (dibuat kode)",
    "lisensi": "milik ainemo",
@@ -18637,7 +18638,7 @@
    ],
    "hindari": [],
    "ket": "denting rendah sendok + ketukan meja kayu",
-   "sinkron": 0.0,
+   "sinkron": 0,
    "level": "soft",
    "sumber": "ainemo (dibuat kode)",
    "lisensi": "milik ainemo",
@@ -18668,7 +18669,7 @@
    "lisensi": "milik ainemo",
    "tautan": "",
    "file": "pustaka/sfx/ainemo-aksi/a-kunyah.ogg",
-   "durasi": 2.0
+   "durasi": 2
   },
   {
    "id": "a-teguk",
@@ -18713,7 +18714,7 @@
    ],
    "hindari": [],
    "ket": "tiga bip tombol lalu dengung mesin microwave",
-   "sinkron": 0.0,
+   "sinkron": 0,
    "level": "soft",
    "sumber": "ainemo (dibuat kode)",
    "lisensi": "milik ainemo",
@@ -18739,13 +18740,469 @@
    ],
    "hindari": [],
    "ket": "ketukan berongga kotak makan plastik di meja",
-   "sinkron": 0.0,
+   "sinkron": 0,
    "level": "soft",
    "sumber": "ainemo (dibuat kode)",
    "lisensi": "milik ainemo",
    "tautan": "",
    "file": "pustaka/sfx/ainemo-aksi/a-wadah-letak.ogg",
    "durasi": 0.35
+  },
+  {
+   "id": "g-angin-gunung",
+   "nama": "Angin gunung",
+   "kategori": "alam",
+   "sub": "suasana",
+   "tag": [
+    "angin",
+    "gunung"
+   ],
+   "cocok": [
+    "Studio Geografi 3D"
+   ],
+   "hindari": [],
+   "ket": "hembusan angin lebar di ketinggian",
+   "sinkron": null,
+   "level": "soft",
+   "sumber": "ainemo (dibuat kode)",
+   "lisensi": "milik ainemo",
+   "tautan": "",
+   "file": "pustaka/sfx/alam/g-angin-gunung.ogg",
+   "durasi": 12
+  },
+  {
+   "id": "g-angin-gurun",
+   "nama": "Angin gurun",
+   "kategori": "alam",
+   "sub": "suasana",
+   "tag": [
+    "angin",
+    "gurun",
+    "pasir"
+   ],
+   "cocok": [
+    "Studio Geografi 3D"
+   ],
+   "hindari": [],
+   "ket": "angin kering dengan desis pasir",
+   "sinkron": null,
+   "level": "soft",
+   "sumber": "ainemo (dibuat kode)",
+   "lisensi": "milik ainemo",
+   "tautan": "",
+   "file": "pustaka/sfx/alam/g-angin-gurun.ogg",
+   "durasi": 12
+  },
+  {
+   "id": "g-angin-es",
+   "nama": "Angin kutub",
+   "kategori": "alam",
+   "sub": "suasana",
+   "tag": [
+    "angin",
+    "es",
+    "kutub"
+   ],
+   "cocok": [
+    "Studio Geografi 3D"
+   ],
+   "hindari": [],
+   "ket": "angin dingin melengking tipis",
+   "sinkron": null,
+   "level": "soft",
+   "sumber": "ainemo (dibuat kode)",
+   "lisensi": "milik ainemo",
+   "tautan": "",
+   "file": "pustaka/sfx/alam/g-angin-es.ogg",
+   "durasi": 12
+  },
+  {
+   "id": "g-ombak",
+   "nama": "Ombak laut",
+   "kategori": "alam",
+   "sub": "suasana",
+   "tag": [
+    "laut",
+    "ombak",
+    "pantai"
+   ],
+   "cocok": [
+    "Studio Geografi 3D"
+   ],
+   "hindari": [],
+   "ket": "ombak datang dan surut",
+   "sinkron": null,
+   "level": "soft",
+   "sumber": "ainemo (dibuat kode)",
+   "lisensi": "milik ainemo",
+   "tautan": "",
+   "file": "pustaka/sfx/alam/g-ombak.ogg",
+   "durasi": 12
+  },
+  {
+   "id": "g-bawah-air",
+   "nama": "Bawah laut",
+   "kategori": "alam",
+   "sub": "suasana",
+   "tag": [
+    "laut",
+    "bawah air",
+    "selam"
+   ],
+   "cocok": [
+    "Studio Geografi 3D"
+   ],
+   "hindari": [],
+   "ket": "dengung dalam dengan gelembung jarang",
+   "sinkron": null,
+   "level": "soft",
+   "sumber": "ainemo (dibuat kode)",
+   "lisensi": "milik ainemo",
+   "tautan": "",
+   "file": "pustaka/sfx/alam/g-bawah-air.ogg",
+   "durasi": 12
+  },
+  {
+   "id": "g-sungai",
+   "nama": "Aliran sungai",
+   "kategori": "alam",
+   "sub": "suasana",
+   "tag": [
+    "sungai",
+    "air",
+    "arus"
+   ],
+   "cocok": [
+    "Studio Geografi 3D"
+   ],
+   "hindari": [],
+   "ket": "air mengalir di bebatuan",
+   "sinkron": null,
+   "level": "soft",
+   "sumber": "ainemo (dibuat kode)",
+   "lisensi": "milik ainemo",
+   "tautan": "",
+   "file": "pustaka/sfx/alam/g-sungai.ogg",
+   "durasi": 12
+  },
+  {
+   "id": "g-hutan",
+   "nama": "Hutan tropis",
+   "kategori": "alam",
+   "sub": "suasana",
+   "tag": [
+    "hutan",
+    "rawa",
+    "tropis"
+   ],
+   "cocok": [
+    "Studio Geografi 3D"
+   ],
+   "hindari": [],
+   "ket": "serangga, burung jauh, dan daun",
+   "sinkron": null,
+   "level": "soft",
+   "sumber": "ainemo (dibuat kode)",
+   "lisensi": "milik ainemo",
+   "tautan": "",
+   "file": "pustaka/sfx/alam/g-hutan.ogg",
+   "durasi": 12
+  },
+  {
+   "id": "g-hujan",
+   "nama": "Hujan",
+   "kategori": "alam",
+   "sub": "suasana",
+   "tag": [
+    "hujan",
+    "badai"
+   ],
+   "cocok": [
+    "Studio Geografi 3D"
+   ],
+   "hindari": [],
+   "ket": "hujan rata dengan tetes",
+   "sinkron": null,
+   "level": "soft",
+   "sumber": "ainemo (dibuat kode)",
+   "lisensi": "milik ainemo",
+   "tautan": "",
+   "file": "pustaka/sfx/alam/g-hujan.ogg",
+   "durasi": 12
+  },
+  {
+   "id": "g-gemuruh-bumi",
+   "nama": "Gemuruh perut bumi",
+   "kategori": "alam",
+   "sub": "suasana",
+   "tag": [
+    "bumi",
+    "lempeng",
+    "gempa"
+   ],
+   "cocok": [
+    "Studio Geografi 3D"
+   ],
+   "hindari": [],
+   "ket": "getaran sangat rendah dan batu berderak",
+   "sinkron": null,
+   "level": "soft",
+   "sumber": "ainemo (dibuat kode)",
+   "lisensi": "milik ainemo",
+   "tautan": "",
+   "file": "pustaka/sfx/alam/g-gemuruh-bumi.ogg",
+   "durasi": 12
+  },
+  {
+   "id": "g-lava",
+   "nama": "Lava mendidih",
+   "kategori": "alam",
+   "sub": "suasana",
+   "tag": [
+    "lava",
+    "magma",
+    "gunung api"
+   ],
+   "cocok": [
+    "Studio Geografi 3D"
+   ],
+   "hindari": [],
+   "ket": "lava bergolak dan meletup",
+   "sinkron": null,
+   "level": "soft",
+   "sumber": "ainemo (dibuat kode)",
+   "lisensi": "milik ainemo",
+   "tautan": "",
+   "file": "pustaka/sfx/alam/g-lava.ogg",
+   "durasi": 12
+  },
+  {
+   "id": "g-angkasa",
+   "nama": "Ruang angkasa",
+   "kategori": "alam",
+   "sub": "suasana",
+   "tag": [
+    "angkasa",
+    "planet",
+    "bintang"
+   ],
+   "cocok": [
+    "Studio Geografi 3D"
+   ],
+   "hindari": [],
+   "ket": "dengung luas yang berubah pelan",
+   "sinkron": null,
+   "level": "soft",
+   "sumber": "ainemo (dibuat kode)",
+   "lisensi": "milik ainemo",
+   "tautan": "",
+   "file": "pustaka/sfx/alam/g-angkasa.ogg",
+   "durasi": 12
+  },
+  {
+   "id": "g-gempa",
+   "nama": "Gempa",
+   "kategori": "alam",
+   "sub": "kejadian",
+   "tag": [
+    "gempa",
+    "guncang"
+   ],
+   "cocok": [
+    "Studio Geografi 3D"
+   ],
+   "hindari": [],
+   "ket": "tanah berguncang lalu mereda",
+   "sinkron": 0.35,
+   "level": "soft",
+   "sumber": "ainemo (dibuat kode)",
+   "lisensi": "milik ainemo",
+   "tautan": "",
+   "file": "pustaka/sfx/alam/g-gempa.ogg",
+   "durasi": 4.2
+  },
+  {
+   "id": "g-letusan",
+   "nama": "Letusan",
+   "kategori": "alam",
+   "sub": "kejadian",
+   "tag": [
+    "letusan",
+    "meletus",
+    "erupsi"
+   ],
+   "cocok": [
+    "Studio Geografi 3D"
+   ],
+   "hindari": [],
+   "ket": "dentuman lalu semburan panjang",
+   "sinkron": 0.06,
+   "level": "soft",
+   "sumber": "ainemo (dibuat kode)",
+   "lisensi": "milik ainemo",
+   "tautan": "",
+   "file": "pustaka/sfx/alam/g-letusan.ogg",
+   "durasi": 4.6
+  },
+  {
+   "id": "g-lava-letup",
+   "nama": "Lava menyembur",
+   "kategori": "alam",
+   "sub": "kejadian",
+   "tag": [
+    "lava",
+    "magma"
+   ],
+   "cocok": [
+    "Studio Geografi 3D"
+   ],
+   "hindari": [],
+   "ket": "semburan lava pendek",
+   "sinkron": 0.25,
+   "level": "soft",
+   "sumber": "ainemo (dibuat kode)",
+   "lisensi": "milik ainemo",
+   "tautan": "",
+   "file": "pustaka/sfx/alam/g-lava-letup.ogg",
+   "durasi": 2.2
+  },
+  {
+   "id": "g-gesek-batu",
+   "nama": "Batu bergesek",
+   "kategori": "alam",
+   "sub": "kejadian",
+   "tag": [
+    "lempeng",
+    "gesek",
+    "retak"
+   ],
+   "cocok": [
+    "Studio Geografi 3D"
+   ],
+   "hindari": [],
+   "ket": "dua bidang batu saling menekan",
+   "sinkron": 0.5,
+   "level": "soft",
+   "sumber": "ainemo (dibuat kode)",
+   "lisensi": "milik ainemo",
+   "tautan": "",
+   "file": "pustaka/sfx/alam/g-gesek-batu.ogg",
+   "durasi": 2.4
+  },
+  {
+   "id": "g-ombak-pecah",
+   "nama": "Ombak besar pecah",
+   "kategori": "alam",
+   "sub": "kejadian",
+   "tag": [
+    "tsunami",
+    "ombak",
+    "laut"
+   ],
+   "cocok": [
+    "Studio Geografi 3D"
+   ],
+   "hindari": [],
+   "ket": "satu ombak besar menghantam",
+   "sinkron": 0.9,
+   "level": "soft",
+   "sumber": "ainemo (dibuat kode)",
+   "lisensi": "milik ainemo",
+   "tautan": "",
+   "file": "pustaka/sfx/alam/g-ombak-pecah.ogg",
+   "durasi": 3.8
+  },
+  {
+   "id": "g-es-retak",
+   "nama": "Es retak",
+   "kategori": "alam",
+   "sub": "kejadian",
+   "tag": [
+    "es",
+    "gletser",
+    "membeku"
+   ],
+   "cocok": [
+    "Studio Geografi 3D"
+   ],
+   "hindari": [],
+   "ket": "es besar pecah lalu bergema",
+   "sinkron": 0.03,
+   "level": "soft",
+   "sumber": "ainemo (dibuat kode)",
+   "lisensi": "milik ainemo",
+   "tautan": "",
+   "file": "pustaka/sfx/alam/g-es-retak.ogg",
+   "durasi": 2.4
+  },
+  {
+   "id": "g-menggelap",
+   "nama": "Langit menggelap",
+   "kategori": "alam",
+   "sub": "kejadian",
+   "tag": [
+    "gerhana",
+    "gelap",
+    "hilang"
+   ],
+   "cocok": [
+    "Studio Geografi 3D"
+   ],
+   "hindari": [],
+   "ket": "nada turun pelan, cahaya hilang",
+   "sinkron": 1.3,
+   "level": "soft",
+   "sumber": "ainemo (dibuat kode)",
+   "lisensi": "milik ainemo",
+   "tautan": "",
+   "file": "pustaka/sfx/alam/g-menggelap.ogg",
+   "durasi": 3.4
+  },
+  {
+   "id": "g-merekah",
+   "nama": "Cahaya merekah",
+   "kategori": "alam",
+   "sub": "kejadian",
+   "tag": [
+    "terbit",
+    "terang",
+    "cahaya"
+   ],
+   "cocok": [
+    "Studio Geografi 3D"
+   ],
+   "hindari": [],
+   "ket": "udara naik dan kilau halus",
+   "sinkron": 1.5,
+   "level": "soft",
+   "sumber": "ainemo (dibuat kode)",
+   "lisensi": "milik ainemo",
+   "tautan": "",
+   "file": "pustaka/sfx/alam/g-merekah.ogg",
+   "durasi": 2.8
+  },
+  {
+   "id": "g-melintas-jauh",
+   "nama": "Bayangan melintas",
+   "kategori": "alam",
+   "sub": "kejadian",
+   "tag": [
+    "melesat",
+    "melintas",
+    "menyapu"
+   ],
+   "cocok": [
+    "Studio Geografi 3D"
+   ],
+   "hindari": [],
+   "ket": "udara tebal lewat dari kiri ke kanan",
+   "sinkron": 1.1,
+   "level": "soft",
+   "sumber": "ainemo (dibuat kode)",
+   "lisensi": "milik ainemo",
+   "tautan": "",
+   "file": "pustaka/sfx/alam/g-melintas-jauh.ogg",
+   "durasi": 2.6
   }
  ]
 }

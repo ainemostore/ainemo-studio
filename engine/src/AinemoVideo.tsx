@@ -3,7 +3,8 @@
  * jadi lapisannya tidak bisa diedit per-elemen di Studio — ubah scene.json lalu muat ulang.
  */
 import React, { useMemo } from "react";
-import { setLookGeo } from "./cinematic/look-geo.ts";
+import { setUcapan } from "./geografi/negara/ucap-negara.ts";
+import { setLookGeo } from "./geografi/panggung/look-geo.ts";
 import { AbsoluteFill, Sequence, staticFile, useCurrentFrame, type CalculateMetadataFunction } from "remotion";
 import { LapisTransisi, SfxTransisi } from "./dokumenter/transisi.tsx";
 import type { ResolvedScene } from "./scene/timing.ts";
@@ -60,6 +61,7 @@ export const AinemoVideo: React.FC<AinemoProps> = ({ slug, style, project, capti
   // Look A "Sinematik gelap" = BAWAAN seluruh Studio Geografi 3D Maps (ACC pemilik 2026-12-22, setelah uji video Rusia);
   // proyek boleh memilih "lookGeo": "standar" untuk tampilan lama. Studio lain tidak terpengaruh.
   setLookGeo(project.lookGeo ?? (studioDariKategori(project.category) === "geografi-3d" ? "sinematik-gelap" : undefined));
+  setUcapan(captions); // bendera & garis batas negara muncul saat namanya diucapkan (Geografi)
   const resolved = useMemo(() => resolveProject(project, captions, totalSec, VIDEO.fps, style, { slug, salt: manifest?.visualSalt ?? 0 }), [project, captions, totalSec, style, slug, manifest]);
 
   return (

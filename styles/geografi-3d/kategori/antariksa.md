@@ -45,13 +45,13 @@ Contoh `params` (isi ganti sesuai narasi):
 Topik planet, orbit, Bulan, Matahari, galaksi, bintang, komet, asteroid, satelit, dan skala kosmik yang visualnya
 benda langit / orbit / peta / perbandingan skala. Pembagian dengan Sinematik: antariksa yang dijelaskan lewat **tokoh atau
 eksperimen fisika** (mis. "Apa jadinya kalau kamu melayang tanpa baju astronot") tetap **Sains & Alam** di Sinematik.
-- **Satu mesin bersama** (`engine/src/cinematic/antariksa.tsx` + data murni `engine/src/scene/antariksa-data.ts`):
+- **Satu mesin bersama** (`engine/src/geografi/langit/antariksa.tsx` + data murni `engine/src/geografi/data/antariksa-data.ts`):
   tekstur ASLI NASA (`engine/public/antariksa/`, NASA 3D Resources — domain publik, kredit otomatis di paket unggah),
   posisi planet dari **persamaan Kepler** pada `tanggal` (deterministik, tanpa internet, jalan di ketiga mesin AI).
 - **Benda tersedia:** Matahari, Merkurius, Venus, Bumi, Bulan, Mars, Jupiter, Saturnus (+cincin), Uranus, Neptunus, Pluto, Charon.
   Jujur: tekstur Merkurius = turunan perkiraan dari permukaan Bulan; Uranus = gradien halus (aslinya memang nyaris polos);
   sisi jauh Bulan = cerminan sisi dekat. Matahari & Bima Sakti prosedural.
-- **Aturan pemeriksa Mesin Langit (2026-12-22):** semua benda/negara/kota/kawah/komet/wahana yang tampil wajib disebut narasi; jarak/diameter/suhu benda langit dijawab `ant-*`; langit hitam berbintang bukan layar kosong; andalan baru wajib punya `menjawab` + uji narasi wajar (≥ 5 lolos, ≥ 3 ditolak) di `engine/scripts/lib/narasi-wajar.ts`.
+- **Aturan pemeriksa Mesin Langit (2026-12-22):** semua benda/negara/kota/kawah/komet/wahana yang tampil wajib disebut narasi; jarak/diameter/suhu benda langit dijawab `ant-*`; langit hitam berbintang bukan layar kosong; andalan baru wajib punya `menjawab` + uji narasi wajar (≥ 5 lolos, ≥ 3 ditolak) di `engine/src/geografi/alat/narasi-wajar.ts`.
 - **Look A "Sinematik gelap" = bawaan kategori ini** (tema Buku Visual `Langit Malam`).
 - **4 andalan (tahap 1)** — milik kategori ini DAN lintas-kategori (boleh di 6 kategori Geografi lain):
   | andalan | templat | wajib diisi | kapan |
@@ -77,7 +77,7 @@ eksperimen fisika** (mis. "Apa jadinya kalau kamu melayang tanpa baju astronot")
   - `ant-gerhana-peta` (`gerhana-peta`): peta datar citra satelit untuk jalur utuh/wilayah luas; bingkai maks. 75° bujur, jalur
     lebih panjang diikuti kamera; melewati garis tanggal tetap utuh.
   - `ant-gerhana-langit` (`gerhana-langit`): dari darat — `momen` lengkap | total (korona) | masuk | sebagian (luar jalur).
-  - Jam `dari`/`sampai` ambil dari data hitungan (cek lama & jam di kota: `durasiDiLokasi` di scripts/lib/gerhana-data.ts).
+  - Jam `dari`/`sampai` ambil dari data hitungan (cek lama & jam di kota: `durasiDiLokasi` di src/geografi/alat/gerhana-data.ts).
 - **TAHAP 2 · POSISI BUMI–BULAN–MATAHARI & SATELIT (ACC pemilik 2026-12-22 "terapkan sistem permanen, tanpa video uji")** —
   satu sistem yang bisa dirangkai dalam SATU video (mis. "Kenapa Ada Siang, Malam, dan Musim?": `ant-siang-malam` →
   `ant-musim` → `ant-fase-bulan`):
@@ -92,7 +92,7 @@ eksperimen fisika** (mis. "Apa jadinya kalau kamu melayang tanpa baju astronot")
   pemeriksa layar penuh/QA), (2) punya kasus di `uji-pemeriksa` (lolos & tolak), (3) still dicek oleh AI pembuatnya untuk
   ketepatan fisika (arah cahaya, posisi, skala), (4) `tsc` lolos. Video uji per andalan TIDAK dibuat lagi; video nyata
   pemilik menjadi uji akhir.
-- **TAHAP 3 · MENJELAJAH (ACC pemilik 2026-12-22, dibuat dengan SISTEM TANPA VIDEO UJI)** — `engine/src/cinematic/antariksa-jelajah.tsx`
+- **TAHAP 3 · MENJELAJAH (ACC pemilik 2026-12-22, dibuat dengan SISTEM TANPA VIDEO UJI)** — `engine/src/geografi/langit/antariksa-jelajah.tsx`
   (data tetap di file itu: `FITUR`, `KAWAH`, `KOMET`, `WAHANA`):
   | andalan | templat | params penting | catatan jujur |
   |---|---|---|---|

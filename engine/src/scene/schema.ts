@@ -219,7 +219,13 @@ export type Manifest = {
   /** pilihan transisi pemilik (👍/👎 Pratinjau transisi, 2026-12-19) — dibaca sutradara transisi */
   transisi?: { tolak?: string[]; suka?: string[] };
   /** SFX aksi otomatis (gerak tokoh + benda → bunyi pustaka di detik sentuhan; scripts/lib/sfx-aksi.ts, 2026-12-19) */
-  sfxAksi?: { frame: number; file: string; volume: number; id: string }[];
+  sfxAksi?: { frame: number; file: string; volume: number; id: string; asal?: string }[];
+  /** suasana tempat sepanjang adegan (studio Geografi, 2026-12-22): file berulang mulus + pudar di kedua ujung */
+  suasana?: { from: number; durasi: number; file: string; volume: number; id: string }[];
+  /** campuran otomatis (scripts/lib/keras.ts): volume musik terukur terhadap suara; null = pakai angka scene.json */
+  campuran?: { musikBicara: number; musikPenuh: number; /** volume utama semua lapisan (ruang supaya puncaknya tidak pecah) */ utama: number } | null;
+  /** studio yang bunyi pergantian adegannya sudah diatur di sfxAksi (Geografi) */
+  tanpaTransit?: boolean;
   /** Self-Healing Lapis 2 (2026-12-20): daftar id adegan yang dirender dengan Mode Render Aman (tanpa blur/grain/ao berlebih) */
   renderAman?: string[];
 };

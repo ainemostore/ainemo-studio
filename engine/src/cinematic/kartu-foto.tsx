@@ -9,7 +9,7 @@
 import React, { useLayoutEffect, useMemo, useState } from "react";
 import * as THREE from "three";
 import { cancelRender, continueRender, delayRender, staticFile } from "remotion";
-import { useSutradara } from "./sutradara.tsx";
+import { useSutradara } from "../geografi/panggung/sutradara.tsx";
 
 /** "aset/x.png" → file proyek (public/projects/<slug>/aset/x.png, disalin `prepare` dari projects/<slug>/aset/.pakai) */
 export const useAsetProyek = () => {

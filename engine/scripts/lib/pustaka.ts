@@ -28,6 +28,10 @@ export const simpanSaya = (s: Saya) => {
   writeFileSync(fileSaya(), JSON.stringify(s, null, 1), "utf8");
 };
 
+/** kurasi musik (2026-12-22): kelompok tema, lagu yang tidak cocok jadi latar, dan koreksi mood otomatis yang salah */
+export type PilihanMusik = { tema: Record<string, string[]>; bukanLatar: string[]; koreksiMood: Record<string, string> };
+export const pilihanMusik = (): PilihanMusik => ({ tema: {}, bukanLatar: [], koreksiMood: {}, ...json<Partial<PilihanMusik>>(join(DIR_PUSTAKA, "musik-pilihan.json"), {}) });
+
 /** isi pustaka lengkap (untuk tab Pustaka & pemilihan otomatis) */
 export const bacaPustaka = () => {
   const s = json<{ kategori: Record<string, string>; suara: Sfx[] }>(join(DIR_PUSTAKA, "sfx", "katalog.json"), { kategori: {}, suara: [] });
@@ -35,7 +39,7 @@ export const bacaPustaka = () => {
   const lagu = json<Lagu[]>(join(DIR_PUSTAKA, "musik-katalog.json"), []).map((l) => ({
     ...l,
     moodAsli: l.mood,
-    mood: saya.mood[l.id] ?? l.mood,
+    mood: saya.mood[l.id] ?? pilihanMusik().koreksiMood[l.id] ?? l.mood,
     terpasang: existsSync(join(ENGINE, "public", l.file)),
   }));
   // aset milik pengguna
@@ -61,9 +65,14 @@ export const fileAman = (rel: string) => {
  * Pilih lagu pustaka untuk mood video: hanya yang terpasang, favorit didahulukan, durasi cukup (lagu diulang bila perlu),
  * deterministik per slug, dan tidak memakai lagu yang sama dengan video sebelumnya (riwayat).
  */
-export const pilihLagu = (mood: string, seed: string, detik: number, hindari: string[] = []) => {
+export const pilihLagu = (mood: string, seed: string, detik: number, hindari: string[] = [], tema: string | null = null) => {
   const { lagu, favorit } = bacaPustaka();
-  const cocok = lagu.filter((l) => l.terpasang && (l.mood === mood || l.mood_lain.includes(mood)));
+  const pm = pilihanMusik();
+  const kelompok = new Set(tema ? (pm.tema[tema] ?? []) : []);
+  const bukan = new Set(pm.bukanLatar);
+  const layak = lagu.filter((l) => l.terpasang && (!bukan.has(l.id) || favorit.includes(l.id)));
+  const dariTema = layak.filter((l) => kelompok.has(l.id));
+  const cocok = dariTema.length ? dariTema : layak.filter((l) => l.mood === mood || l.mood_lain.includes(mood));
   if (!cocok.length) return null;
   const skor = (l: Lagu) => (l.mood === mood ? 2 : 1) + (favorit.includes(l.id) ? 3 : 0) + (l.durasi >= detik ? 1 : 0) - (hindari.includes(l.id) ? 10 : 0) + random(`${seed}-${l.id}`);
   return [...cocok].sort((a, b) => skor(b) - skor(a))[0];

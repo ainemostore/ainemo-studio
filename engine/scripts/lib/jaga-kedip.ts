@@ -398,7 +398,7 @@ export const periksaKedip = (
  * Dilaporkan bila ≥ 2 sel berkedip (satu sel bisa kebetulan).
  */
 const abuDariPng = (f: string) => execFileSync("ffmpeg", ["-v", "error", "-i", f, "-vf", `scale=${W}:${H}:flags=area,format=gray`, "-f", "rawvideo", "-"], { maxBuffer: W * H * 4 });
-export const kedipDariGambar = (a: string, b: string, c: string): string[] => {
+export const kedipDariGambar = (a: string, b: string, c: string, o: { gantiSubtitle?: boolean; footage?: boolean } = {}): string[] => {
   const [A, B, C] = [abuDariPng(a), abuDariPng(b), abuDariPng(c)];
   const N = W * H;
   const buf = new Uint8Array(N * 3);
@@ -407,7 +407,9 @@ export const kedipDariGambar = (a: string, b: string, c: string): string[] => {
   buf.set(C, N * 2);
   const out = new Uint8Array(KOLOM * BARIS);
   const hit = new Float32Array(KOLOM * BARIS);
-  periksaFrame(buf, 0, N, N * 2, out, hit);
+  // pengecualian yang sama dengan pemindai video: kata subtitle berganti / area klip video nyata
+  const lewati = o.gantiSubtitle || o.footage ? (s: number) => (!!o.gantiSubtitle && selSubtitle(s)) || (!!o.footage && selFootage(s)) : undefined;
+  periksaFrame(buf, 0, N, N * 2, out, hit, lewati);
   const sel: number[] = [];
   for (let s = 0; s < out.length; s++) if (out[s]) sel.push(s);
   if (sel.length < 2) return [];

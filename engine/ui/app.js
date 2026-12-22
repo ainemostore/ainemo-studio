@@ -58,7 +58,7 @@ const AI_MODES = [
 ];
 // pilihan model per mesin ("" = bawaan CLI). ID Antigravity dicocokkan dengan `agy --help` (lihat /api/ai/help).
 const MODELS = {
-  claude: [["", "Bawaan akun Claude"], ["claude-opus-5-5", "Opus 5.5"], ["claude-sonnet-5-5", "Sonnet 5.5"], ["claude-haiku-5-5", "Haiku 5.5"]],
+  claude: [["", "Bawaan akun Claude"], ["opus", "Opus terbaru (otomatis)"], ["sonnet", "Sonnet terbaru (otomatis)"], ["haiku", "Haiku terbaru (otomatis)"]],
   agy: [["", "Bawaan (pilihan /model di Antigravity)"], ["gemini-4-neon", "Gemini 4 Neon"], ["gemini-4-carbon", "Gemini 4 Carbon"], ["gemini-4-hydrogen", "Gemini 4 Hydrogen"], ["claude-opus-5-5", "Claude Opus 5.5 (lewat Antigravity)"], ["claude-sonnet-5-5", "Claude Sonnet 5.5 (lewat Antigravity)"]],
 };
 const EFFORTS = { claude: [["", "Bawaan"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]], agy: [["", "Bawaan"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["xhigh", "Extra High"], ["max", "Max"]] };
@@ -85,6 +85,16 @@ const loadAgyModels = async () => {
     S.agyModelsLoading = false;
   }
 };
+/** "claude-opus-5-6" → "Opus 5.6" */
+const namaModelNyata = (id) => {
+  const m = /claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?!\d)/.exec(String(id ?? ""));
+  return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ""}` : String(id ?? "");
+};
+/** versi yang benar-benar dipakai + peringatan bila Claude Code terlalu lama untuk model terbaru */
+const infoModelClaude = (a) =>
+  !a.claude || a.mode === "agy" || a.mode === "api"
+    ? ""
+    : `<p class="hint" style="margin:6px 0 0">Selalu mengikuti versi terbaru dari Claude.${a.modelNyata ? ` Tugas terakhir dijawab oleh <b>${esc(namaModelNyata(a.modelNyata))}</b>.` : ""}${a.versiClaude ? ` Claude Code ${esc(a.versiClaude)}.` : ""}</p>${a.claudeKetinggalan ? `<p class="hint" style="margin:4px 0 0;color:var(--danger,#b3261e)">⚠ Claude Code di komputer ini terlalu lama untuk model terbaru. Buka CMD, jalankan <code>claude update</code>, lalu buka ulang studio.</p>` : ""}`;
 const modelLabel = (eng) => {
   const ai = S.meta?.ai;
   if (ai?.mode === "api" && eng === "claude") return ai.api?.penyedia === "ainemo" ? String(ai.api.modelAnimasi ?? "").replace(/^ainemo\//, "") : "Anthropic";
@@ -315,6 +325,7 @@ const aiPicker = () => {
   return `<div class="keep-ai" style="margin-top:10px"><label class="muted" style="font-size:12px">Mesin AI (berlaku untuk tugas berikutnya)</label>
     <select id="ai-mode" style="width:100%;margin-top:4px">${AI_MODES.map(([v, l]) => `<option value="${v}"${a.mode === v ? " selected" : ""}${((v === "claude" || v === "api") && !a.claude) || (v === "agy" && !a.agy) ? " disabled" : ""}>${esc(l)}${((v === "claude" || v === "api") && !a.claude) || (v === "agy" && !a.agy) ? " (tidak terpasang)" : ""}</option>`).join("")}</select>
     ${modelPicker(a)}
+    ${infoModelClaude(a)}
     ${a.claude && a.mode !== "agy" && a.mode !== "api" ? `<div class="acct"><div class="inline" style="justify-content:space-between"><b>Akun Claude</b><span class="inline"><button type="button" class="btn sm" data-claude-usage>↻ Cek akun & kuota</button><button type="button" class="btn sm" data-claude-quota>📊 Lihat sisa kuota</button><button type="button" class="btn sm" data-claude-login>🔁 Ganti akun</button></span></div>
       <pre class="usage" id="claude-usage">${esc(S.claudeUsage ?? "Tekan “Cek akun & kuota” untuk melihat akun Claude yang login.")}</pre></div>` : ""}
     ${a.agy && a.mode !== "claude" && a.mode !== "api" ? `<div class="acct"><div class="inline" style="justify-content:space-between"><b>Akun Antigravity</b><span class="inline"><button type="button" class="btn sm" data-agy-usage>↻ Cek akun & kuota</button><button type="button" class="btn sm" data-agy-login>🔁 Ganti akun</button></span></div>
@@ -1166,7 +1177,7 @@ const sbCard = (d) => {
           ? `<span class="chip warn">menunggu persetujuanmu</span>`
           : `<span class="chip bad">✖ ${g.masalah.length} masalah</span>`;
   const bisa = menunggu && !runningHere(d) && d.voice.exists;
-  const bisaRenderUlang = !!(g.disetujui && !d.output.mp4 && !runningHere(d) && d.voice.exists);
+  const bisaRenderUlang = !!(g.disetujui && (!d.output.mp4 || g.bunyiBaru) && !runningHere(d) && d.voice.exists);
   const apOn = S.meta?.ai?.autoPilot !== false;
   return `
     <div class="card sb-card${menunggu ? " sb-wait" : ""}">
@@ -1174,11 +1185,11 @@ const sbCard = (d) => {
         <h2>Storyboard ${esc(st.nama)} ${status}</h2>
         <div class="inline">
           ${g.ada ? `<a class="btn ghost" href="${g.url}" target="_blank">Buka besar</a>` : ""}
-          ${bisaRenderUlang ? `<button class="btn primary" data-sb-ok="ulang">▶ Jalankan render penuh</button>` : `<button class="btn primary" data-sb-ok ${bisa ? "" : "disabled"}>✅ Setujui storyboard &amp; render</button>`}
+          ${bisaRenderUlang ? `<button class="btn primary" data-sb-ok="ulang">▶ Jalankan render penuh</button>` : g.batas && !g.basi && !runningHere(d) && d.voice.exists ? `<button class="btn primary" data-sb-ok="catatan">▶ Tetap render walau ada sisa</button>` : `<button class="btn primary" data-sb-ok ${bisa ? "" : "disabled"}>✅ Setujui storyboard &amp; render</button>`}
         </div>
       </div>
       <p class="hint" style="margin-top:0">${esc(st.nama)}: ${apOn ? "Auto-Pilot aktif — begitu storyboard bersih 100% (0 masalah & 0 kedip), mesin langsung menyetujui & melanjutkan render otomatis sampai MP4 terbit." : "render penuh baru berjalan setelah kamu menyetujui storyboard ini (3 gambar per adegan: awal · tengah · akhir)."} Bila ada yang kurang pas, tulis revisinya di bawah atau di Langkah 4.</p>
-      ${g.masalah.length ? `<div class="callout" style="margin-top:10px"><b>Pemeriksa menemukan masalah (Claude wajib memperbaikinya dulu)</b><ul style="margin:6px 0 0;padding-left:18px">${g.masalah.map((m) => `<li>${esc(m)}</li>`).join("")}</ul></div>` : ""}
+      ${g.masalah.length ? `<div class="callout" style="margin-top:10px"><b>${g.batas ? "Studio berhenti setelah 5 putaran. Adegan ini belum lolos, kamu yang memutuskan: tetap render, atau tulis revisi di bawah" : "Pemeriksa menemukan masalah (Claude wajib memperbaikinya dulu)"}</b><ul style="margin:6px 0 0;padding-left:18px">${g.masalah.map((m) => `<li>${esc(m)}</li>`).join("")}</ul></div>` : ""}
       ${g.url ? `<img class="sb-img" src="${g.url}" alt="storyboard" data-img="${g.url}" data-cap="${esc(`Storyboard ${st.nama} · ${g.adegan} adegan (awal · tengah · akhir)`)}" />` : `<p class="hint">Belum ada storyboard. Claude membuatnya di langkah ini setelah adegan lolos pemeriksa.</p>`}
       ${g.at ? `<p class="hint">Dibuat ${fmtDate(g.at)} · ${g.adegan} adegan · klik gambar untuk memperbesar</p>` : ""}
       ${g.ada && !g.disetujui && !runningHere(d) ? `<details class="sb-rev"><summary>✏️ Ada yang kurang pas? Tulis revisi storyboard di sini</summary><div class="sb-rev-box"><textarea id="sb-rev-msg" rows="2" placeholder="mis. Adegan 3 kameranya terlalu jauh, dekatkan ke objek utamanya."></textarea><div class="inline" style="justify-content:space-between"><span class="hint" style="margin:0">Claude memperbaiki adegan lalu menyusun storyboard baru dan berhenti lagi di sini.</span>${claudeBtn("ask", "Kirim revisi storyboard", "sm", 'data-sb-rev="1"')}</div></div></details>` : ""}
@@ -1263,10 +1274,11 @@ document.addEventListener("click", async (e) => {
   const sb = e.target.closest("[data-sb-ok]");
   if (sb && S.detail) {
     const ulang = sb.dataset.sbOk === "ulang";
-    if (!ulang && !confirm("Setujui storyboard ini dan mulai render penuh?")) return;
+    const catatan = sb.dataset.sbOk === "catatan";
+    if (!ulang && !confirm(catatan ? "Masih ada adegan yang belum lolos pemeriksa. Tetap render penuh?" : "Setujui storyboard ini dan mulai render penuh?")) return;
     try {
-      const r = await api(`/api/projects/${S.detail.slug}/storyboard-setujui`, { method: "POST" });
-      toast(r.antre ? `🕒 Render masuk antrean #${r.posisi} · dimulai otomatis` : ulang ? "Render penuh dimulai (dengan Self-Healing QA otomatis)" : "Storyboard disetujui · render penuh dimulai");
+      const r = await api(`/api/projects/${S.detail.slug}/storyboard-setujui`, { method: "POST", body: JSON.stringify({ catatan }) });
+      toast(r.antre ? `🕒 Render masuk antrean #${r.posisi} · dimulai otomatis` : ulang ? "Render penuh dimulai" : "Storyboard disetujui · render penuh dimulai");
       await refresh();
     } catch (err) {
       toast(err.message, true);
@@ -1333,7 +1345,7 @@ const kartuProgres = (d, judulKhusus = "") => {
     </div>
     <div class="prog-bar"><div style="width:${g.persen}%"></div></div>
     <div class="prog-tahap">${g.tahap.map((t, i) => `<div class="pt ${t.status}"><span>${t.status === "selesai" ? "✓" : t.status === "jalan" ? "◐" : "○"} ${i + 1}. ${esc(t.nama)}</span><span>${t.persen}%</span><div class="prog-bar mini"><div style="width:${t.persen}%"></div></div></div>`).join("")}</div>
-    <p class="prog-foot">${g.ditahanQa ? "QA menemukan kedip pada kandidat — AI sedang memeriksa & menyiapkan perbaikan sebelum video diterbitkan." : g.aktif <= 3 ? "Fase 1: AI menyiapkan adegan & Storyboard (3 gambar/adegan), lalu berhenti menunggu persetujuanmu sebelum render penuh." : "Fase 2: Video dirender ke ruang staging dulu; baru diterbitkan ke Hasil video setelah QA selesai. Halaman diperbarui otomatis; boleh ditinggal."}</p>
+    <p class="prog-foot">${g.ditahanQa ? "QA menemukan kedip. Pemeriksaan hanya 1 kali: tonton kandidatnya, lalu pilih terbitkan atau minta perbaikan." : g.aktif <= 3 ? "Fase 1: AI menyiapkan adegan & Storyboard (3 gambar/adegan), lalu berhenti menunggu persetujuanmu sebelum render penuh." : "Fase 2: Video dirender ke ruang staging dulu; baru diterbitkan ke Hasil video setelah QA selesai. Halaman diperbarui otomatis; boleh ditinggal."}</p>
   </div>`;
 };
 /** kartu kandidat render yang ditahan QA di staging (belum diterbitkan ke output/) */
@@ -1342,7 +1354,7 @@ const kandidatBox = (d) => {
   if (!k || d.produksiJalan || d.revisiJalan) return "";
   return `<div class="callout kand-box" style="margin-bottom:16px">
     <div class="inline" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
-      <b>⚠ Kandidat render #${k.percobaan}/${k.maksPercobaan} ditahan QA (${k.kedip} tanda kedip) — belum diterbitkan</b>
+      <b>⚠ Video ditahan pemeriksa (${k.kedip} tanda kedip) — belum diterbitkan</b>
       <span class="chip warn">staging · build/render-kandidat.mp4</span>
     </div>
     <p class="hint" style="margin:6px 0 10px">File ini belum dipindahkan ke folder output agar video yang tampil di Langkah 4 tetap bersih. Kamu bisa minta AI memperbaiki kedipnya, atau tonton pratinjau kandidat di bawah — kalau ternyata efek gerak wajar (mis. riak air/partikel), kamu bisa menerbitkannya dengan catatan.</p>

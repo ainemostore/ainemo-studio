@@ -13,7 +13,7 @@ import React, { useLayoutEffect, useMemo, useState } from "react";
 import { AbsoluteFill, continueRender, delayRender, Easing, interpolate, random, staticFile, useCurrentFrame } from "remotion";
 import * as THREE from "three";
 import { FONT_CAVEAT, FONT_ELITE } from "../fonts.ts";
-import { useGeo, type Negara } from "../cinematic/geo.tsx";
+import { useGeo, type Negara } from "../geografi/bumi/geo.tsx";
 import { SANS } from "../kolase/komponen.tsx";
 
 export const TANGAN = FONT_CAVEAT();

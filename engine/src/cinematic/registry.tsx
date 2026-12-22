@@ -17,16 +17,16 @@ import { AliranDalam, BongkarMesin, CutawayModel, ModelShowcase } from "./templa
 import { BenarSalah, IkonKacaTemplate, KurvaData, XrayOrgan } from "./templat.tsx";
 import { UjiTemplat } from "./scenes/uji-templat.tsx";
 import { ManekinAksi } from "./templat-manekin.tsx";
-import { TemplatGlobe, TemplatPetaDunia, TemplatPetaNegara } from "./templat-geo.tsx";
-import { ManekinSkala, PetaData, Rute, UkuranAsli, ZoomAngkasa } from "./templat-geo2.tsx";
-import { TerbangBumi } from "./templat-bumi.tsx";
-import { PotonganVertikal } from "./templat-geo-vertikal.tsx";
-import { BandingLuas, UkurBentang } from "./templat-geo-bentang.tsx";
-import { DinamikaPeta } from "./templat-geo-dinamika.tsx";
-import { DeretPlanet, OrbitTataSurya, PlanetDekat, ZoomKosmik } from "./antariksa.tsx";
-import { GerhanaJalur, GerhanaLangit, GerhanaPeta } from "./antariksa-gerhana.tsx";
-import { FaseBulan, JejakISS, MusimSumbu, SiangMalam } from "./antariksa-bumi.tsx";
-import { KawahTumbukan, LintasanKomet, LintasanWahana, TerbangPlanet } from "./antariksa-jelajah.tsx";
+import { TemplatGlobe, TemplatPetaDunia, TemplatPetaNegara } from "../geografi/contoh/templat-geo.tsx";
+import { ManekinSkala, PetaData, Rute, UkuranAsli, ZoomAngkasa } from "../geografi/contoh/templat-geo2.tsx";
+import { TerbangBumi } from "../geografi/contoh/templat-bumi.tsx";
+import { PotonganVertikal } from "../geografi/contoh/templat-geo-vertikal.tsx";
+import { BandingLuas, UkurBentang } from "../geografi/contoh/templat-geo-bentang.tsx";
+import { DinamikaPeta } from "../geografi/contoh/templat-geo-dinamika.tsx";
+import { DeretPlanet, OrbitTataSurya, PlanetDekat, ZoomKosmik } from "../geografi/langit/antariksa.tsx";
+import { GerhanaJalur, GerhanaLangit, GerhanaPeta } from "../geografi/langit/antariksa-gerhana.tsx";
+import { FaseBulan, JejakISS, MusimSumbu, SiangMalam } from "../geografi/langit/antariksa-bumi.tsx";
+import { KawahTumbukan, LintasanKomet, LintasanWahana, TerbangPlanet } from "../geografi/langit/antariksa-jelajah.tsx";
 import { TEMPLAT_DOK } from "../dokumenter/templat-dok.tsx";
 import { JalurTubuh, SehatRusak } from "./templat-anatomi.tsx";
 
@@ -68,7 +68,7 @@ export const TEMPLATES: Record<string, React.FC<CineProps>> = {
   "ukur-bentang": UkurBentang,
   "banding-luas": BandingLuas,
   "dinamika-peta": DinamikaPeta,
-  // Geografi kategori ke-7 "Antariksa & Tata Surya" · Mesin Langit tahap 1 (pemilik 2026-12-22): src/cinematic/antariksa.tsx
+  // Geografi kategori ke-7 "Antariksa & Tata Surya" · Mesin Langit tahap 1 (pemilik 2026-12-22): src/geografi/langit/antariksa.tsx
   "planet-dekat": PlanetDekat,
   "deret-planet": DeretPlanet,
   "orbit-tatasurya": OrbitTataSurya,

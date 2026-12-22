@@ -6,8 +6,8 @@ import { CATEGORIES, type SetName, type StyleName } from "./catalog.ts";
 import { buildSet, resolveSet, type Dressing } from "./sets.ts";
 import type { CaptionWord, ProjectSpec, SceneSpec } from "./schema.ts";
 import { studioDariKategori } from "./studios.ts";
-import { rencanaVisualGeo, type RencanaAdegan } from "./rencana-geo.ts";
-import { terapkanAndalan } from "./buku-visual.ts";
+import { rencanaVisualGeo, type RencanaAdegan } from "../geografi/aturan/rencana-geo.ts";
+import { terapkanAndalan } from "../geografi/aturan/buku-visual.ts";
 import { angkaHud, waktuUcapAngka } from "./angka-ucap.ts";
 import { DURASI_TRANSISI, isModern, MODERN_AKTIF, pilihTransisi, type RencanaTransisi } from "./sutradara-transisi.ts";
 

@@ -13,10 +13,14 @@ import { hentiJalur, NAMA_JALUR } from "../../src/cinematic/anatomi-jalur.ts";
 import { BUTUH_BENDA, GERAK_KEPALA, GERAK_TANGAN, lengkapiPulang } from "../../src/cinematic/gerak/daftar-gerak.ts";
 /** kunci organ templat xray-organ (sama dengan ORGAN_TUBUH di src/cinematic/anatomi-nyata.tsx) */
 const ORGAN_ANATOMI = ["jantung", "paru", "otak", "hati", "lambung", "usus", "ginjal", "kandung-kemih", "limpa", "pankreas", "kerongkongan", "mata", "tulang", "otot", "arteri", "vena", "saraf"];
-import { periksaGeo, type KotaRingkas } from "../../src/scene/periksa-geo.ts";
-import { cocokkanKamusVisual } from "../../src/scene/kamus-visual-nyata.ts";
+import { periksaGeo, type KotaRingkas } from "../../src/geografi/aturan/periksa-geo.ts";
+import { a3DiParams } from "../../src/geografi/negara/ucap-negara.ts";
+import { periksaKamera } from "../../src/geografi/aturan/gerak-kamera.ts";
+import { cekKodeAdegan, kameraLama, wajibRakitBaru } from "../../src/geografi/alat/sidik-adegan.ts";
+import { lokasiAsli } from "../../src/geografi/bumi/geo-core.ts";
+import { cocokkanKamusVisual } from "../../src/geografi/aturan/kamus-visual-nyata.ts";
 import { daftarKunciPribadi } from "./pribadi-clean.ts";
-import type { Negara } from "../../src/cinematic/geo-core.ts";
+import type { Negara } from "../../src/geografi/bumi/geo-core.ts";
 import { join } from "node:path";
 import { ENGINE, PUBLIC } from "./paths.ts";
 
@@ -198,7 +202,7 @@ export const validateProject = (opts: {
   if (caps.length) errors.push(...res.problems);
   // PEMERIKSA WAJIB studio Geografi (v7 Hibrida Kustom per Topik, 2026-12-21): andalan Buku Visual + adegan kustom pribadi/<slug>.tsx, anti-ulang dimensi, negara disebut, globe, deteksi garis rute, & Kamus Visual Realita 3D
   if (studioDariKategori(p.category) === "geografi-3d") {
-    const g = periksaGeo({ project: p, scenes: res.scenes, captions: caps, negara: bacaGeo<Negara>("negara-50m"), kota: bacaGeo<KotaRingkas>("kota"), pribadiKeys });
+    const g = periksaGeo({ project: p, scenes: res.scenes, captions: caps, negara: bacaGeo<Negara>("negara-50m"), kota: bacaGeo<KotaRingkas>("kota"), pribadiKeys, tanpaTemplat: wajibRakitBaru(p.slug), kodeBerbendera: /<(BenderaBolaUcap|BenderaBidangUcap|NegaraBendera|BenderaBola)\b/.test(existsSync(join(ENGINE, "src", "cinematic", "pribadi", `${p.slug}.tsx`)) ? readFileSync(join(ENGINE, "src", "cinematic", "pribadi", `${p.slug}.tsx`), "utf8") : "") });
     errors.push(...g.errors);
     // Gerhana (Gelombang 0A, 2026-12-22): data jalur wajib sudah dihitung — tanpa ini render baru gagal di tengah jalan
     for (const s of p.scenes) {
@@ -213,6 +217,20 @@ export const validateProject = (opts: {
     // Kamus Visual Realita 3D (pemilik 2026-12-21): periksa kecocokan kata narasi → wujud 3D nyata & cegah simbol pipa kuning abstrak pada adegan pegunungan nongol/muncul
     const pribadiFile = join(ENGINE, "src", "cinematic", "pribadi", `${p.slug}.tsx`);
     const pribadiSrc = existsSync(pribadiFile) ? readFileSync(pribadiFile, "utf8") : "";
+    // SIDIK ADEGAN (pemilik 2026-12-22): adegan baru tidak boleh menyalin contoh maupun video lama
+    if (pribadiSrc && wajibRakitBaru(p.slug)) {
+      const k = cekKodeAdegan(p.slug, pribadiSrc);
+      errors.push(...k.errors);
+      info.push(...k.info);
+    }
+    // BUKU GERAK KAMERA (pemilik 2026-12-22): tiap adegan memilih gerakan; tidak berulang di dalam maupun antar video
+    if (wajibRakitBaru(p.slug)) {
+      const neg = bacaGeo<Negara>("negara-50m") ?? [];
+      errors.push(...periksaKamera(p.scenes.map((s) => ({ id: s.id, kamera: (s.params as Record<string, unknown>)?.kamera, adaNegara: a3DiParams(neg, (s.params ?? {}) as Record<string, unknown>).size > 0 })), kameraLama(p.slug)));
+      if (pribadiSrc && !/useGerakKamera|buatGerakKamera/.test(pribadiSrc)) errors.push(`pribadi/${p.slug}.tsx: kamera belum memakai useGerakKamera(params.kamera, …) dari geografi/panggung/gerak-kamera.ts`);
+    }
+    for (const s of p.scenes) for (const m of [(s.params as Record<string, unknown>)?.medan].flat()) if (m !== undefined && !lokasiAsli(m)) errors.push(`adegan "${s.id}": params.medan ${JSON.stringify(m)} tidak sah — isi { "lat": -8.11, "lon": 112.92, "lebarKm": 40 }`);
+    if (pribadiSrc.includes("useMedanAsli") && !p.scenes.some((s) => (s.params as Record<string, unknown>)?.medan)) errors.push(`pribadi/${p.slug}.tsx memakai useMedanAsli tetapi tidak ada adegan dengan params.medan — data ketinggiannya tidak akan terunduh`);
     let hitKamus = 0;
     for (const rs of res.scenes) {
       const capTeks = caps

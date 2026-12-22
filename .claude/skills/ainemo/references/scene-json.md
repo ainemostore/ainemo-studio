@@ -22,7 +22,7 @@ Skema sumber: `engine/src/scene/schema.ts` (zod). Contoh lengkap yang lolos vali
   "mood": "tenang-positif",         // opsional: paksa mood musik
   "set": "meadow",                  // opsional: set lingkungan semua adegan (default: otomatis per adegan)
   "durationSec": 80,                // 80 | 100 | 120 (target; panjang asli = voice + 1,2 dtk)
-  "audio": { "musicVolume": 0.42, "duckTo": 0.12, "voiceVolume": 1, "sfxVolume": 0.5 },
+  "audio": { "musicVolume": 0.42, "duckTo": 0.12, "voiceVolume": 1, "sfxVolume": 0.5 }, // angka bawaan ini = campuran otomatis terukur; jangan diubah
   "scenes": [ /* ≥ 3 adegan */ ]
 }
 ```

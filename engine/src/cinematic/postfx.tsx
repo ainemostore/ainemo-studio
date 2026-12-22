@@ -17,7 +17,7 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { GRADE_GELAP, HITAM_GELAP, lookGelap, VIGNET_GELAP } from "./look-geo.ts";
+import { GRADE_GELAP, HITAM_GELAP, lookGelap, VIGNET_GELAP } from "../geografi/panggung/look-geo.ts";
 
 export type FxOpts = {
   /** kekuatan bloom (0 = mati) */

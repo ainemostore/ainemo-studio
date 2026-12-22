@@ -8,34 +8,10 @@ import { Sequence, interpolate, staticFile, useVideoConfig } from "remotion";
 import type { SfxName } from "../scene/catalog.ts";
 import type { CaptionWord, Manifest, ProjectSpec } from "../scene/schema.ts";
 import type { ResolvedProject } from "../scene/timing.ts";
+import { duckEnvelope, speechIntervals } from "./redam.ts";
 import { WHIP_SEC } from "../three/CameraRig.tsx";
 
-type Interval = [number, number];
-
-/** Gabungkan kata menjadi blok bicara (jeda < 0.6 dtk dianggap satu blok). */
-export const speechIntervals = (captions: CaptionWord[]): Interval[] => {
-  const out: Interval[] = [];
-  for (const c of captions) {
-    const s = c.startMs / 1000;
-    const e = c.endMs / 1000;
-    const last = out[out.length - 1];
-    if (last && s - last[1] < 0.6) last[1] = Math.max(last[1], e);
-    else out.push([s, e]);
-  }
-  return out;
-};
-
-const ATTACK = 0.25;
-const RELEASE = 0.7;
-export const duckEnvelope = (iv: Interval[], t: number) => {
-  let env = 0;
-  for (const [s, e] of iv) {
-    if (t < s - ATTACK) break;
-    if (t <= e) env = Math.max(env, Math.min(1, (t - (s - ATTACK)) / ATTACK));
-    else env = Math.max(env, Math.max(0, 1 - (t - e) / RELEASE));
-  }
-  return env;
-};
+export { duckEnvelope, speechIntervals };
 
 export type SfxEvent = { frame: number; name: SfxName; volume: number };
 
@@ -68,13 +44,17 @@ export const Soundtrack: React.FC<{
   const { fps, durationInFrames } = useVideoConfig();
   const a = project.audio;
   const iv = useMemo(() => speechIntervals(captions), [captions]);
-  const sfx = useMemo(() => collectSfx(resolved, fps), [resolved, fps]);
+  const sfx = useMemo(() => collectSfx(resolved, fps).filter((e) => !manifest?.tanpaTransit || (e.name !== "transit" && e.name !== "swoosh")), [resolved, fps, manifest?.tanpaTransit]);
+  // volume musik terukur (2026-12-22): selalu ±13 dB di bawah suara; angka bawaan scene.json (0,42/0,12) membuat musik tak terdengar di HP
+  const penuh = manifest?.campuran?.musikPenuh ?? a.musicVolume;
+  const bicara = manifest?.campuran?.musikBicara ?? a.duckTo;
+  const utama = manifest?.campuran?.utama ?? 1;
   const totalSec = durationInFrames / fps;
 
   return (
     <>
       {manifest?.hasVoice && manifest.voiceFile ? (
-        <Audio name="Narasi" src={staticFile(`${base}/${manifest.voiceFile}`)} volume={a.voiceVolume} />
+        <Audio name="Narasi" src={staticFile(`${base}/${manifest.voiceFile}`)} volume={a.voiceVolume * utama} />
       ) : null}
       {manifest?.musicFile ? (
         <Audio
@@ -89,13 +69,18 @@ export const Soundtrack: React.FC<{
               extrapolateRight: "clamp",
             });
             const env = duckEnvelope(iv, t);
-            return fade * (a.musicVolume + (a.duckTo - a.musicVolume) * env);
+            return utama * fade * (penuh + (bicara - penuh) * env);
           }}
         />
       ) : null}
+      {(manifest?.suasana ?? []).map((e, i) => (
+        <Sequence key={`suasana-${i}`} from={e.from} durationInFrames={e.durasi} name={`Suasana ${e.id}`} layout="none">
+          <Audio src={staticFile(e.file)} loop volume={(f) => utama * e.volume * Math.min(1, f / (fps * 0.8), Math.max(0, (e.durasi - f) / (fps * 0.8)))} />
+        </Sequence>
+      ))}
       {(manifest?.sfxAksi ?? []).map((e, i) => (
-        <Sequence key={`aksi-${e.id}-${i}`} from={e.frame} durationInFrames={Math.round(fps * 3)} name={`SFX aksi ${e.id}`} layout="none">
-          <Audio src={staticFile(e.file)} volume={e.volume * a.sfxVolume} />
+        <Sequence key={`aksi-${e.id}-${i}`} from={e.frame} durationInFrames={Math.round(fps * 5)} name={`SFX aksi ${e.id}`} layout="none">
+          <Audio src={staticFile(e.file)} volume={e.volume * utama} />
         </Sequence>
       ))}
       {sfx.map((e, i) => (

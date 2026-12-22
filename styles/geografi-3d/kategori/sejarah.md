@@ -5,7 +5,7 @@ Tema: **Perkamen Sejarah (sepia, warna pudar)** · mood musik: sinematik
 
 | andalan | templat | dikunci | wajib diisi | gambar | kapan dipakai |
 |---|---|---|---|---|---|
-| `sj-wilayah` Wilayah masa lalu | `peta-dunia` | `{}` | — | perkiraan | wilayah/negara pada satu masa (satu adegan per masa). Kerajaan: `kerajaan` (nama yang disebut) + `tahun` (SM = negatif) atau `abad` yang diucapkan + `sorot` = negara modern yang pernah dikuasainya (daftar: src/scene/kerajaan.ts) → satu warna, satu label tanpa bendera modern; tanpa sorot = peta umum |
+| `sj-wilayah` Wilayah masa lalu | `peta-dunia` | `{}` | — | perkiraan | wilayah/negara pada satu masa (satu adegan per masa). Kerajaan: `kerajaan` (nama yang disebut) + `tahun` (SM = negatif) atau `abad` yang diucapkan + `sorot` = negara modern yang pernah dikuasainya (daftar: src/geografi/data/kerajaan.ts) → satu warna, satu label tanpa bendera modern; tanpa sorot = peta umum |
 | `sj-globe` Globe masa lalu | `globe` | `{"putar":1}` | — | perkiraan | letak satu wilayah bersejarah di bola bumi (wilayah harus muat di belahan depan); `kerajaan`/`tahun`/`abad` sama dengan sj-wilayah |
 | `sj-ekspedisi` Jalur ekspedisi | `rute` | `{"tampilan":"peta","gaya":"putus"}` | `titik` | perkiraan | perjalanan/penjelajahan bersejarah dari titik ke titik |
 | `sj-negara` Negara di masa itu | `peta-negara` | `{"relief":0.4,"tetangga":true,"sungai":true,"danau":false,"ibukota":true}` | `negara` | perkiraan | satu negara/wilayah yang sedang diceritakan sejarahnya; `tahun`/`abad` yang diucapkan tampil di samping nama negara, `kerajaan` hanya untuk kerajaan yang wilayahnya ≤ 3 negara modern |

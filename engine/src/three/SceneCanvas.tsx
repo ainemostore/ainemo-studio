@@ -1,5 +1,5 @@
 /** Satu adegan = satu ThreeCanvas: langit, cahaya, kamera, BG/MG/FG, atmosfer, efek 2D whip/fade/vignette. */
-import { SutradaraProvider } from "../cinematic/sutradara.tsx";
+import { SutradaraProvider } from "../geografi/panggung/sutradara.tsx";
 import { ThreeCanvas } from "@remotion/three";
 import { useThree } from "@react-three/fiber";
 import React, { useLayoutEffect, useMemo } from "react";

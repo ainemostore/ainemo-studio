@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { ENGINE, ROOT } from "./paths.ts";
-import { SEMUA_ANDALAN, paramsAndalan } from "../../src/scene/buku-visual.ts";
+import { SEMUA_ANDALAN, paramsAndalan } from "../../src/geografi/aturan/buku-visual.ts";
 import { analyzeCoverage, batasKosong } from "./coverage.ts";
 
 export const GALERI_DIR = join(ROOT, "docs", "galeri-geo");

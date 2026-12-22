@@ -6,7 +6,7 @@
  *    catat tanda rilis resmi `build/rilis.json` (versi v1, v2, …).
  *  - Gagal QA → kandidat tetap dikarantina di `build/` (`build/kandidat.json`); file `output/` tidak tersentuh (proyek baru
  *    belum dianggap jadi; proyek revisi tetap mempertahankan versi sebelumnya secara utuh).
- *  - Escape hatch (maks 2× perbaikan kedip / false positive yang sudah diperiksa visual): perintah `terbitkan <slug>
+ *  - Escape hatch (kandidat ditahan / false positive yang sudah diperiksa visual): perintah `terbitkan <slug>
  *    [--catatan "..."]` menerbitkan kandidat secara atomik dengan status `"catatan"`.
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -15,7 +15,8 @@ import { proj } from "./paths.ts";
 import { toSrt } from "./captions.ts";
 import type { CaptionWord } from "../../src/scene/schema.ts";
 
-export const MAKS_PERBAIKAN_KEDIP = 2;
+/** pemilik 2026-12-22: "Cek kedip dan pemeriksaan hanya 1 kali percobaan. Tidak boleh 2 kali." → render 1×, cek 1×, lalu pemilik memutuskan */
+export const MAKS_PERBAIKAN_KEDIP = 1;
 
 export type StatusRilis = "lolos" | "catatan";
 

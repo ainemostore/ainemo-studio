@@ -145,15 +145,30 @@ export const hitungProgres = (log: string, o: { mulaiMs: number; captions: boole
       t3 = Math.min(95, Math.round((n / Math.max(1, o.nAdegan)) * 85) + kedip);
     }
   } else if (iSb >= 0 || iRender >= 0 || iSetuju >= 0) t3 = 100;
+  // putaran storyboard (pemilik 2026-12-22): "Putaran 3 dari 5: memperbaiki kedip di adegan sawah"
+  const iPut = idx(/^▶ putaran storyboard \d+ dari \d+/);
+  const put = iPut >= 0 ? /^▶ putaran storyboard (\d+) dari (\d+) · menggambar (\d+) dari \d+ adegan · (.+)$/.exec(seg[iPut]) : null;
+  const iSisa = idx(/^✖ putaran storyboard \d+ dari \d+ selesai/);
+  const sisaTeks = iSisa > iPut ? /sisa: (.+)$/.exec(seg[iSisa])?.[1] : null;
+  const nGambar = put ? Number(put[3]) : o.nAdegan;
+  const labelPutaran = !put
+    ? null
+    : idx(/^⛔ BATAS/) > iPut
+      ? `${put[2]} putaran sudah dipakai, masih ada ${sisaTeks ?? "sisa masalah"} · menunggu keputusanmu…`
+      : sisaTeks
+        ? `Putaran ${put[1]} dari ${put[2]} selesai: memperbaiki ${sisaTeks}…`
+        : `Putaran ${put[1]} dari ${put[2]}: ${put[4]}…`;
   // 4 storyboard (3 gambar/adegan)
   let t4 = 0;
   if (iSb >= 0) {
     const batas = iRender > iSb ? iRender : seg.length;
     const sesudah = seg.slice(iSb, batas);
-    if (sesudah.some((l) => /✔ storyboard \d+ gambar|✔ storyboard bersih/.test(l)) || iRender > iSb || iSetuju > iSb) t4 = 100;
+    const gagalSb = sesudah.some((l) => /✖ storyboard punya|⛔ BATAS/.test(l));
+    if ((!gagalSb && sesudah.some((l) => /✔ storyboard \d+ gambar|✔ storyboard bersih/.test(l))) || iRender > iSb || iSetuju > iSb) t4 = 100;
+    else if (gagalSb) t4 = 90; // masih ada yang harus diperbaiki — jangan tampil "selesai"
     else {
       const n = sesudah.filter((l) => /still frame \d+/.test(l)).length;
-      t4 = Math.min(95, Math.max(5, Math.round((n / Math.max(3, o.nAdegan * 3)) * 90)));
+      t4 = Math.min(95, Math.max(5, Math.round((n / Math.max(3, nGambar * 3)) * 90)));
     }
   } else if (iRender >= 0 || iSetuju >= 0) t4 = 100;
   // 5 render kandidat & 6 QA & publish (berjalan sesudah storyboard disetujui pemilik)
@@ -185,9 +200,9 @@ export const hitungProgres = (log: string, o: { mulaiMs: number; captions: boole
     "Mencocokkan kata dengan suara…",
     "Claude membangun adegan 3D…",
     "Memeriksa gambar diam tiap adegan…",
-    "Menyusun storyboard (3 gambar per adegan)…",
+    labelPutaran ?? "Menyusun storyboard (3 gambar per adegan)…",
     iRender < 0 && iSetuju < 0 ? "Storyboard selesai · menyiapkan ringkasan untuk persetujuanmu…" : percobaanRender > 1 ? `Merender ulang kandidat #${percobaanRender}…` : "Merender kandidat MP4…",
-    ditahanQa ? "QA menemukan kedip · memperbaiki & menyiapkan render ulang…" : "Menjalankan QA akhir & publish…",
+    ditahanQa ? "QA menemukan kedip · menunggu keputusanmu…" : "Menjalankan QA akhir & publish…",
   ];
   const bobot = [20, o.pk.ai.animasi, o.pk.still, o.pk.storyboard, Math.max(30, o.pk.render * 0.85), Math.max(20, o.pk.render * 0.15)];
   const aktif = persenTahap.findIndex((x) => x < 100);
