@@ -55,6 +55,14 @@ export const MAX_BLANK_CELLS_ANGKASA = 110;
 /** gerhana-peta = peta datar penuh → tetap memakai aturan peta */
 const TEMPLAT_ANGKASA = new Set(["planet-dekat", "deret-planet", "orbit-tatasurya", "zoom-kosmik", "gerhana-jalur", "gerhana-langit", "siang-malam", "musim-sumbu", "fase-bulan", "jejak-iss", "terbang-planet", "kawah-tumbukan", "lintasan-komet", "lintasan-wahana"]);
 export const isTemplatAngkasa = (cinematic: string | null | undefined): boolean => TEMPLAT_ANGKASA.has(String(cinematic ?? "").replace(/^sinematik /, ""));
+/** penampang bawah laut: dasar palung memang makin gelap → toleransi lebih besar, frame hitam tetap ditolak */
+export const MAX_BLANK_CELLS_PENAMPANG = 24;
+/** SATU sumber batas sel kosong per templat Geografi (storyboard, render, dan galeri memakainya) */
+export const batasKosong = (cinematic: string | null | undefined, geo = true): number => {
+  if (!geo) return MAX_BLANK_CELLS;
+  if (isTemplatAngkasa(cinematic)) return MAX_BLANK_CELLS_ANGKASA;
+  return /(^|\s)potongan-vertikal$/.test(String(cinematic ?? "")) ? MAX_BLANK_CELLS_PENAMPANG : MAX_BLANK_CELLS;
+};
 
 export const analyzeCoverage = (pngPath: string, opts: { geo?: boolean } = {}): Coverage => {
   const isGeo = !!opts.geo;
@@ -116,6 +124,8 @@ export const analyzeCoverage = (pngPath: string, opts: { geo?: boolean } = {}): 
         const avgLum = lumAcc / n;
         // permukaan laut biru / siluet negara berwarna hidup bukan area kosong (void/frame rusak selalu gelap atau abu datar)
         if (avgChroma >= 24 && avgLum >= 22) isEmpty = false;
+        // air laut dalam (adegan menyelam): biru jenuh walau gelap — langit malam jauh lebih pudar (kroma ± 25)
+        if (avgChroma >= 48 && avgLum >= 12) isEmpty = false;
         // LAUT GELAP Look A (Gelombang 0A, 2026-12-22): teal tua bertekstur (R ≈ 0, G ≈ 0,3–0,85 × B, detail halus > 0,2). Bidang warna
         // rata (detail 0), void hitam, dan langit malam biru murni (G ≈ 0) TETAP dianggap kosong.
         const [mr, mg, mb] = [rAcc / n, gAcc / n, bAcc / n];

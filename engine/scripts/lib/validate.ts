@@ -244,6 +244,14 @@ export const validateProject = (opts: {
     }
     if (hitKamus > 0) info.push(`kamus visual realita 3D: ${hitKamus} kecocokan kata→wujud nyata terpantau di ${res.scenes.length} adegan`);
     // GARIS_PUTIH_NEGARA = false (keputusan pemilik 2026-12-21): tolak garis batas putih melayang pada negara 3D berwarna di adegan kustom
+    // pemilik 2026-12-22: negara = bendera + garis tepi kuning, utuh & di tengah; berlaku juga untuk adegan kustom
+    if (pribadiSrc && /shapesOf\s*\(|extrude\s*\(/.test(pribadiSrc) && /cariNegara\s*\(/.test(pribadiSrc) && !/NegaraBendera|BenderaBola|bahanBendera/.test(pribadiSrc))
+      errors.push(`pribadi/${p.slug}.tsx: negara digambar tanpa bendera — pakai <NegaraBendera> (peta datar) atau <BenderaBola> (globe) dari bendera-negara.tsx: bendera mengisi negara + garis tepi kuning + pengawas utuh, tanpa tulisan nama negara`);
+    // pemilik 2026-12-22: bangunan, tumbuhan, dan bentang alam di adegan kustom Geografi memakai pustaka realistis, bukan warna polos
+    if (pribadiSrc && studioDariKategori(p.category) === "geografi-3d" && (pribadiSrc.match(/[mM]eshStandardMaterial\b[^;>]{0,200}?color/g) ?? []).length >= 3 && !/bahan-nyata|objek-nyata|lempeng-nyata|bendera-negara/.test(pribadiSrc))
+      warnings.push(`pribadi/${p.slug}.tsx: banyak benda berwarna polos — pakai bahanNyata/bahanMedan/bahanAir (bahan-nyata.ts) dan objek siap pakai (objek-nyata.tsx) supaya realistis`);
+    if (pribadiSrc && /nama="[^"]+"[^>]*\ba3=/.test(pribadiSrc) && !/JagaUtuh|NegaraBendera|BenderaBola/.test(pribadiSrc))
+      warnings.push(`pribadi/${p.slug}.tsx: objek utama belum dijaga <JagaUtuh> (wajib utuh & di tengah layar)`);
     if (pribadiSrc && /borderGeo\s*\(/.test(pribadiSrc) && /extrude\s*\(/.test(pribadiSrc)) {
       const mPutih = pribadiSrc.match(
         /<lineBasicMaterial[^>]*color=["'](#(?:fff(?:[0-9a-f]{3})?|f[89a-f][e-f][0-9a-f][c-f][0-9a-f]|e[0-9a-f]f[89a-f]ff|dbf7ff|f0e6ff)|white)["']|LineBasicMaterial\s*\(\s*\{[^}]*color\s*:\s*["'](#(?:fff(?:[0-9a-f]{3})?|f[89a-f][e-f][0-9a-f][c-f][0-9a-f]|e[0-9a-f]f[89a-f]ff|dbf7ff|f0e6ff)|white)["']/i,

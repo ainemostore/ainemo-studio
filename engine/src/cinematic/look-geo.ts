@@ -1,8 +1,7 @@
 /**
- * LOOK GEOGRAFI — UJI COBA "A. Sinematik gelap" (dipilih pemilik 2026-12-21, BELUM di-ACC).
- * Hanya aktif bila scene.json proyek berisi `"look": "sinematik-gelap"`. Tanpa itu SEMUA tampilan Geografi tetap seperti
- * sekarang (tidak ada perubahan untuk video lain sampai pemilik ACC).
- * Sakelar dipasang sekali di AinemoVideo (per render: satu proyek = satu look), lalu dibaca titik-titik pusat:
+ * LOOK GEOGRAFI "A. Sinematik gelap" — tampilan BAWAAN semua video Geografi (di-ACC pemilik 2026-12-22, rilis 1.2.9).
+ * Tampilan lama masih bisa dipilih lewat `"lookGeo": "standar"` di scene.json. Sakelar dipasang sekali per render di AinemoVideo
+ * dan GaleriGeo, lalu dibaca titik-titik pusat:
  *  - postfx.tsx       pewarnaan film: hitam pekat, kontras-S kuat, bayangan teal + sorotan hangat, vignette
  *  - citra-bumi.ts    laut: teal tua dalam, TANPA garis kontur & grid, gradasi kedalaman, kilau halus
  *  - geo.tsx          negara 3D: palet kaya (bukan pastel), satu negara = satu warna tetap di seluruh video, tepi bercahaya

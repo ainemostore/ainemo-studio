@@ -105,19 +105,51 @@ export const bboxOf = (g: number[][][][]): Box => {
     }
   return { x0, y0, x1, y1 };
 };
+/**
+ * Poligon negara yang DISATUKAN di seberang garis tanggal (pemilik 2026-12-22 "negara wajib terlihat penuh"): Chukotka (Rusia, bujur −180..−169)
+ * digeser ke 180..191 supaya menempel ke daratannya. Peta datar mesin ini berulang ke kiri-kanan, jadi bujur > 180 tetap sah.
+ */
+const satuCache = new WeakMap<number[][][][], number[][][][]>();
+const rataLon = (r: number[][]) => r.reduce((a, p) => a + p[0], 0) / Math.max(1, r.length);
+export const poligonUtuh = (x: Pick<Negara, "g">): number[][][][] => {
+  const hit = satuCache.get(x.g);
+  if (hit) return hit;
+  let P = x.g[0];
+  for (const p of x.g) if (Math.abs(ringArea(p[0])) > Math.abs(ringArea(P[0]))) P = p;
+  const c = P ? rataLon(P[0]) : 0;
+  // hanya yang benar-benar menyeberang garis tanggal (jarak > 180°)
+  const out = x.g.map((p) => {
+    const s = Math.round((c - rataLon(p[0])) / 360) * 360;
+    return s ? p.map((r) => r.map(([lo, la]) => [lo + s, la])) : p;
+  });
+  satuCache.set(x.g, out);
+  return out;
+};
 /** bagian utama negara: poligon dekat label (wilayah seberang lautan yang jauh dibuang, mis. Guyana Prancis) */
 export const intiNegara = (x: Negara) => {
-  const keep = x.g.filter((p) => {
-    const r = p[0];
+  const semua = poligonUtuh(x);
+  let utama = semua[0];
+  for (const p of semua) if (Math.abs(ringArea(p[0])) > Math.abs(ringArea(utama[0]))) utama = p;
+  const dekatLabel = (p: number[][][]) => {
     let cx = 0;
     let cy = 0;
-    for (const [lx, ly] of r) {
+    for (const [lx, ly] of p[0]) {
       cx += lx;
       cy += ly;
     }
-    return Math.hypot(cx / r.length - x.lx, cy / r.length - x.ly) < 45;
+    return Math.hypot(cx / p[0].length - x.lx, cy / p[0].length - x.ly) < 45;
+  };
+  // 2026-12-22: daratan TERBESAR selalu ikut. Label Rusia ada di Moskow, dulu daratan utamanya terbuang sehingga kamera hanya membidik
+  // separuh Rusia ("gambar terpotong"). Bila daratan terbesar jauh dari label, pulau di dekat daratan itu juga ikut.
+  const jauh = utama ? !dekatLabel(utama) : false;
+  const ku = utama ? bboxOf([utama]) : { x0: 0, x1: 0, y0: 0, y1: 0 };
+  const keep = semua.filter((p) => {
+    if (p === utama || dekatLabel(p)) return true;
+    if (!jauh) return false;
+    const b = bboxOf([p]);
+    return b.x1 >= ku.x0 - 6 && b.x0 <= ku.x1 + 6 && b.y1 >= ku.y0 - 6 && b.y0 <= ku.y1 + 6;
   });
-  const dasar = keep.length ? keep : x.g;
+  const dasar = keep.length ? keep : semua;
   // pulau kecil yang jauh dari daratan utama dibuang (mis. Kep. Prince Edward milik Afrika Selatan di 47° LS):
   // poligon kecil (< 0,5 % luas) hanya dipakai bila letaknya ≤ 3° dari kotak gabungan poligon besar (2026-12-17)
   const luas = dasar.map((p) => Math.abs(ringArea(p[0])));

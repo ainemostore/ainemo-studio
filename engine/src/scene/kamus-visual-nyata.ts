@@ -60,7 +60,7 @@ export const KAMUS_VISUAL_NYATA: EntriKamusVisual[] = [
     judul: "Gunung Berapi / Kaldera / Magma / Cincin Api",
     pola: /\b(gunung berapi|gunung api|kaldera|magma|lava|meletus|erupsi|cincin api|vulkanik)\b/i,
     wujudNyata3D:
-      "Kerucut gunung berapi 3D terpahat bertekstur basal gelap dengan kawah berkilau magma hangat & kabut vulkanik alami.",
+      "Kerucut gunung berapi 3D terpahat (<GunungApi> dari objek-nyata.tsx) dengan alur erosi, kawah cekung, danau lava, dan asap.",
     terlarang: "Kerucut hitam halus tanpa tekstur atau bulatan oranye polos di peta datar.",
     komponen: "dim-jarak (jenisJarak: 'gunung-api') / dim-lempeng (subduksi) / medan vulkanik kustom",
   },
@@ -69,9 +69,9 @@ export const KAMUS_VISUAL_NYATA: EntriKamusVisual[] = [
     judul: "Lempeng Tektonik / Subduksi / Tumbukan / Patahan",
     pola: /\b(lempeng|subduksi|menukik.{0,20}bawah|tumbukan lempeng|patahan|megathrust|kerak bumi)\b/i,
     wujudNyata3D:
-      "Dua kerak samudra & benua 3D berelief gunung nyata yang benar-benar bergeser/menukik satu di bawah lainnya di atas mantel magma berpendar.",
+      "Penampang bumi realistis: laut di kiri, daratan + gunung api di kanan, lempeng laut melengkung menunjam ke bawah daratan (data asli USGS Slab2), titik gesekan menyala, magma naik ke kawah.",
     terlarang: "Balok kotak kartun datar polos atau label lempeng terpotong tepi layar.",
-    komponen: "dim-lempeng (potongan-vertikal mode lempeng) atau adegan subduksi 3D kustom",
+    komponen: "dim-lempeng (jenisLempeng subduksi/tumbukan/pisah/geser, gempa: true) atau <AlamTektonik> dari lempeng-nyata.tsx",
   },
   {
     id: "paparan-pulau-menyatu",

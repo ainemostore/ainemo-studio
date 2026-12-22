@@ -3,15 +3,25 @@
  * globe 25 %, templat beruntun, angka HUD, globe/peta terlalu lebar). Dijalankan: `npm run ainemo -- uji-pemeriksa`.
  * Setiap perubahan pemeriksa wajib tetap lulus semua kasus ini (tidak boleh ada kasus salah yang lolos / kasus benar ditolak).
  */
+import { cariZonaLempeng, ZONA_LEMPENG } from "../../src/scene/data-lempeng.ts";
+import { salahLempeng } from "../../src/scene/periksa/dimensi.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { angkaCocok, angkaDiucapkan } from "../../src/scene/angka-ucap.ts";
 import { periksaGeo, type KotaRingkas } from "../../src/scene/periksa-geo.ts";
 import { projectSchema, type CaptionWord } from "../../src/scene/schema.ts";
 import { resolveProject } from "../../src/scene/timing.ts";
-import type { Negara } from "../../src/cinematic/geo-core.ts";
+import { bboxOf, cariNegara, intiNegara, poligonUtuh, ringArea, type Negara } from "../../src/cinematic/geo-core.ts";
 import { PUBLIC } from "./paths.ts";
-import { ANDALAN_ANTARIKSA } from "../../src/scene/buku-visual.ts";
+import { ANDALAN_ANTARIKSA, cariAndalan, KEJUJURAN, SEMUA_ANDALAN } from "../../src/scene/buku-visual.ts";
+import { variasiGerak } from "../../src/scene/kamera-variasi.ts";
+import { KERAJAAN } from "../../src/scene/kerajaan.ts";
+import { susunLabel } from "../../src/scene/label-susun.ts";
+import { GERAK_PETA, GERAK_GLOBE } from "../../src/scene/rencana-geo.ts";
+import { nilaiStudioJudul } from "../../src/scene/studios.ts";
+import { JUDUL_RANCU, JUDUL_UJI } from "./judul-uji.ts";
+import { NARASI_GEO } from "./narasi-wajar-geo.ts";
+import { panduanTertinggal } from "./panduan-geo.ts";
 import { periksaLonjakanKamera } from "../../src/scene/kamera-halus.ts";
 import { KAMUS_VISUAL_NYATA, PRIORITAS_KAMUS, ringkasanKamusUntukPrompt } from "../../src/scene/kamus-visual-nyata.ts";
 import { STUDIOS } from "../../src/scene/studios.ts";
@@ -114,7 +124,7 @@ export const KASUS: Kasus[] = [
     nama: "benua terlalu lebar untuk globe besar ditolak",
     kategori: "Perbandingan Ukuran & Skala",
     kalimat: ["Afrika itu benua yang luasnya hampir dua kali Rusia.", ...KALIMAT.slice(1)],
-    adegan: [{ cinematic: "globe", params: { andalan: "uk-globe-asli", sorot: ["Mesir", "Afrika Selatan", "Senegal", "Somalia"] } }, { cinematic: "ukuran-asli", params: { andalan: "uk-seret-siluet" } }, { cinematic: "peta-data", params: { andalan: "uk-luas-kelompok" } }, { cinematic: "ukuran-asli", params: { andalan: "uk-seret-siluet" } }],
+    adegan: [{ cinematic: "globe", params: { andalan: "uk-globe-asli", sorot: ["Brasil", "Jepang"] } }, { cinematic: "ukuran-asli", params: { andalan: "uk-seret-siluet" } }, { cinematic: "peta-data", params: { andalan: "uk-luas-kelompok" } }, { cinematic: "ukuran-asli", params: { andalan: "uk-seret-siluet" } }],
     harap: /terlalu lebar untuk globe besar/,
   },
   {
@@ -468,25 +478,27 @@ export const ujiPemeriksa = (log: (s: string) => void) => {
     const res = resolveProject(project, cap, 12, 30, undefined, { slug: "uji-pemeriksa", salt: 0 });
     return periksaGeo({ project, scenes: res.scenes, captions: cap, negara, kota }).errors.filter((e) => e.includes('"a1"'));
   };
-  for (const n of NARASI_WAJAR) {
-    const a = ANDALAN_ANTARIKSA.find((x) => x.id === n.andalan);
+  for (const n of [...NARASI_WAJAR, ...NARASI_GEO]) {
+    const kat = n.kategori ?? "Antariksa & Tata Surya";
+    const a = cariAndalan(kat, n.andalan);
     const salah: string[] = [];
     if (!a) salah.push("andalan tidak dikenal");
     else {
       if (n.lolos.length < 5 || n.tolak.length < 3) salah.push("minimal 5 kalimat lolos + 3 ditolak");
       for (const k of n.lolos) {
-        const e = periksaKalimat("Antariksa & Tata Surya", a.id, a.templat, n.params, k);
+        const e = periksaKalimat(kat, a.id, a.templat, n.params, k);
         if (e.length) salah.push(`harusnya LOLOS «${k}»: ${e[0].slice(0, 160)}`);
       }
       for (const t of n.tolak) {
-        const e = periksaKalimat("Antariksa & Tata Surya", a.id, a.templat, t.params ?? n.params, t.kalimat);
+        const e = periksaKalimat(kat, a.id, a.templat, t.params ?? n.params, t.kalimat);
         if (!e.some((x) => t.harap.test(x))) salah.push(`harusnya DITOLAK «${t.kalimat}»: ${e[0]?.slice(0, 160) ?? "(lolos)"}`);
       }
     }
     cek(!salah.length, `narasi wajar ${n.andalan}: ${n.lolos.length} lolos + ${n.tolak.length} ditolak${salah.length ? ` — ${salah.join(" | ")}` : ""}`);
   }
-  const tanpaNarasi = ANDALAN_ANTARIKSA.filter((a) => !NARASI_WAJAR.some((n) => n.andalan === a.id)).map((a) => a.id);
-  cek(!tanpaNarasi.length, `semua andalan Mesin Langit punya uji narasi wajar${tanpaNarasi.length ? ` — belum: ${tanpaNarasi.join(", ")}` : ""}`);
+  const semuaNarasi = [...NARASI_WAJAR, ...NARASI_GEO];
+  const tanpaNarasi = SEMUA_ANDALAN.map((x) => x.andalan.id).filter((id) => !semuaNarasi.some((n) => n.andalan === id));
+  cek(!tanpaNarasi.length, `semua ${SEMUA_ANDALAN.length} andalan punya uji narasi wajar (${semuaNarasi.reduce((m, n) => m + n.lolos.length, 0)} kalimat lolos, ${semuaNarasi.reduce((m, n) => m + n.tolak.length, 0)} ditolak)${tanpaNarasi.length ? ` — belum: ${tanpaNarasi.join(", ")}` : ""}`);
   // adegan kustom: negara di params baku tetap wajib disebut
   cek(periksaKalimat("Sejarah di Peta", "kustom", "uji-hero", { sorot: ["Brasil"] }, "Kerajaan itu runtuh perlahan.").some((e) => /Brasil tampil/.test(e)), "adegan kustom menampilkan negara yang tidak disebut ditolak");
   cek(!periksaKalimat("Sejarah di Peta", "kustom", "uji-hero", { sorot: ["Brasil"] }, "Brasil pernah jadi pusat kerajaan Portugal.").length, "adegan kustom dengan negara yang disebut lolos");
@@ -500,6 +512,46 @@ export const ujiPemeriksa = (log: (s: string) => void) => {
   // setiap templat Mesin Langit jelas aturan layar penuhnya: mode angkasa, kecuali gerhana-peta (peta datar)
   const tplLangit = [...new Set(ANDALAN_ANTARIKSA.map((a) => a.templat))];
   cek(tplLangit.every((t) => isTemplatAngkasa(t) === (t !== "gerhana-peta")) && STUDIOS["geografi-3d"].templat.filter((t) => !tplLangit.includes(t)).every((t) => !isTemplatAngkasa(t)), "mode layar penuh angkasa hanya untuk templat Mesin Langit (peta tetap ketat)");
+  // ---------------------------------------------------------------- Gelombang 0B (2026-12-22)
+  // 100+ judul: tebakan yang memblokir tidak boleh pernah salah; maks. 15 % ragu
+  const salahJudul = JUDUL_UJI.filter((x) => { const y = nilaiStudioJudul(x.judul).yakin; return y && y !== x.studio; });
+  const ragu = JUDUL_UJI.filter((x) => !nilaiStudioJudul(x.judul).yakin);
+  const blokirRancu = JUDUL_RANCU.filter((x) => nilaiStudioJudul(x).yakin);
+  cek(JUDUL_UJI.length >= 100 && !salahJudul.length && ragu.length <= JUDUL_UJI.length * 0.15 && !blokirRancu.length, `tebakan studio: ${JUDUL_UJI.length} judul uji, 0 salah, ${ragu.length} ragu; judul rancu tidak diblokir${salahJudul.length ? ` — SALAH: ${salahJudul.map((x) => x.judul).join(" | ")}` : ""}${blokirRancu.length ? ` — terblokir: ${blokirRancu.join(" | ")}` : ""}`);
+  const a3Salah = [...new Set(KERAJAAN.flatMap((k) => k.wilayah))].filter((c) => !negara?.some((x) => x.a3 === c));
+  cek(!a3Salah.length && KERAJAAN.every((k) => k.masa[0] < k.masa[1]), `daftar kerajaan sah (${KERAJAAN.length} kerajaan)${a3Salah.length ? ` — kode negara salah: ${a3Salah.join(", ")}` : ""}`);
+  const tanpaKj = SEMUA_ANDALAN.map((x) => x.andalan.id).filter((id) => !KEJUJURAN[id]);
+  cek(!tanpaKj.length, `semua andalan punya kartu kejujuran (asli/perkiraan/ilustratif)${tanpaKj.length ? ` — belum: ${tanpaKj.join(", ")}` : ""}`);
+  const basi = panduanTertinggal();
+  cek(!basi.length, `panduan per kategori sinkron dengan buku-visual.ts${basi.length ? ` — jalankan: npm run ainemo -- panduan-geo (${basi.join(", ")})` : ""}`);
+  // negara utuh & berbendera (pemilik 2026-12-22)
+  if (negara) {
+    const potong = negara.filter((x) => {
+      const besar = poligonUtuh(x).reduce((a, p) => (Math.abs(ringArea(p[0])) > Math.abs(ringArea(a[0])) ? p : a));
+      return !intiNegara(x).includes(besar);
+    });
+    const rus = cariNegara(negara, "Rusia")!;
+    const br = bboxOf(intiNegara(rus));
+    cek(!potong.length && br.x0 < 30 && br.x1 > 188, `bidikan kamera mencakup daratan terbesar tiap negara (${negara.length} negara; Rusia utuh sampai Chukotka)${potong.length ? ` — terpotong: ${potong.map((x) => x.n).join(", ")}` : ""}`);
+  }
+  // label anti-tumpuk: 4 kota berdekatan (kasus Palembang–Bangka Belitung) harus bersih
+  const dekat = [[500, 900], [540, 915], [520, 950], [600, 905]].map(([x, y]) => ({ titik: [{ x, y }], w: 220, h: 52 }));
+  cek(susunLabel(dekat).sisa === 0, "label kota berdekatan tidak bertumpuk");
+  cek(susunLabel([{ titik: [{ x: 500, y: 900 }], w: 220, h: 52, tegak: "tengah" }]).jangkar[0].join() === "0.5,0.5", "label negara tunggal tetap tepat di tengah negaranya");
+  // variasi kamera: tiap gerak rencana benar-benar mengubah kamera, tetapi kecil
+  const mati = [...GERAK_PETA, ...GERAK_GLOBE].filter((g) => { const p = variasiGerak(g, 7, 0), q = variasiGerak(g, 7, 1); return Math.abs(p.az - q.az) + Math.abs(p.el - q.el) + Math.abs(p.jarak - q.jarak) * 50 < 1 || Math.max(Math.abs(p.az), Math.abs(q.az), Math.abs(p.el), Math.abs(q.el)) > 8; });
+  cek(!mati.length, `variasi kamera Mesin Langit memakai semua gerak rencana${mati.length ? ` — bermasalah: ${mati.join(", ")}` : ""}`);
+  // panggung: setiap file templat Geografi memakai panggung berpengawas kamera
+  const cine = join(PUBLIC, "..", "src", "cinematic");
+  const bacaCine = (f: string) => readFileSync(join(cine, f), "utf8");
+  const berpengawas = ["panggung-inti.tsx", "panggung-bumi.tsx", "geo-skala.tsx", "templat-bumi.tsx"].filter((f) => !/periksaLonjakanKamera/.test(bacaCine(f)));
+  const tanpaPanggung = ["antariksa.tsx", "antariksa-bumi.tsx", "antariksa-gerhana.tsx", "antariksa-jelajah.tsx", "templat-geo.tsx", "templat-geo2.tsx", "templat-geo-vertikal.tsx", "templat-geo-bentang.tsx", "templat-geo-dinamika.tsx"].filter((f) => !/<(PanggungGeoInti|PanggungLangit|PanggungBumi|GeoPanggung|PanggungAlam|PanggungDimensi)\b/.test(bacaCine(f)) || (/<CineCanvas\b/.test(bacaCine(f)) && !/useJagaKamera\(/.test(bacaCine(f))));
+  cek(!berpengawas.length && !tanpaPanggung.length, `semua templat Geografi memakai panggung berpengawas kamera${[...berpengawas, ...tanpaPanggung].length ? ` — periksa: ${[...berpengawas, ...tanpaPanggung].join(", ")}` : ""}`);
+  // pustaka realistis (pemilik 2026-12-22): templat bentang alam wajib memakai bahan & air nyata; zona lempeng dikenali dari nama lokasi
+  const bentang = ["templat-geo-vertikal.tsx", "templat-geo-bentang.tsx", "templat-geo-dinamika.tsx", "lempeng-nyata.tsx"].filter((f) => !/bahanMedan\(/.test(bacaCine(f)) || !/(airBioma|bahanAir)\(/.test(bacaCine(f)));
+  cek(!bentang.length && /shadow-camera-left=\{-38\}/.test(bacaCine("geo-skala.tsx")), `bentang alam memakai pustaka realistis + bayangan matahari selebar medan${bentang.length ? ` — belum: ${bentang.join(", ")}` : ""}`);
+  cek(cariZonaLempeng("", "ZONA SUBDUKSI JAWA")?.samudra === "LEMPENG INDO-AUSTRALIA" && cariZonaLempeng("", "TOHOKU")?.samudra === "LEMPENG PASIFIK" && !cariZonaLempeng("", "PARIS") && Object.values(ZONA_LEMPENG).every((z) => z.profil.every((d, i, a) => !i || d >= a[i - 1])), "data lempeng asli: zona dikenali dari lokasi & lempeng selalu menurun");
+  cek(!salahLempeng({ jenisLempeng: "subduksi" }, "Lempeng samudra menyusup ke bawah lempeng benua.") && !!salahLempeng({ jenisLempeng: "geser" }, "Lempeng samudra menyusup ke bawah.") && !!salahLempeng({ jenisLempeng: "asal" }, ""), "jenis gerak lempeng harus sama dengan narasi");
   log(gagal ? `✖ ${gagal} kasus uji pemeriksa GAGAL` : `✔ semua ${jml} kasus uji pemeriksa lulus`);
   return gagal;
 };

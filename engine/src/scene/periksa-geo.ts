@@ -9,352 +9,27 @@
  *      andalan peta. (Ukuran globe ≥ 80 % tinggi layar dan negara terpotong diperiksa lagi per frame saat still/render.)
  *  2d. Templat sama maks. 2× berturut-turut; templat dimensi sama maks. 2× per video (`MAKS_DIMENSI_PER_VIDEO = 2`); globe maks. 25 % durasi video.
  *  2e. Angka HUD WAJIB diucapkan narasi di adegannya; mesin membuat hitungannya penuh tepat saat angka diucapkan.
+ *  Dipecah Gelombang 0B (2026-12-22): periksa/{narasi,dimensi,bingkai}.ts + modul per mesin di periksa/modul.ts (langit, sejarah).
  */
-import { BENDA_LANGIT, cariBenda, FITUR, KAWAH, KOMET, kunciLangit, narasiAntariksa, WAHANA } from "./antariksa-data.ts";
+import { narasiAntariksa } from "./antariksa-data.ts";
 import { ANDALAN_ANTARIKSA, ANDALAN_DIMENSI, bukuKategori, cariAndalan, kotakUmumLL, paramsAndalan } from "./buku-visual.ts";
 import { angkaHud, waktuUcapAngka } from "./angka-ucap.ts";
+import { cariKerajaan, kerajaanDisebut } from "./kerajaan.ts";
 import type { CaptionWord, ProjectSpec } from "./schema.ts";
 import type { ResolvedScene } from "./timing.ts";
-import { ALIAS, cariNegara, intiNegara, pusatNegara, type Negara } from "../cinematic/geo-core.ts";
+import { cariNegara, intiNegara, pusatNegara, type Negara } from "../cinematic/geo-core.ts";
 import { STUDIOS } from "./studios.ts";
+import { BATAS_GLOBE, BATAS_X_GLOBE, BATAS_Y_GLOBE, BENUA_KOTA, detikGlobe, layarGlobe, MAKS_BERUNTUN, mercY, muatPetaDatar, pusatBola, pusatKotakBola, putarKe, titikNegara } from "./periksa/bingkai.ts";
+import { ATURAN_DIMENSI, deteksiDimensiNarasi, isJarakKotaNegara, narasiButuhGarisRute, salahLempeng } from "./periksa/dimensi.ts";
+import { TEMPLAT_LANGIT } from "./periksa/langit.ts";
+import { MODUL_PERIKSA, type KonteksAdegan } from "./periksa/modul.ts";
+import { BENUA_ID, kalimatCaption, list, muncul, NAMA_BENUA, namaNegara, norm, tokenNarasi, type KotaRingkas } from "./periksa/narasi.ts";
 
-export type KotaRingkas = { n: string; a3: string; lat: number; lon: number };
+// bagian yang dipecah (Gelombang 0B) tetap bisa diimpor dari file ini
+export { BATAS_GLOBE, BATAS_X_GLOBE, BATAS_Y_GLOBE, detikGlobe, layarGlobe, MAKS_BERUNTUN, muatPetaDatar } from "./periksa/bingkai.ts";
+export { ATURAN_DIMENSI, deteksiDimensiNarasi, isJarakKotaNegara, narasiButuhGarisRute, POLA_GARIS_RUTE, type DimensiGeo } from "./periksa/dimensi.ts";
+export { kalimatCaption, type KotaRingkas } from "./periksa/narasi.ts";
 export type HasilPeriksa = { errors: string[]; warnings: string[]; info: string[] };
-
-/**
- * POLISI LOGIKA DIMENSI SPASIAL (Geografi v5, disetujui pemilik 2026-12-20):
- * Mencocokkan besaran/fenomena yang dibahas narasi dengan perspektif 3D yang logis sehingga AI tidak bisa lagi
- * asal menempelkan peta datar (`peta-dunia`/`globe`/`peta-negara`) saat narasi membahas kedalaman, jurang,
- * ketinggian gunung, lempeng, lebar, jarak, perbandingan luas, arus/aliran, suhu ekstrem, atau perubahan waktu.
- */
-export type DimensiGeo =
-  | "KEDALAMAN"
-  | "JURANG"
-  | "KETINGGIAN"
-  | "LAPISAN_LEMPENG"
-  | "LEBAR"
-  | "JARAK_PETA"
-  | "JARAK"
-  | "LUAS"
-  | "ARUS_ALIRAN"
-  | "IKLIM_SUHU"
-  | "PERUBAHAN_WAKTU";
-
-type AturanDimensi = {
-  dimensi: DimensiGeo;
-  pola: RegExp;
-  andalanWajib: string;
-  saran: string;
-  cocok: (cinematic: string, params: Record<string, unknown>) => boolean;
-};
-
-export const POLA_GARIS_RUTE =
-  /\b(jarak\w*|rute\w*|batas|perbatasan|garis batas|jalur\w*|terusan|kanal|jalan|tol|lintasan|koridor|selat|pelayaran|penerbangan|ekspedisi|rel kereta|pipa|kabel bawah laut|sungai|sepanjang|menghubungkan|melintasi|menyeberangi)\b/i;
-
-/**
- * DETEKTOR NASKAH GARIS PANJANG / RUTE (keputusan pemilik 2026-12-21):
- * Garis cahaya panjang (`RuteMenyala` di `terbang-bumi`) HANYA boleh muncul jika kalimat narasi adegan
- * benar-benar membahas jarak, rute, batas, jalur, terusan, jalan, lintasan, koridor, selat, sungai, atau pelayaran/penerbangan.
- */
-export const narasiButuhGarisRute = (teks: string | null | undefined): boolean =>
-  typeof teks === "string" && teks.trim().length > 0 && POLA_GARIS_RUTE.test(teks);
-
-export const ATURAN_DIMENSI: AturanDimensi[] = [
-  {
-    dimensi: "JURANG",
-    pola: /\b(jurang|ngarai|grand canyon|tebing curam|tebing sedalam|dasar jurang|dasar lembah|kawah sedalam|lembah curam|lembah sedalam)\b/i,
-    andalanWajib: "dim-jurang",
-    saran: 'pakai andalan "dim-jurang" (templat "potongan-vertikal") agar jurang/ngarai digambarkan lewat potongan tebing 3D + kamera menukik dari bibir ke dasar',
-    cocok: (c, p) => (c === "potongan-vertikal" && p.mode === "jurang") || c === "terbang-bumi",
-  },
-  {
-    dimensi: "KEDALAMAN",
-    pola: /\b(kedalaman\w*|sedalam|palung|dasar laut|dasar samudra|dasar sungai|dasar danau|bawah permukaan laut|menyelam sejauh|menyelam sedalam|turun sedalam)\b/i,
-    andalanWajib: "dim-kedalaman",
-    saran: 'pakai andalan "dim-kedalaman" (templat "potongan-vertikal") agar kedalaman digambarkan lewat potongan penampang bawah air 3D + kamera menyelam turun',
-    cocok: (c, p) => c === "potongan-vertikal" && p.mode === "kedalaman",
-  },
-  {
-    dimensi: "KETINGGIAN",
-    pola: /\b(ketinggian\w*|setinggi|menjulang|puncak tertinggi|mdpl|di atas permukaan laut|air terjun setinggi|gunung setinggi)\b/i,
-    andalanWajib: "dim-ketinggian",
-    saran: 'pakai andalan "dim-ketinggian" (templat "potongan-vertikal") agar ketinggian digambarkan lewat potongan gunung 3D + kamera merayap naik menengadah',
-    cocok: (c, p) => (c === "potongan-vertikal" && p.mode === "ketinggian") || c === "terbang-bumi",
-  },
-  {
-    dimensi: "LAPISAN_LEMPENG",
-    pola: /\b(lempeng tektonik|subduksi|kerak bumi|patahan|megathrust|magma|cincin api|tumbukan lempeng|lempeng samudra|lempeng benua|ketebalan es|lapisan es setebal)\b/i,
-    andalanWajib: "dim-lempeng",
-    saran: 'pakai andalan "dim-lempeng" (templat "potongan-vertikal") agar tumbukan/lapisan kerak bumi 3D terlihat nyata',
-    cocok: (c, p) => c === "potongan-vertikal" && p.mode === "lempeng",
-  },
-  {
-    dimensi: "LEBAR",
-    pola: /\b(lebarnya|selebar|lebar sungai|lebar selat|lebar terusan|lebar kawah|berdiameter|diameter sekitar|jarak antar tepi|dua tepi)\b/i,
-    andalanWajib: "dim-lebar",
-    saran: 'pakai andalan "dim-lebar" (templat "ukur-bentang") agar lebar digambarkan lewat garis pengukur 3D dua arah melintang antar tepi',
-    cocok: (c, p) => (c === "ukur-bentang" && p.mode === "lebar") || c === "terbang-bumi",
-  },
-  {
-    dimensi: "JARAK",
-    pola: /\b(jarak\s+(?:dari\s+)?[a-z\u00C0-\u017F]+(?:\s+[a-z\u00C0-\u017F]+)?\s+(?:ke|sampai|hingga|menuju)|jaraknya|sejauh|panjangnya|sepanjang|membentang sepanjang|terbentang sejauh|jarak tempuh|panjang sungai|panjang terusan|panjang batas)\b/i,
-    andalanWajib: "dim-jarak-peta",
-    saran: 'pakai andalan "dim-jarak-peta" (templat "rute", peta satelit nyata) untuk jarak antar kota/negara/benua, atau "dim-jarak" (templat "ukur-bentang") khusus panjang pegunungan/sungai/retakan fisik',
-    cocok: (c, p) => (c === "ukur-bentang" && p.mode === "jarak") || c === "rute" || c === "terbang-bumi",
-  },
-  {
-    dimensi: "LUAS",
-    pola: /\b(kali lebih luas|kali lipat luas|seluas|setara(?: .{1,24})? luas|luasnya mencapai|perbandingan luas)\b/i,
-    andalanWajib: "dim-luas",
-    saran: 'pakai andalan "dim-luas" (templat "banding-luas"), "ukuran-asli", "peta-data", "manekin-skala", atau antariksa dengan `tempel` negara ("ant-deret-ukuran"/"ant-planet-dekat") agar perbandingan luas terlihat nyata',
-    // Mesin Langit (2026-12-22): luas negara vs benda langit = siluet negara ASLI ditempel di planet (params.tempel)
-    cocok: (c, p) => c === "banding-luas" || c === "ukuran-asli" || c === "peta-data" || c === "manekin-skala" || c === "globe" || ((c === "deret-planet" || c === "planet-dekat") && !!p.tempel),
-  },
-  {
-    dimensi: "ARUS_ALIRAN",
-    pola: /\b(arus laut|arus teluk|arus hangat|arus dingin|angin monsun|angin pasat|aliran sungai|mengalir dari|jalur pelayaran tersibuk|ribuan kapal melintas)\b/i,
-    andalanWajib: "dim-arus",
-    saran: 'pakai andalan "dim-arus" (templat "dinamika-peta") agar arus/aliran digambarkan dengan pita aliran bergerak nyata',
-    cocok: (c, p) => (c === "dinamika-peta" && p.mode === "arus") || c === "rute" || c === "terbang-bumi",
-  },
-  {
-    dimensi: "IKLIM_SUHU",
-    pola: /\b(suhu ekstrem|suhunya mencapai|minus \d+|derajat cel[cs]ius|membeku di suhu|terpanas di bumi|terdingin di bumi|curah hujan tertinggi)\b/i,
-    andalanWajib: "dim-iklim",
-    saran: 'pakai andalan "dim-iklim" (templat "dinamika-peta") agar suhu/iklim ekstrem digambarkan lewat peta termal 3D & skala suhu',
-    cocok: (c, p) => c === "dinamika-peta" && p.mode === "iklim",
-  },
-  {
-    dimensi: "PERUBAHAN_WAKTU",
-    pola: /\b(menyusut|mengering|berkurang drastis|luasnya hilang|perlahan tenggelam|dulu dan sekarang|dulu vs sekarang|dalam \d+ tahun terakhir|berubah dari tahun|pangea terbelah)\b/i,
-    andalanWajib: "dim-waktu",
-    saran: 'pakai andalan "dim-waktu" (templat "dinamika-peta") agar perubahan wilayah dari waktu ke waktu terlihat morphing langsung di 1 adegan',
-    cocok: (c, p) => c === "dinamika-peta" && p.mode === "waktu",
-  },
-];
-
-/** deteksi semua dimensi spasial yang secara eksplisit dibahas kalimat narasi */
-export const deteksiDimensiNarasi = (teks: string): DimensiGeo[] => {
-  const out = ATURAN_DIMENSI.filter((a) => a.pola.test(teks)).map((a) => a.dimensi);
-  // "jurang sedalam ..." tanpa kata air/laut/palung/sungai/danau = JURANG murni, bukan kedalaman air
-  if (out.includes("JURANG") && out.includes("KEDALAMAN") && !/\b(laut|samudra|palung|sungai|danau|air|menyelam)\b/i.test(teks)) {
-    return out.filter((d) => d !== "KEDALAMAN");
-  }
-  return out;
-};
-
-/** batas: globe maks. 25 % video; templat sama maks. 2× berturut-turut */
-export const BATAS_GLOBE = 0.25;
-export const MAKS_BERUNTUN = 2;
-/**
- * globe besar: bola mengisi 84–90 % tinggi layar sehingga lebih lebar dari layar 9:16. Titik negara/rute diproyeksikan dengan
- * kamera globe terbesar (isi 90 %, fov 32°, perspektif) setelah ditambah putaran globe & ayunan kamera ±4°:
- * harus berada di x 2–98 % dan y 3–97 % layar (sama dengan pengawas per frame).
- */
-export const BATAS_X_GLOBE = 0.54; // setengah lebar layar (dalam satuan setengah tinggi) × 0,96
-export const BATAS_Y_GLOBE = 0.94;
-const TAN16 = Math.tan((16 * Math.PI) / 180);
-const D_GLOBE = 1 / Math.sin(Math.atan(0.9 * TAN16)); // jarak kamera dalam jari-jari bola
-/** proyeksi titik (lon/lat) di globe yang diputar ke `pusat` → koordinat layar (satuan setengah tinggi), null = di belakang */
-export const layarGlobe = (pusat: { lon: number; lat: number }, q: { lon: number; lat: number }) => {
-  const r = Math.PI / 180;
-  const dl = (((q.lon - pusat.lon + 540) % 360) - 180) * r;
-  const x = Math.cos(q.lat * r) * Math.sin(dl);
-  const y = Math.cos(pusat.lat * r) * Math.sin(q.lat * r) - Math.sin(pusat.lat * r) * Math.cos(q.lat * r) * Math.cos(dl);
-  const z = Math.sin(pusat.lat * r) * Math.sin(q.lat * r) + Math.cos(pusat.lat * r) * Math.cos(q.lat * r) * Math.cos(dl);
-  if (z <= 0.05) return null;
-  const k = 1 / (D_GLOBE - z) / TAN16;
-  return { x: x * k, y: y * k };
-};
-
-const norm = (s: string) =>
-  s
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-z0-9]/g, "");
-
-/** nama benua (Natural Earth `c`) → nama Indonesia yang dianggap menyebut benua itu */
-const BENUA_ID: Record<string, string[]> = {
-  Africa: ["afrika"],
-  Europe: ["eropa"],
-  Asia: ["asia"],
-  "North America": ["amerikautara", "amerika"],
-  "South America": ["amerikaselatan", "amerikalatin", "amerika"],
-  Oceania: ["oseania", "pasifik"],
-  Antarctica: ["antartika", "antarktika"],
-};
-const NAMA_BENUA = new Set(Object.values(BENUA_ID).flat());
-
-const POLA_BENTANG_ALAM_FISIK =
-  /\b(pegunungan|gunung|punggung tengah samudra|mid-ocean ridge|retakan|patahan|sungai|gletser|ngarai|jurang|palung|terusan|kanal|selat|kaldera|kawah|lembah|tebing|delta)\b/i;
-
-const KOTA_POPULER_JARAK = new Set([
-  "sabang", "merauke", "jakarta", "surabaya", "bandung", "medan", "makassar", "denpasar", "bali", "aceh", "papua",
-  "kalimantan", "sumatra", "sumatera", "jawa", "sulawesi", "maluku",
-  "london", "istanbul", "lisbon", "moskow", "moscow", "paris", "berlin", "roma", "rome", "madrid", "athena", "athens",
-  "amsterdam", "wina", "vienna", "praha", "warsawa", "dublin", "stockholm", "oslo", "helsinki",
-  "tokyo", "seoul", "beijing", "shanghai", "hongkong", "singapura", "bangkok", "manila", "hanoi", "kualalumpur",
-  "newyork", "losangeles", "chicago", "miami", "sanfrancisco", "toronto", "vancouver",
-  "sydney", "melbourne", "perth", "auckland", "kairo", "cairo", "lagos", "nairobi", "capetown", "dubai", "riyadh", "delhi", "mumbai",
-]);
-
-/**
- * DETEKTOR JARAK ANTAR KOTA / NEGARA / BENUA (keputusan pemilik 2026-12-21):
- * Membedakan jarak geografis antar kota/negara/pulau (WAJIB peta satelit `dim-jarak-peta` / `rute`)
- * dari panjang bentang alam fisik seperti pegunungan/sungai/retakan (`dim-jarak` / `ukur-bentang`).
- */
-export const isJarakKotaNegara = (
-  teks: string,
-  params: Record<string, unknown>,
-  negara?: Negara[] | null,
-  kota?: KotaRingkas[] | null,
-): boolean => {
-  const semua = [
-    teks,
-    typeof params.dari === "string" ? params.dari : "",
-    typeof params.ke === "string" ? params.ke : "",
-    typeof params.lokasi === "string" ? params.lokasi : "",
-  ].join(" ");
-  if (POLA_BENTANG_ALAM_FISIK.test(semua)) return false;
-  const adaUjung = (q: unknown): boolean => {
-    if (typeof q !== "string" || !q.trim()) return false;
-    const k = norm(q);
-    if (!k) return false;
-    if (NAMA_BENUA.has(k) || KOTA_POPULER_JARAK.has(k)) return true;
-    if (negara?.some((x) => namaNegara(x).includes(k))) return true;
-    if (kota?.some((c) => norm(c.n) === k)) return true;
-    return false;
-  };
-  if (adaUjung(params.dari) || adaUjung(params.ke)) return true;
-  const kata = teks.split(/\s+/).filter(Boolean);
-  const tok = tokenNarasi(kata);
-  for (const k of KOTA_POPULER_JARAK) if (muncul(k, tok)) return true;
-  for (const b of NAMA_BENUA) if (muncul(b, tok)) return true;
-  if (negara?.some((x) => namaNegara(x).some((v) => muncul(v, tok)))) return true;
-  if (kota?.some((c) => c.n.length >= 4 && muncul(norm(c.n), tok))) return true;
-  return false;
-};
-
-/** kalimat narasi (dari caption per kata) dengan waktunya */
-export const kalimatCaption = (captions: CaptionWord[]) => {
-  const out: { mulai: number; akhir: number; kata: string[]; teks: string }[] = [];
-  let cur: CaptionWord[] = [];
-  const tutup = () => {
-    if (!cur.length) return;
-    out.push({ mulai: cur[0].startMs / 1000, akhir: cur[cur.length - 1].endMs / 1000, kata: cur.map((c) => c.text), teks: cur.map((c) => c.text.trim()).join(" ") });
-    cur = [];
-  };
-  for (const c of captions) {
-    cur.push(c);
-    if (/[.?!]["”']?\s*$/.test(c.text.trim())) tutup();
-  }
-  tutup();
-  return out;
-};
-
-/** token narasi ter-normalisasi (+ versi tanpa akhiran -nya/-lah/-pun) */
-const tokenNarasi = (kata: string[]) => {
-  const t = kata.map((k) => norm(k)).filter(Boolean);
-  return [t, t.map((x) => (x.length > 5 ? x.replace(/(nya|lah|pun)$/, "") : x))];
-};
-/** apakah `kunci` (nama ter-normalisasi tanpa spasi) muncul sebagai 1–5 kata berurutan */
-const muncul = (kunci: string, daftar: string[][]) => {
-  if (!kunci) return false;
-  for (const t of daftar)
-    for (let i = 0; i < t.length; i++) {
-      let s = "";
-      for (let k = i; k < Math.min(t.length, i + 5); k++) {
-        s += t[k];
-        if (s === kunci) return true;
-        if (s.length >= kunci.length) break;
-      }
-    }
-  return false;
-};
-const namaNegara = (x: Negara) => {
-  const v = new Set([x.id, x.n, x.en].filter(Boolean).map(norm));
-  for (const [k, a3] of Object.entries(ALIAS)) if (a3 === x.a3 && k.length >= 3) v.add(k);
-  return [...v];
-};
-
-/** nama tampil (label) benda/kota/kawah → bentuk pendek yang wajar diucapkan: "Kawah Gale (Curiosity)" → gale */
-const namaPendek = (nama: string) => nama.replace(/\(.*?\)/g, "").replace(/^\s*(kawah|cekungan|komet|asteroid|wahana)\s+/i, "").trim();
-const TEMPLAT_LANGIT = new Set(ANDALAN_ANTARIKSA.map((a) => a.templat));
-const list = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x : "")).filter(Boolean) : typeof v === "string" && v ? [v] : []);
-
-const titikNegara = (x: Negara) => intiNegara(x).flatMap((p) => p[0]).map(([lon, lat]) => ({ lon, lat }));
-const pusatBola = (pts: { lon: number; lat: number }[]) => {
-  const r = Math.PI / 180;
-  let X = 0;
-  let Y = 0;
-  let Z = 0;
-  for (const p of pts) {
-    X += Math.cos(p.lat * r) * Math.cos(p.lon * r);
-    Y += Math.cos(p.lat * r) * Math.sin(p.lon * r);
-    Z += Math.sin(p.lat * r);
-  }
-  return { lon: Math.atan2(Y, X) / r, lat: Math.atan2(Z, Math.hypot(X, Y)) / r };
-};
-
-const mercY = (lat: number) => (Math.log(Math.tan(Math.PI / 4 + (Math.max(-88, Math.min(88, lat)) * Math.PI) / 360)) * 180) / Math.PI;
-/**
- * apakah wilayah (lon/lat) muat di peta datar 9:16 tanpa melihat lewat kutub (kamera tegak dari atas, isi 95 % area aman). `y` = fungsi lintang → koordinat peta (ekuirektangular / Mercator), `batasY` = tepi peta.
- */
-export const muatPetaDatar = (pts: { lon: number; lat: number }[], hud: boolean, y: (lat: number) => number = (l) => l, batasY = 90) => {
-  if (!pts.length) return { muat: true, perlu: 0 };
-  const lons = pts.map((p) => p.lon).sort((a, b) => a - b);
-  // rentang bujur terkecil (perhitungkan lewat antimeridian)
-  let celah = 360 - (lons[lons.length - 1] - lons[0]);
-  for (let i = 1; i < lons.length; i++) celah = Math.max(celah, lons[i] - lons[i - 1]);
-  const lebar = 360 - celah;
-  const ys = pts.map((p) => y(p.lat));
-  const y0 = Math.min(...ys);
-  const y1 = Math.max(...ys);
-  const ah = hud ? 0.49 : 0.545;
-  const atasAman = hud ? 0.255 : 0.2;
-  const S = Math.max((y1 - y0) / (ah * 0.95), lebar / (0.86 * 0.95 * 0.5625));
-  const ok = y1 + atasAman * S <= batasY - 1 && y0 - 0.255 * S >= -batasY + 1 && S <= 2 * batasY - 2;
-  return { muat: ok, perlu: S };
-};
-
-/** titik tujuan benua (sama dengan templat ukuran-asli) */
-const BENUA_KOTA: Record<string, { lon: number; lat: number }> = {
-  afrika: { lat: 2, lon: 20 },
-  eropa: { lat: 50, lon: 15 },
-  asia: { lat: 40, lon: 90 },
-  amerikaselatan: { lat: -15, lon: -60 },
-  amerikautara: { lat: 45, lon: -100 },
-  australia: { lat: -25, lon: 134 },
-  antartika: { lat: -80, lon: 0 },
-};
-/** putar titik-titik di bola dari `dari` ke `ke` (sama dengan siluet yang diseret di templat ukuran-asli) */
-const putarKe = (pts: { lon: number; lat: number }[], dari: { lon: number; lat: number }, ke: { lon: number; lat: number }) => {
-  const r = Math.PI / 180;
-  const v = (p: { lon: number; lat: number }) => [Math.cos(p.lat * r) * Math.cos(p.lon * r), Math.sin(p.lat * r), Math.cos(p.lat * r) * Math.sin(p.lon * r)];
-  const a = v(dari);
-  const b = v(ke);
-  const k = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-  const sn = Math.hypot(k[0], k[1], k[2]);
-  const cs = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  if (sn < 1e-9) return pts;
-  const u = k.map((x) => x / sn);
-  return pts.map((p) => {
-    const x = v(p);
-    const d = u[0] * x[0] + u[1] * x[1] + u[2] * x[2];
-    const c = [u[1] * x[2] - u[2] * x[1], u[2] * x[0] - u[0] * x[2], u[0] * x[1] - u[1] * x[0]];
-    const y = [0, 1, 2].map((i) => x[i] * cs + c[i] * sn + u[i] * d * (1 - cs));
-    return { lon: Math.atan2(y[2], y[0]) / r, lat: Math.asin(Math.max(-1, Math.min(1, y[1]))) / r };
-  });
-};
-
-/** detik globe di sebuah adegan (andalan globe = seluruh adegan; menukik/terbang = fase globe pembukanya) */
-export const detikGlobe = (cinematic: string, jenis: string | null, params: Record<string, unknown>, dur: number) => {
-  if (jenis === "globe") return dur;
-  if (cinematic === "zoom-angkasa") return Math.min(dur - 0.8, Math.max(0.8, Number(params.lamaGlobe ?? Math.min(dur * 0.5, 2.6))));
-  if (cinematic === "terbang-bumi") return Math.min(dur * 0.35, Number.isFinite(Number(params.potong)) ? Number(params.potong) : Math.min(3.0, dur * 0.22));
-  return 0;
-};
 
 export const periksaGeo = (o: { project: ProjectSpec; scenes: ResolvedScene[]; captions: CaptionWord[]; negara: Negara[] | null; kota: KotaRingkas[] | null; pribadiKeys?: Set<string> }): HasilPeriksa => {
   const errors: string[] = [];
@@ -477,63 +152,13 @@ export const periksaGeo = (o: { project: ProjectSpec; scenes: ResolvedScene[]; c
     const tok = tokenNarasi(kal.flatMap((k) => k.kata));
     const cek = o.captions.length > 0;
 
-    // Mesin Langit (2026-12-22; diperluas ke KE-15 templat 2026-12-22, Gelombang 0A): semua yang diberi label/pin di layar WAJIB
-    // disebut di narasi (aturan no. 12a). Pokok cerita (komet, wahana, kawah) cukup sudah diperkenalkan di judul / kalimat
-    // sebelumnya karena wajar dirujuk "komet itu"; benda, kota, fitur, dan negara tempel wajib di kalimat adegannya sendiri.
-    if (TEMPLAT_LANGIT.has(s.cinematic)) {
-      const tampil = (nama: string, jenis: string) =>
-        errors.push(`${id}: ${jenis} ${nama} tampil di layar tetapi tidak disebut di narasi adegan ini («${teksKal.slice(0, 120)}…») — tampilkan hanya yang disebut`);
-      const pakaiBenda = ["planet-dekat", "deret-planet", "orbit-tatasurya", "terbang-planet"].includes(s.cinematic);
-      const daftar = [...(pakaiBenda ? (Array.isArray(p.benda) ? p.benda : p.benda ? [p.benda] : []) : []), ...(pakaiBenda && Array.isArray(p.sorot) ? p.sorot : [])];
-      for (const x of daftar) if (!cariBenda(x)) errors.push(`${id}: benda langit "${String(x)}" tidak dikenal Mesin Langit (pakai: ${Object.values(BENDA_LANGIT).map((b) => b.nama).join(", ")})`);
-      if (cek) {
-        const teksK = teksKal.toLowerCase();
-        const hilang = daftar
-          .map((x) => cariBenda(x))
-          .filter((b): b is NonNullable<ReturnType<typeof cariBenda>> => !!b)
-          .filter((b) => ![b.nama, ...b.alias].some((n) => new RegExp(`\\b${n.toLowerCase()}(nya)?\\b`).test(teksK)));
-        if (hilang.length) errors.push(`${id}: ${hilang.map((b) => b.nama).join(", ")} tampil di layar tetapi tidak disebut di narasi adegan ini («${teksKal.slice(0, 120)}…») — tampilkan hanya benda langit yang disebut`);
-      }
-      // pokok cerita: preset harus dikenal + sudah diperkenalkan
-      const pokok = (nilai: unknown, tabel: Record<string, { nama: string }>, jenis: string) => {
-        const nama = nilai && typeof nilai === "object" ? String((nilai as { nama?: unknown }).nama ?? "") : tabel[kunciLangit(nilai)]?.nama;
-        if (!nama) {
-          errors.push(`${id}: ${jenis} "${typeof nilai === "object" ? JSON.stringify(nilai) : String(nilai)}" tidak dikenal (pakai: ${Object.keys(tabel).join(", ")}, atau objek dengan "nama")`);
-          return;
-        }
-        if (!cek) return;
-        const sampaiSini = kalimat.filter((k) => k.mulai < sc.endSec - 0.05).flatMap((k) => k.kata);
-        const tokS = tokenNarasi([...(o.project.title ?? "").split(/\s+/), ...sampaiSini]);
-        if (!muncul(norm(namaPendek(nama)), tokS)) tampil(nama, jenis);
-      };
-      if (s.cinematic === "lintasan-komet" && p.benda !== undefined) pokok(p.benda, KOMET, "komet/asteroid");
-      if (s.cinematic === "kawah-tumbukan" && p.kawah !== undefined) pokok(p.kawah, KAWAH, "kawah");
-      if (s.cinematic === "lintasan-wahana" && (p.nama ?? p.wahana) !== undefined) pokok(typeof p.nama === "string" ? { nama: p.nama } : p.wahana, WAHANA, "wahana");
-      // fitur permukaan: pin + label
-      if (s.cinematic === "terbang-planet") {
-        const tabel = FITUR[cariBenda(p.benda)?.id ?? ""] ?? {};
-        for (const x of [p.dari, p.ke, ...(Array.isArray(p.fitur) ? p.fitur : p.fitur ? [p.fitur] : [])])
-          if (typeof x === "string" && !tabel[kunciLangit(x)]) errors.push(`${id}: fitur "${x}" tidak dikenal di ${String(p.benda)} (pakai: ${Object.keys(tabel).join(", ") || "{lat, lon}"})`);
-        if (cek)
-          for (const x of list(p.fitur)) {
-            const f = tabel[kunciLangit(x)];
-            if (f && !muncul(norm(namaPendek(f.nama)), tok)) tampil(f.nama, "fitur");
-          }
-      }
-      // pin kota
-      if (cek) for (const k of Array.isArray(p.kota) ? p.kota : []) {
-        const nama = String((k as { nama?: unknown } | null)?.nama ?? "");
-        if (nama && !muncul(norm(nama), tok)) tampil(nama, "kota");
-      }
-      // siluet negara yang ditempel di benda langit
-      if (p.tempel && typeof p.tempel === "object")
-        for (const [bd, ng] of Object.entries(p.tempel as Record<string, unknown>)) {
-          if (!cariBenda(bd)) errors.push(`${id}: params.tempel "${bd}" bukan benda langit yang dikenal`);
-          if (!o.negara) continue;
-          const x = cariNegara(o.negara, String(ng));
-          if (!x) errors.push(`${id}: params.tempel negara "${String(ng)}" tidak ditemukan di data peta (periksa ejaannya)`);
-          else if (cek && !namaNegara(x).some((v) => muncul(v, tok))) tampil(x.id ?? x.n, "negara tempel");
-        }
+    // modul per mesin (periksa/modul.ts): Mesin Langit, Sejarah, dan mesin gelombang berikutnya
+    const kx: KonteksAdegan = { id, s, p, params: paramsAndalan(kat, p), kategori: kat, judul: o.project.title ?? "", teksKal, tok, cek, kalimat, sampaiDtk: sc.endSec, negara: o.negara, errors, warnings, info };
+    for (const m of MODUL_PERIKSA) if (m.untuk(kx)) m.periksa(kx);
+
+    if (s.cinematic === "potongan-vertikal" && kx.params.mode === "lempeng") {
+      const salah = salahLempeng(p, teksKal);
+      if (salah) errors.push(`${id}: ${salah}`);
     }
 
     // 2e: angka HUD diucapkan di adegan ini
@@ -668,7 +293,12 @@ export const periksaGeo = (o: { project: ProjectSpec; scenes: ResolvedScene[]; c
         }
       }
     const belum = new Set<string>();
+    // kerajaan yang diucapkan ikut "menyebut" negara modern di wilayahnya (Majapahit → Indonesia, Malaysia, …; bug 3, 2026-12-22)
+    const lewatKerajaan = new Set(kerajaanDisebut(teksKal).flatMap((k) => k.wilayah));
+    const kerajaanParams = cariKerajaan(p.kerajaan);
     for (const x of negaraTampil) {
+      if (lewatKerajaan.has(x.a3)) continue;
+      if (kerajaanParams) continue; // sudah dilaporkan modul sejarah dengan pesan yang lebih jelas
       if (namaNegara(x).some((v) => muncul(v, tok))) continue;
       if ((BENUA_ID[x.c] ?? []).some((v) => muncul(v, tok))) continue;
       belum.add(x.id ?? x.n);
@@ -744,7 +374,7 @@ export const periksaGeo = (o: { project: ProjectSpec; scenes: ResolvedScene[]; c
         const semua = [...negaraTampil, ...anggota];
         pts = semua.flatMap(titikNegara);
         const fk = typeof p.fokus === "string" ? cariNegara(o.negara, p.fokus) : null;
-        pusat = fk ? pusatNegara(fk) : pusatBola(semua.map((x) => pusatNegara(x)));
+        pusat = typeof p.kerajaan === "string" && !fk ? pusatKotakBola(pts) : fk ? pusatNegara(fk) : pusatBola(semua.map((x) => pusatNegara(x)));
       }
       // laju putar globe (derajat/dtk) sama dengan templat: globe = params.putar, peta-data & rute ±1,15; angkat = kemiringan bidik
       const laju = s.cinematic === "globe" ? Math.abs(Number(p.putar ?? 4)) : 1.15;
@@ -758,7 +388,8 @@ export const periksaGeo = (o: { project: ProjectSpec; scenes: ResolvedScene[]; c
           if (!v) lewat = Math.max(lewat, 9);
           else lewat = Math.max(lewat, Math.abs(v.x) / BATAS_X_GLOBE, Math.abs(v.y) / BATAS_Y_GLOBE);
         }
-      if (lewat > 1)
+      // templat globe & banding-luas mengecilkan bola sampai negaranya utuh (pemilik 2026-12-22) → batasnya lebih longgar
+      if (lewat > (s.cinematic === "globe" ? 1.4 : 1))
         errors.push(`${id}: wilayah terlalu lebar untuk globe besar (${lewat >= 9 ? "sebagian di sisi belakang bola" : `±${Math.round(lewat * 100)} % dari batas layar`}) — sebagian akan terpotong tepi layar; pecah per negara, pakai andalan peta${s.cinematic === "globe" || s.cinematic === "peta-data" ? ", atau isi params.fokus di tengah wilayah" : ""}`);
     }
   }

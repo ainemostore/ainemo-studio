@@ -14,13 +14,14 @@ import React, { useEffect, useMemo, useState } from "react";
 import { cancelRender, continueRender, delayRender, staticFile } from "remotion";
 import * as THREE from "three";
 import { BumiNyata, hadapkan, useBumiTex } from "./bumi.tsx";
-import { LabelNegara } from "./gaya-geo.tsx";
+import { LabelNegara, useBendera } from "./gaya-geo.tsx";
 import { cariNegara, tengahNegara, type Negara } from "./geo-core.ts";
 import { lonLatVec, useGeo } from "./geo.tsx";
 import { clamp01, easeInOut, glowTex, ramp, rnd } from "./look.ts";
 import { perdalamWarna, warnaTetap } from "./look-geo.ts";
 import { Camera, CineCanvas, useSec } from "./stage.tsx";
 import { PanggungLangit, useJagaKamera, useTexLangit } from "./antariksa.tsx";
+import { susunLabelAdegan, type ArahanInti } from "./panggung-inti.tsx";
 import { useSutradara } from "./sutradara.tsx";
 import type { CineProps } from "./templates.tsx";
 
@@ -132,8 +133,10 @@ export const FRAG_BAYANG = `
     float phi = atan(n.z, -n.x);
     float lon = phi - 3.14159265;
     float lat = asin(clamp(n.y, -1.0, 1.0));
-    float c = sin(lat)*sin(uC.x) + cos(lat)*cos(uC.x)*cos(lon - uC.y);
-    float d = acos(clamp(c, -1.0, 1.0)) * 6371.0;
+    // jarak lewat tali busur (bukan acos): teliti untuk jarak kecil di semua GPU (2026-12-22; dulu kawah & bayangan kecil bisa hilang)
+    vec3 qa = vec3(cos(lat)*cos(lon), cos(lat)*sin(lon), sin(lat));
+    vec3 qb = vec3(cos(uC.x)*cos(uC.y), cos(uC.x)*sin(uC.y), sin(uC.x));
+    float d = 2.0 * asin(clamp(length(qa - qb) * 0.5, 0.0, 1.0)) * 6371.0;
     float pen = (1.0 - smoothstep(0.0, uRp, d)) * 0.4;
     float inti = 1.0 - smoothstep(uRu*0.7, uRu*1.25, d);
     float a = max(pen, inti*0.93) * uK;
@@ -149,6 +152,7 @@ export const GerhanaJalur: React.FC<CineProps> = ({ dur, params = {} }) => {
   const bumi = useBumiTex();
   const geo = useGeo("negara-50m");
   const negara = (geo?.[0] as Negara[] | undefined) ?? null;
+  const benderaSiap = useBendera(negara ? (Array.isArray(params.sorot) ? params.sorot : []).map((q) => cariNegara(negara, String(q))?.a3 ?? "") : [], !!negara);
   const texL = useTexLangit();
   const tex = useMemo(() => (data ? texJalur(data) : null), [data]);
   const mats = useMemo(
@@ -158,7 +162,7 @@ export const GerhanaJalur: React.FC<CineProps> = ({ dur, params = {} }) => {
     }),
     [],
   );
-  if (!data || !bumi || !tex || !negara || !texL) return null;
+  if (!data || !bumi || !tex || !negara || !texL || !benderaSiap) return null;
   const T = data.titik;
   const a = jamKeMs(data, params.dari, T[0].t);
   const z = jamKeMs(data, params.sampai, T[T.length - 1].t);
@@ -202,17 +206,33 @@ export const GerhanaJalur: React.FC<CineProps> = ({ dur, params = {} }) => {
   const sorot = (Array.isArray(params.sorot) ? params.sorot : []).map((n) => cariNegara(negara, String(n))).filter((x): x is Negara => !!x);
   const kota = (Array.isArray(params.kota) ? params.kota : []) as { nama: string; lat: number; lon: number }[];
   const zoom = Number(params.zoom ?? 2.6);
+  const arahan: ArahanInti = (tt) => {
+    const u2 = easeInOut(clamp01(tt / Math.max(0.5, dur)));
+    const d = zoom * (1.06 - 0.06 * u2);
+    return { pos: new THREE.Vector3(0.03 * (u2 - 0.5) * (1 - kunci), -0.05 * (1 - kunci), d), look: new THREE.Vector3(0, 0.04 * (1 - kunci), 0), fov: 34, roll: 0 };
+  };
+  // label anti-tumpuk (bug 10): nama negara tetap di tengah negaranya, label kota mencari sisi kosong
+  const diBola = (lat: number, lon: number, r: number) => (tt: number) => {
+    const v = lonLatVec(lon, lat, R * r).applyQuaternion(putarPada(tt));
+    return v.z < 0.2 ? null : v;
+  };
+  const sisi = susunLabelAdegan(
+    `gj:${tanggal}:${JSON.stringify([params.sorot, params.kota, params.dari, params.sampai, params.zoom, params.kunci ?? null, params.fokus ?? null])}`,
+    [
+      ...sorot.map((n) => ({ nama: (n as Negara & { id?: string }).id || n.n, a3: n.a3, tinggiPx: 34, tetap: [0.5, 0.5] as [number, number], di: diBola(tengahNegara(n.g).lat, tengahNegara(n.g).lon, 1.03) })),
+      ...kota.map((k) => ({ nama: k.nama, tinggiPx: 30, di: diBola(k.lat, k.lon, 1.015) })),
+    ],
+    arahan,
+    dur,
+  ).slice(sorot.length);
   return (
     <PanggungLangit
       tex={texL}
+      variasi={0.35}
       dur={dur}
       sun={new THREE.Vector3(-0.55, 0.45, 0.7).normalize()}
       putarPada={putarPada}
-      arahan={(tt) => {
-        const u2 = easeInOut(clamp01(tt / Math.max(0.5, dur)));
-        const d = zoom * (1.06 - 0.06 * u2);
-        return { pos: new THREE.Vector3(0.03 * (u2 - 0.5) * (1 - kunci), -0.05 * (1 - kunci), d), look: new THREE.Vector3(0, 0.04 * (1 - kunci), 0), fov: 34, roll: 0 };
-      }}
+      arahan={arahan}
     >
       <BumiNyata tex={bumi} fokus={fokus} rot={rot} sun={new THREE.Vector3(-0.55, 0.45, 0.7).normalize()} radius={R} malam={0.35}>
         <mesh material={mats.jalur} renderOrder={8}>
@@ -237,7 +257,7 @@ export const GerhanaJalur: React.FC<CineProps> = ({ dur, params = {} }) => {
               <sphereGeometry args={[0.009 * (zoom / 2.6), 12, 10]} />
               <meshBasicMaterial color="#ffffff" toneMapped={false} />
             </mesh>
-            <LabelNegara at={[v.x, v.y + 0.025 * (zoom / 2.6), v.z]} nama={k.nama} warna="#ffd166" k={ramp(t, 0.5 + i * 0.2, 1.1 + i * 0.2)} tinggiPx={30} jangkar={[0.5, 0]} />
+            <LabelNegara at={v} nama={k.nama} warna="#ffd166" k={ramp(t, 0.5 + i * 0.2, 1.1 + i * 0.2)} tinggiPx={30} jangkar={sisi[i]} />
           </group>
         );
       })}
@@ -372,8 +392,10 @@ const FRAG_PETA = `
     vec3 jc = mix(vec3(1.0,0.55,0.12), vec3(1.0,0.28,0.18), lewat);
     c = mix(c, jc * 1.1, step(0.5, j.r) * (0.22 + 0.5 * lewat) * uK);
     float la = radians(lat); float lo = radians(lon);
-    float cc = sin(la)*sin(uC.x) + cos(la)*cos(uC.x)*cos(lo - uC.y);
-    float d = acos(clamp(cc, -1.0, 1.0)) * 6371.0;
+    // jarak lewat tali busur (bukan acos): teliti untuk jarak kecil di semua GPU (2026-12-22; dulu kawah & bayangan kecil bisa hilang)
+    vec3 qa = vec3(cos(la)*cos(lo), cos(la)*sin(lo), sin(la));
+    vec3 qb = vec3(cos(uC.x)*cos(uC.y), cos(uC.x)*sin(uC.y), sin(uC.x));
+    float d = 2.0 * asin(clamp(length(qa - qb) * 0.5, 0.0, 1.0)) * 6371.0;
     float pen = (1.0 - smoothstep(0.0, uRp, d)) * 0.36;
     float inti = 1.0 - smoothstep(uRu*0.7, uRu*1.25, d);
     c *= 1.0 - max(pen, inti * 0.93) * uKs;
@@ -387,6 +409,7 @@ export const GerhanaPeta: React.FC<CineProps> = ({ dur, params = {} }) => {
   const bumi = useBumiTex();
   const geo = useGeo("negara-50m");
   const negara = (geo?.[0] as Negara[] | undefined) ?? null;
+  const benderaSiap = useBendera(negara ? (Array.isArray(params.sorot) ? params.sorot : []).map((q) => cariNegara(negara, String(q))?.a3 ?? "") : [], !!negara);
   const texL = useTexLangit();
   const tex = useMemo(() => (data ? texJalur(data) : null), [data]);
   const mat = useMemo(
@@ -399,7 +422,7 @@ export const GerhanaPeta: React.FC<CineProps> = ({ dur, params = {} }) => {
       }),
     [],
   );
-  if (!data || !bumi || !tex || !negara || !texL) return null;
+  if (!data || !bumi || !tex || !negara || !texL || !benderaSiap) return null;
   const T = data.titik;
   const a = jamKeMs(data, params.dari, T[0].t);
   const z = jamKeMs(data, params.sampai, T[T.length - 1].t);
@@ -465,16 +488,28 @@ export const GerhanaPeta: React.FC<CineProps> = ({ dur, params = {} }) => {
     if (x < -8) x += 16;
     return [x, Y(lat), 0.01];
   };
+  const arahan: ArahanInti = (tt) => {
+    const u2 = easeInOut(clamp01(tt / Math.max(0.5, dur)));
+    const cxx = cxPada(tt);
+    return { pos: new THREE.Vector3(cxx + 0.04 * lebar * (u2 - 0.5), cyy - dist * 0.1, dist * (1.08 - 0.08 * u2)), look: new THREE.Vector3(cxx, cyy, 0), fov: 34, roll: 0 };
+  };
+  const diPeta = (lat: number, lon: number) => () => new THREE.Vector3(...pos(lat, lon));
+  const sisi = susunLabelAdegan(
+    `gp:${tanggal}:${JSON.stringify([params.sorot, params.kota, params.dari, params.sampai])}`,
+    [
+      ...sorot.map((n) => ({ nama: (n as Negara & { id?: string }).id || n.n, a3: n.a3, tinggiPx: 32, tetap: [0.5, 0.5] as [number, number], di: diPeta(tengahNegara(n.g).lat, tengahNegara(n.g).lon) })),
+      ...kot.map((k) => ({ nama: k.nama, tinggiPx: 30, di: diPeta(k.lat, k.lon) })),
+    ],
+    arahan,
+    dur,
+  ).slice(sorot.length);
   return (
     <PanggungLangit
       tex={texL}
+      variasi={0.3}
       dur={dur}
       terangLangit={0.6}
-      arahan={(tt) => {
-        const u2 = easeInOut(clamp01(tt / Math.max(0.5, dur)));
-        const cxx = cxPada(tt);
-        return { pos: new THREE.Vector3(cxx + 0.04 * lebar * (u2 - 0.5), cyy - dist * 0.1, dist * (1.08 - 0.08 * u2)), look: new THREE.Vector3(cxx, cyy, 0), fov: 34, roll: 0 };
-      }}
+      arahan={arahan}
     >
       {/* bidang 16 × 4 satuan = bujur -180..540, lintang -90..90 */}
       <mesh material={mat} position={[0, 0, 0]}>
@@ -492,7 +527,7 @@ export const GerhanaPeta: React.FC<CineProps> = ({ dur, params = {} }) => {
               <circleGeometry args={[lebar * 0.008, 16]} />
               <meshBasicMaterial color="#ffffff" toneMapped={false} />
             </mesh>
-            <LabelNegara at={[p[0], p[1] + lebar * 0.02, 0.02]} nama={k.nama} warna="#ffd166" k={ramp(t, 0.5 + i * 0.2, 1.1 + i * 0.2)} tinggiPx={30} jangkar={[0.5, 0]} />
+            <LabelNegara at={[p[0], p[1], 0.02]} nama={k.nama} warna="#ffd166" k={ramp(t, 0.5 + i * 0.2, 1.1 + i * 0.2)} tinggiPx={30} jangkar={sisi[i]} />
           </group>
         );
       })}

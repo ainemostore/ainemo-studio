@@ -1,10 +1,10 @@
 /**
  * UJI NARASI WAJAR (ide di-ACC pemilik 2026-12-22): setiap andalan wajib punya ≥ 5 kalimat naskah wajar yang HARUS lolos dan
  * ≥ 3 kalimat/isi salah yang HARUS ditolak pemeriksa. Mencegah kasus "uji hijau, tapi naskah normal ditolak".
- * Gelombang 0A = 15 andalan Mesin Langit; andalan Geografi lain menyusul di Gelombang 0B. Dijalankan oleh `ainemo uji-pemeriksa`.
+ * Gelombang 0A = 15 andalan Mesin Langit; 35 andalan Geografi lain: narasi-wajar-geo.ts (Gelombang 0B). Dijalankan oleh `ainemo uji-pemeriksa`.
  */
 type P = Record<string, unknown>;
-export type NarasiWajar = { andalan: string; params: P; lolos: string[]; tolak: { kalimat: string; params?: P; harap: RegExp }[] };
+export type NarasiWajar = { /** kosong = Antariksa & Tata Surya */ kategori?: string; andalan: string; params: P; lolos: string[]; tolak: { kalimat: string; params?: P; harap: RegExp }[] };
 const TAK_DISEBUT = /tampil di layar tetapi tidak disebut/;
 const SALAH_DIMENSI = /narasi membahas dimensi/;
 

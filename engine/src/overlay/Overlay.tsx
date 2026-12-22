@@ -99,6 +99,13 @@ export const makePages = (captions: Caption[]): Page[] => {
     if (!word) continue;
     const cur = pages[pages.length - 1];
     const last = cur?.tokens[cur.tokens.length - 1];
+    // sambungan Whisper tanpa spasi ("9" + ".289", "Trans" + "-Siberia") = satu kata (2026-12-22: dulu tampil "9 .289")
+    if (last && /^(?:[.,]\d|-\p{L})/u.test(c.text)) {
+      last.text += word;
+      last.toMs = c.endMs;
+      cur.endMs = c.endMs;
+      continue;
+    }
     const chars = cur ? cur.tokens.reduce((a, t) => a + t.text.length + 1, 0) : 0;
     const fresh =
       !cur ||

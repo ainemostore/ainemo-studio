@@ -20,6 +20,7 @@ import { LabelNegara } from "./gaya-geo.tsx";
 import { lonLatVec } from "./geo.tsx";
 import { clamp01, easeInOut, glowTex, ramp } from "./look.ts";
 import { BendaBola, Matahari, orbitGeo, PanggungLangit, useTexLangit } from "./antariksa.tsx";
+import { susunLabelAdegan, type ArahanInti } from "./panggung-inti.tsx";
 import { useSec } from "./stage.tsx";
 import type { CineProps } from "./templates.tsx";
 
@@ -104,6 +105,7 @@ export const TerbangPlanet: React.FC<CineProps> = ({ dur, params = {} }) => {
   return (
     <PanggungLangit
       tex={tex}
+      variasi={0.5}
       dur={dur}
       sun={sun}
       putarPada={putarPada}
@@ -151,13 +153,16 @@ const FRAG_KAWAH = `
     vec3 n = normalize(vP);
     float lon = atan(n.z, -n.x) - 3.14159265;
     float lat = asin(clamp(n.y, -1.0, 1.0));
-    float c = sin(lat)*sin(uC.x) + cos(lat)*cos(uC.x)*cos(lon - uC.y);
-    float d = acos(clamp(c, -1.0, 1.0)) * 6371.0;
+    // jarak lewat tali busur (bukan acos): teliti untuk jarak kecil di semua GPU (2026-12-22; dulu kawah & bayangan kecil bisa hilang)
+    vec3 qa = vec3(cos(lat)*cos(lon), cos(lat)*sin(lon), sin(lat));
+    vec3 qb = vec3(cos(uC.x)*cos(uC.y), cos(uC.x)*sin(uC.y), sin(uC.x));
+    float d = 2.0 * asin(clamp(length(qa - qb) * 0.5, 0.0, 1.0)) * 6371.0;
     // gelombang kejut: cincin terang yang membesar & memudar
     float lebar = max(uR*0.08, 8.0);
     float gel = (1.0 - smoothstep(0.0, lebar, abs(d - uGel))) * (1.0 - smoothstep(uR*0.2, uR*6.0, uGel)) * step(1.0, uGel);
     // kawah: tepi oranye menyala + dasar gelap (ukuran asli)
-    float tepi = 1.0 - smoothstep(0.0, max(uR*0.06, 3.0), abs(d - uR));
+    // tepi minimal ± 3 piksel layar (2026-12-22): dulu 5 km → lebih tipis dari 1 piksel sehingga kawahnya tidak terlihat sama sekali
+    float tepi = 1.0 - smoothstep(0.0, max(uR*0.12, fwidth(d)*3.0), abs(d - uR));
     float dasar = (1.0 - smoothstep(uR*0.85, uR, d)) * 0.55;
     vec3 col = vec3(1.0, 0.55, 0.2) * tepi * uBekas + vec3(1.0, 0.85, 0.6) * gel * 1.4;
     float a = max(max(tepi * uBekas, dasar * uBekas), gel) * uK;
@@ -185,7 +190,7 @@ export const KawahTumbukan: React.FC<CineProps> = ({ dur, params = {} }) => {
   const rot = hadapkan(k.lon, k.lat, 0, 0.06);
   // jarak kamera: kawah (diameter asli) memenuhi ±1/3 lebar layar; dibatasi agar bola tetap utuh/sinematik
   const sudutKawah = k.diameterKm / 6371;
-  const dKam = THREE.MathUtils.clamp(R + (sudutKawah * 6) / (2 * Math.tan(17 * rad) * (1080 / 1920)), 1.9, 6.2);
+  const dKam = THREE.MathUtils.clamp(R + (sudutKawah * 6) / (2 * Math.tan(17 * rad) * (1080 / 1920)), 1.5, 6.2);
   const u = clamp01(t / Math.max(0.5, dur));
   const tImpak = momen === "tumbukan" ? 0.34 : -1;
   const sesudah = momen === "tumbukan" ? clamp01((u - tImpak) / (1 - tImpak)) : 1;
@@ -209,11 +214,14 @@ export const KawahTumbukan: React.FC<CineProps> = ({ dur, params = {} }) => {
   return (
     <PanggungLangit
       tex={tex}
+      variasi={0.15}
       dur={dur}
       sun={sun}
       arahan={(tt) => {
         const uu = easeInOut(clamp01(tt / Math.max(0.5, dur)));
-        const goyang = momen === "tumbukan" ? Math.max(0, 1 - Math.abs(tt / dur - tImpak) / 0.08) * 0.012 * Math.sin(tt * 90) : 0;
+        // guncangan tumbukan (bug 11, 2026-12-22): 3 ayunan/dtk yang meredam sesudah benturan. Dulu 14/dtk → hampir berselang-seling tiap frame (risiko kedip)
+        const dtImpak = tt - tImpak * dur;
+        const goyang = momen === "tumbukan" && dtImpak > 0 ? 0.01 * Math.exp(-dtImpak * 2.6) * Math.sin(dtImpak * 19) : 0;
         return { pos: new THREE.Vector3(goyang, -0.02 + goyang, dKam * (1.06 - 0.06 * uu)), look: new THREE.Vector3(goyang * 0.5, 0.02, 0), fov: 34, roll: 0 };
       }}
     >
@@ -232,7 +240,7 @@ export const KawahTumbukan: React.FC<CineProps> = ({ dur, params = {} }) => {
         </group>
       ) : null}
       <sprite material={mats.kilat} position={target.clone().multiplyScalar(1.01)} scale={[dKam * 0.6, dKam * 0.6, 1]} renderOrder={20} />
-      <LabelNegara at={target.clone().add(new THREE.Vector3(0, (Math.max(k.diameterKm, 20) / 6371) * 1.3 + dKam * 0.03, 0.02))} nama={k.nama} warna="#ffb347" k={momen === "tumbukan" ? ramp(sesudah, 0.3, 0.6) : ramp(t, 0.4, 1)} tinggiPx={36} jangkar={[0.5, 0]} />
+      <LabelNegara at={target.clone().add(new THREE.Vector3(0, (k.diameterKm / 2 / 6371) * 1.15 + (dKam - R) * 0.035, 0.02))} nama={k.nama} warna="#ffb347" k={momen === "tumbukan" ? ramp(sesudah, 0.3, 0.6) : ramp(t, 0.4, 1)} tinggiPx={36} jangkar={[0.5, 0]} />
     </PanggungLangit>
   );
 };
@@ -305,6 +313,7 @@ export const LintasanKomet: React.FC<CineProps> = ({ dur, params = {} }) => {
   return (
     <PanggungLangit
       tex={tex}
+      variasi={1}
       dur={dur}
       terangLangit={0.7}
       arahan={(tt) => {
@@ -409,27 +418,44 @@ export const LintasanWahana: React.FC<CineProps> = ({ dur, params = {} }) => {
   const hs = singgah.map((s) => s.h);
   const hA = hariJ2000(params.dari ?? singgah[0].tanggal);
   const hB = params.sampai ? hariJ2000(params.sampai) : hs[hs.length - 1] + (titik.length > hs.length ? (hs[hs.length - 1] - hs[0]) * 0.15 : 0);
-  const u = easeInOut(clamp01((t - 0.3) / Math.max(0.6, dur - 0.6)));
-  const hari = hA + (hB - hA) * u;
   const nRuas = titik.length - 1;
-  let fr = 0;
-  for (let i = 0; i < hs.length - 1; i++) if (hari >= hs[i]) fr = (i + Math.min(1, (hari - hs[i]) / (hs[i + 1] - hs[i]))) / nRuas;
-  if (hari > hs[hs.length - 1] && titik.length > hs.length) fr = (hs.length - 1 + clamp01((hari - hs[hs.length - 1]) / Math.max(1, hB - hs[hs.length - 1]))) / nRuas;
-  const posW = kurva.getPointAt(Math.min(0.999, fr));
+  const hariPada = (tt: number) => hA + (hB - hA) * easeInOut(clamp01((tt - 0.3) / Math.max(0.6, dur - 0.6)));
+  const frPada = (h: number) => {
+    let x = 0;
+    for (let i = 0; i < hs.length - 1; i++) if (h >= hs[i]) x = (i + Math.min(1, (h - hs[i]) / (hs[i + 1] - hs[i]))) / nRuas;
+    if (h > hs[hs.length - 1] && titik.length > hs.length) x = (hs.length - 1 + clamp01((h - hs[hs.length - 1]) / Math.max(1, hB - hs[hs.length - 1]))) / nRuas;
+    return Math.min(0.999, x);
+  };
+  const hari = hariPada(t);
+  const fr = frPada(hari);
+  const posW = kurva.getPointAt(fr);
   const jejak = new THREE.Line(new THREE.BufferGeometry().setFromPoints(kurva.getSpacedPoints(400).slice(0, Math.max(2, Math.round(fr * 400)))), matJejak);
   const tanggalLabel = new Date(Date.UTC(2000, 0, 1, 12) + hari * 86400000).toISOString().slice(0, 4);
+  const arahan: ArahanInti = (tt) => {
+    const uu = easeInOut(clamp01(tt / Math.max(0.5, dur)));
+    const d = ((RMAX * 1.15) / (Math.tan(17 * rad) * (1080 / 1920))) * (1.06 - 0.06 * uu);
+    const el = 0.95 - 0.1 * uu;
+    const az = 0.22 * uu - 0.11;
+    return { pos: new THREE.Vector3(d * Math.sin(az) * Math.cos(el), d * Math.sin(el), d * Math.cos(az) * Math.cos(el)), look: new THREE.Vector3(0, 0, 0), fov: 34, roll: 0 };
+  };
+  // planet singgah + wahana sering berdekatan (Uranus–Neptunus–Voyager): sisi label dipilih agar tidak bertumpuk
+  const planetSinggah = planet.filter((p) => singgah.some((x) => x.b.id === p.id));
+  const sisi = susunLabelAdegan(
+    `wahana:${JSON.stringify([params.wahana, params.singgah, params.dari, params.sampai])}`,
+    [
+      ...planetSinggah.map((p) => ({ nama: p.nama, sub: "0000", tinggiPx: 30, di: (tt: number) => keV(p, hariPada(tt)) })),
+      { nama, sub: "0000", tinggiPx: 32, di: (tt: number) => kurva.getPointAt(frPada(hariPada(tt))) },
+    ],
+    arahan,
+    dur,
+  );
   return (
     <PanggungLangit
       tex={tex}
+      variasi={1}
       dur={dur}
       terangLangit={0.7}
-      arahan={(tt) => {
-        const uu = easeInOut(clamp01(tt / Math.max(0.5, dur)));
-        const d = ((RMAX * 1.15) / (Math.tan(17 * rad) * (1080 / 1920))) * (1.06 - 0.06 * uu);
-        const el = 0.95 - 0.1 * uu;
-        const az = 0.22 * uu - 0.11;
-        return { pos: new THREE.Vector3(d * Math.sin(az) * Math.cos(el), d * Math.sin(el), d * Math.cos(az) * Math.cos(el)), look: new THREE.Vector3(0, 0, 0), fov: 34, roll: 0 };
-      }}
+      arahan={arahan}
     >
       <pointLight position={[0, 0, 0]} intensity={4.2} decay={0} distance={0} />
       <Matahari r={0.16} />
@@ -441,7 +467,7 @@ export const LintasanWahana: React.FC<CineProps> = ({ dur, params = {} }) => {
           <group key={p.id}>
             <primitive object={new THREE.Line(geos[i], matP[i])} />
             <BendaBola b={p} r={0.05 + 0.024 * Math.log10(p.radiusKm / 1000 + 1) * 2} pos={pv.toArray() as [number, number, number]} tex={tex} sun={pv.clone().multiplyScalar(-1).normalize()} fokusBumi={{ lon: 110, lat: 0 }} />
-            {singgahIni ? <LabelNegara at={[pv.x, 0.14, pv.z]} nama={p.nama} warna={p.warna} sub={singgahIni.tanggal.slice(0, 4)} k={Math.max(ramp(t, 0.5, 1) * 0.55, dekat)} tinggiPx={30} jangkar={[0.5, 0]} /> : null}
+            {singgahIni ? <LabelNegara at={[pv.x, 0, pv.z]} nama={p.nama} warna={p.warna} sub={singgahIni.tanggal.slice(0, 4)} k={Math.max(ramp(t, 0.5, 1) * 0.55, dekat)} tinggiPx={30} jangkar={sisi[planetSinggah.indexOf(p)]} /> : null}
           </group>
         );
       })}
@@ -452,7 +478,7 @@ export const LintasanWahana: React.FC<CineProps> = ({ dur, params = {} }) => {
           <spriteMaterial map={glowTex()} color="#bfe9ff" blending={THREE.AdditiveBlending} depthWrite={false} transparent opacity={0.6} toneMapped={false} />
         </sprite>
       </group>
-      <LabelNegara at={[posW.x, posW.y + 0.2, posW.z]} nama={nama} warna="#3dd6ff" sub={tanggalLabel} k={ramp(t, 0.4, 1)} tinggiPx={32} jangkar={[0.5, 0]} />
+      <LabelNegara at={posW} nama={nama} warna="#3dd6ff" sub={tanggalLabel} k={ramp(t, 0.4, 1)} tinggiPx={32} jangkar={sisi[planetSinggah.length]} />
     </PanggungLangit>
   );
 };

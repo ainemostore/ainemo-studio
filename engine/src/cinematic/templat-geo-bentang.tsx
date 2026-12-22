@@ -26,18 +26,19 @@ import {
   Pelat3D,
   ridge2,
   str,
-  texAirPermukaan,
-  texBatuan,
-  texReliefDetail,
   type BiomaGeo,
 } from "./geo-skala.tsx";
+import { airBioma, bahanMedan } from "./bahan-nyata.ts";
+import { GunungApi, Hutan, RumputTinggi, type Tegak } from "./objek-nyata.tsx";
 import { clamp01, easeInOut, ramp, rnd } from "./look.ts";
 import { PanggungBumi } from "./panggung-bumi.tsx";
 import type { HudIsi } from "./hud-geo.tsx";
 import { useSec, type CamKey } from "./stage.tsx";
 import type { ArahanFn } from "./sutradara.tsx";
-import { useSutradara } from "./sutradara.tsx";
+import { jarakBolaMuat, useSutradara, type ArahanGlobe } from "./sutradara.tsx";
 import { temaById } from "../scene/buku-visual.ts";
+import { BenderaBola, JagaUtuh, punyaBendera, useKemajuan } from "./bendera-negara.tsx";
+import { useBendera } from "./gaya-geo.tsx";
 import { lookGelap, perdalamWarna, warnaTetap } from "./look-geo.ts";
 import type { CineProps } from "./templates.tsx";
 
@@ -259,12 +260,16 @@ export const BandingLuas: React.FC<CineProps> = ({ dur, params = {} }) => {
 
   const R = 2.2;
 
+  const maju = useKemajuan(0.1);
+  const benderaSiap = useBendera(negaraList ? cariTargetLuas(negaraList, negaraParam, lokasi).target.slice(0, 1).map((x) => x.a3) : [], !!negaraList);
+
   const info = useMemo(() => {
     if (!negaraList) return null;
     const tgt = cariTargetLuas(negaraList, negaraParam, lokasi);
     // Look A "Sinematik gelap" (UJI, belum ACC): isi wilayah = warna tetap & pekat per negara/benua, bukan aksen pucat tema
     const kodeIsi = /afrika|africa/i.test(negaraParam + lokasi) ? "AFR" : tgt.target[0]?.a3 ?? negaraParam;
-    const sorotTex = buatLuasTex(negaraList, tgt.target, lookGelap() ? perdalamWarna(warnaTetap(kodeIsi)) : aksen);
+    const benderaTgt = tgt.target.length === 1 && benderaSiap && punyaBendera(tgt.target[0].a3) ? tgt.target[0] : null;
+    const sorotTex = buatLuasTex(negaraList, benderaTgt ? [] : tgt.target, lookGelap() ? perdalamWarna(warnaTetap(kodeIsi)) : aksen);
 
     // tentukan 2 titik bentang melintang nyata untuk garis ukur geodesik (Opsi B)
     let ujungA: LL;
@@ -311,8 +316,12 @@ export const BandingLuas: React.FC<CineProps> = ({ dur, params = {} }) => {
       }
     }
 
-    return { ...tgt, sorotTex, ujungA, ujungB, bentangKm, ptsBusur, batasBanding, namaBanding };
-  }, [negaraList, negaraParam, lokasi, aksen, bandingParam, bentangMinta]);
+    // titik tepi seluruh wilayah: kamera dijauhkan sampai SEMUANYA di dalam layar (pemilik 2026-12-22 "objek wajib penuh")
+    const semuaLL = tgt.target.flatMap((x) => intiNegara(x).flatMap((p0) => p0[0]));
+    const langkah = Math.max(1, Math.floor(semuaLL.length / 400));
+    const titik = semuaLL.filter((_, i) => i % langkah === 0).map(([lo, la]) => lonLatVec(lo, la, R));
+    return { ...tgt, benderaTgt, titik, sorotTex, ujungA, ujungB, bentangKm, ptsBusur, batasBanding, namaBanding };
+  }, [negaraList, negaraParam, lokasi, aksen, bandingParam, bentangMinta, benderaSiap]);
 
   // bangun kurva busur ukur progresif sesuai `p`
   const geoBusurKini = useMemo(() => {
@@ -337,11 +346,20 @@ export const BandingLuas: React.FC<CineProps> = ({ dur, params = {} }) => {
   const sunLuas = useMemo(() => new THREE.Vector3(-0.48, 0.36, 0.8).normalize(), []);
 
   // KAMERA PULL-OUT ORBITAL: mulai menyorot dekat wujud asli daratan → tarik mundur halus memperlihatkan skala raksasa di Bumi!
+  const jarakMin = useMemo(() => {
+    if (!info) return 5.45;
+    // semua titik wilayah utuh pada putaran awal, tengah, akhir (kamera bergeser ±0,35 ke samping)
+    const pts = [0, 0.5, 1].flatMap((u) => {
+      const rot = hadapkan(info.fokus.lon, info.fokus.lat, (u - 0.5) * dur * 0.045, 0.04);
+      return info.titik.map((p0) => p0.clone().applyQuaternion(rot));
+    });
+    return Math.max(5.45, jarakBolaMuat(pts, 34, 0.88, 0.1));
+  }, [info, dur]);
   const arahan = useMemo<ArahanFn>(() => {
-    return (tt: number) => {
+    const fn: ArahanGlobe = (tt: number) => {
       const u = clamp01(tt / Math.max(0.5, dur));
       const k = 0.45 * u + 0.55 * easeInOut(u);
-      const dist = 5.45 + 1.95 * k; // selalu mengisi ≥ 86% tinggi layar (lolos PengawasGeo ≥ 80%)
+      const dist = jarakMin + Math.max(0.35, Math.min(jarakMin > 5.5 ? 0.8 : 1.95, 9.2 - jarakMin)) * k;
       const x = -0.35 + 0.7 * k;
       const y = 0.28 + 0.14 * Math.sin(k * Math.PI);
       return {
@@ -352,11 +370,13 @@ export const BandingLuas: React.FC<CineProps> = ({ dur, params = {} }) => {
         up: new THREE.Vector3(0, 1, 0),
       };
     };
-  }, [dur]);
+    fn.isiMin = jarakMin > 8.5 ? 0.5 : undefined;
+    return fn;
+  }, [dur, jarakMin]);
 
   const shots = useMemo<CamKey[][]>(() => [[{ t: 0, pos: [0, 0.25, 6.2], look: [0, 0, 0], fov: 34 }]], []);
 
-  if (!texBumi || !info) return null;
+  if (!texBumi || !info || !benderaSiap) return null;
 
   const rotGlobe = hadapkan(info.fokus.lon, info.fokus.lat, (t - dur * 0.5) * 0.045, 0.04);
   const ptA = lonLatVec(info.ujungA.lon, info.ujungA.lat, R * 1.018);
@@ -381,6 +401,8 @@ export const BandingLuas: React.FC<CineProps> = ({ dur, params = {} }) => {
           <sphereGeometry args={[R * 1.004, 160, 112]} />
           <meshBasicMaterial map={info.sorotTex} transparent opacity={0.9 * ramp(t, 0.1, 0.6)} depthWrite={false} toneMapped />
         </mesh>
+
+        {info.benderaTgt ? <BenderaBola xs={[{ x: info.benderaTgt, warna: aksen }]} R={R} bendera={maju.bendera} tepi={maju.tepi} /> : <JagaUtuh id={info.nama} titik={info.titik} bola />}
 
         {/* sapuan gelombang pindai luas di permukaan asli wilayah */}
         <mesh position={ptPusat} quaternion={qPusat} renderOrder={8}>
@@ -424,16 +446,17 @@ const AlamLebar: React.FC<{
   progres: number;
   t: number;
   aksen: string;
-}> = ({ jenisBentang, bioma, nilai, satuan, lokasi, tepiKiri, tepiKanan, progres, aksen }) => {
+}> = ({ jenisBentang, bioma, nilai, satuan, lokasi, tepiKiri, tepiKanan, progres, t, aksen }) => {
   const kawah = jenisBentang === "kawah" || jenisBentang === "pulau";
+  const rawa = jenisBentang === "rawa" || jenisBentang === "delta";
+  const tanjung = jenisBentang === "tanjung";
   const kutub = bioma === "es";
   const gurun = bioma === "gurun" || jenisBentang === "terusan";
-  const texAir = useMemo(() => texAirPermukaan(PALET_BIOMA[bioma].air, "#8ceeff"), [bioma]);
-  const texBatu = useMemo(() => texBatuan(gurun ? "sedimen" : "gunung"), [gurun]);
-
   // lanskap bentang luas penuh sampai cakrawala (78×78 unit)
-  const geoMedan = useMemo(() => {
-    const g = new THREE.PlaneGeometry(78, 78, 88, 88);
+  const { geoMedan, pohon, rumput } = useMemo(() => {
+    const pohon: Tegak[] = [];
+    const rumput: { x: number; y: number; z: number; s: number }[] = [];
+    const g = new THREE.PlaneGeometry(78, 78, 220, 220);
     g.rotateX(-Math.PI / 2);
     const pos = g.attributes.position as THREE.BufferAttribute;
     const col = new Float32Array(pos.count * 3);
@@ -445,11 +468,21 @@ const AlamLebar: React.FC<{
       let y = 0.2;
       if (kawah) {
         const r = Math.hypot(x, z);
-        const bibir = Math.exp(-Math.pow((r - 5.2) / 1.4, 2)) * 3.8;
+        const bibir = Math.exp(-Math.pow((r - 5.2) / (r > 5.2 ? 3.6 : 1.5), 2)) * (3.3 + ridge2(x * 0.5 + 3, z * 0.5 + 7, 67, 4) * 1.1);
         const dalam = r < 4.8 ? -1.8 * (1 - Math.pow(r / 4.8, 2)) : 0;
         y = 1.2 + bibir + dalam + n * 0.8;
         if (r < 4.5) c.setRGB(0.24, 0.23, 0.25);
         else c.setRGB(0.46 + bibir * 0.1, 0.38 + bibir * 0.08, 0.3 + bibir * 0.06);
+      } else if (rawa) {
+        // rawa/delta: petak lumpur rendah berselang-seling dengan alur air dangkal yang berkelok
+        const alur = Math.abs(fbm2(x * 0.16 + 9, z * 0.16 + 4, 58, 4) - 0.5) * 2;
+        const utama = clamp01((Math.abs(x - Math.sin(z * 0.16) * 1.6) - 1.1) / 1.4);
+        y = 0.1 + utama * (clamp01((alur - 0.05) / 0.22) * 0.62 + n * 0.18);
+      } else if (tanjung) {
+        // tanjung: daratan meruncing dari cakrawala ke laut, tepinya tebing
+        const lebarT = 4.6 * clamp01((7.5 - z) / 9) ** 0.7 + clamp01((-z - 6) / 22) * 9;
+        const tepi = clamp01((lebarT - Math.abs(x - Math.sin(z * 0.2) * 0.7) + n * 0.9) / 1.3);
+        y = -0.9 + tepi ** 0.6 * (2.1 + clamp01((4 - z) / 16) * (1 + ridge2(x * 0.16 + 2, z * 0.16 + 8, 63, 4) * 3.4)) + n * 0.4 * tepi;
       } else {
         const kelok = Math.sin(z * 0.11) * 1.4;
         const dist = Math.abs(x - kelok);
@@ -461,6 +494,13 @@ const AlamLebar: React.FC<{
         else if (gurun) c.setRGB(0.7 + 0.16 * clamp01(bukit / 5), 0.52 + 0.14 * clamp01(bukit / 5), 0.32 + 0.08 * clamp01(bukit / 5));
         else c.setRGB(0.16 + 0.18 * clamp01(bukit / 5), 0.42 + 0.2 * clamp01(bukit / 5), 0.2 + 0.08 * clamp01(bukit / 5));
       }
+      // tumbuhan nyata di tepi air: bakau (rawa), pohon rimbun (tropis), cemara (gunung)
+      const acak = rnd(i, 501);
+      if (!kawah && z < 13 && z > -26 && Math.abs(x) < 17) {
+        if (rawa && y > 0.42 && y < 0.95 && acak < 0.2) pohon.push({ x, y, z, h: 1.0 + rnd(i, 502) * 0.9, s: 1.15 });
+        else if (!rawa && (bioma === "tropis" || bioma === "gunung") && y > 0.75 && y < 4.2 && acak < 0.17) pohon.push({ x, y, z, h: 0.5 + rnd(i, 502) * 0.5, s: bioma === "tropis" ? 1.2 : 1 });
+        if (rawa && y > 0.36 && y < 0.62 && z > -14) for (let k = 0; k < 2; k++) rumput.push({ x: x + (rnd(i, 503 + k) - 0.5) * 0.35, y, z: z + (rnd(i, 506 + k) - 0.5) * 0.35, s: 0.55 });
+      }
       pos.setY(i, y);
       col[i * 3] = c.r;
       col[i * 3 + 1] = c.g;
@@ -468,31 +508,27 @@ const AlamLebar: React.FC<{
     }
     g.setAttribute("color", new THREE.BufferAttribute(col, 3));
     g.computeVertexNormals();
-    return g;
-  }, [kawah, kutub, gurun]);
+    return { geoMedan: g, pohon, rumput };
+  }, [kawah, kutub, gurun, rawa, tanjung, bioma]);
 
   const mats = useMemo(
     () => ({
-      medan: new THREE.MeshStandardMaterial({ vertexColors: true, map: texBatu, roughness: 0.86, metalness: 0.05 }),
-      air: new THREE.MeshStandardMaterial({
-        map: texAir,
-        color: gurun ? "#2590ba" : "#1888b8",
-        emissive: "#0a4563",
-        emissiveIntensity: 0.5,
-        roughness: 0.18,
-        metalness: 0.24,
-      }),
+      medan: bahanMedan(kawah ? "vulkanik" : rawa ? "rawa" : gurun ? "gurun" : bioma, { y0: 0, y1: kawah ? 6 : 7.5, skala: 0.9, ...(kawah ? {} : { basah: 0.45 }) }),
+      air: airBioma(PALET_BIOMA[gurun ? "gurun" : bioma], rawa ? { skala: 1.8, ombak: 0.3, buih: 0, dalam: "#26301f", dangkal: "#4b5230", langit: "#a9bfc0" } : { skala: 1.4, ombak: 0.8 }),
     }),
-    [texBatu, texAir, gurun],
+    [bioma, gurun, kawah, rawa],
   );
+  mats.air.uniforms.uT.value = t;
 
   const yUkur = kawah ? 4.8 : 1.1;
-  const xBentang = kawah ? 5.2 : 4.55;
+  const xBentang = kawah ? 5.2 : tanjung ? 3.75 : 4.55;
   const labelDim = formatSkala(nilai, satuan);
 
   return (
     <group>
       <mesh geometry={geoMedan} material={mats.medan} receiveShadow />
+      {pohon.length ? <Hutan jenis={rawa ? "bakau" : bioma === "tropis" ? "rimbun" : "cemara"} tempat={pohon} /> : null}
+      {rumput.length ? <RumputTinggi tempat={rumput} /> : null}
       {!kawah ? (
         <mesh position={[0, 0.45, 0]} rotation={[-Math.PI / 2, 0, 0]} material={mats.air}>
           <planeGeometry args={[120, 120]} />
@@ -545,13 +581,13 @@ const AlamJarak: React.FC<{
   const fasaX = (seedLok % 13) * 0.45;
   const arahX = seedLok % 2 === 0 ? 1 : -1;
 
-  const texBatu = useMemo(() => texBatuan(bioma === "gurun" ? "sedimen" : "gunung"), [bioma]);
-  const texBump = useMemo(() => texReliefDetail(14), []);
+  const t = useSec();
+  const adaSungai = jenisJarak === "sungai";
 
   // topografi 3D penuh 140×176 tajam sampai cakrawala dengan slope-based snow/rock shading + AO (0 sel kosong!)
   const geoMedan = useMemo(() => {
-    const NX = 140;
-    const NZ = 176;
+    const NX = 240;
+    const NZ = 300;
     const g = new THREE.PlaneGeometry(78, 104, NX, NZ);
     g.rotateX(-Math.PI / 2);
     const pos = g.attributes.position as THREE.BufferAttribute;
@@ -588,6 +624,7 @@ const AlamJarak: React.FC<{
     g.computeVertexNormals();
 
     const norm = g.attributes.normal as THREE.BufferAttribute;
+    const lava = new Float32Array(pos.count);
     const col = new Float32Array(pos.count * 3);
     const c = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
@@ -615,6 +652,7 @@ const AlamJarak: React.FC<{
         }
       } else if (isGunungApi) {
         const retak = clamp01((d - 1.5) / 6.2);
+        lava[i] = Math.exp(-(d * d) / 1.6);
         const uratLava = Math.exp(-(d * d) / 3.4) * (0.55 + 0.45 * ridge2(x * 0.55, z * 0.45, 91, 3));
         const salju = clamp01((ny - 0.58) * 3.2) * retak;
         if (kutub) {
@@ -642,6 +680,7 @@ const AlamJarak: React.FC<{
       col[i * 3 + 1] = c.g;
       col[i * 3 + 2] = c.b;
     }
+    g.setAttribute("aLava", new THREE.BufferAttribute(lava, 1));
     g.setAttribute("color", new THREE.BufferAttribute(col, 3));
     return g;
   }, [isPegunungan, isGunungApi, kutub, bioma, seedLok, fasaX, arahX]);
@@ -667,13 +706,13 @@ const AlamJarak: React.FC<{
       const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
       s.push({ mid, len, q, f: (i + 1) / N });
     }
-    // 22 kerucut gunung berapi & kaldera magma stabil (anti-kedip saat kamera melintas!)
+    // 13 kerucut gunung berapi & kaldera magma stabil (anti-kedip saat kamera melintas!)
     const volcs = isGunungApi
-      ? Array.from({ length: 22 }, (_, i) => {
-          const f = i / 21;
+      ? Array.from({ length: 13 }, (_, i) => {
+          const f = i / 12;
           const z = Z0 - 1.5 - f * (panjang - 1.5);
           const jx = Math.sin(z * 0.11 + fasaX) * 2.2 * arahX;
-          const side = (i % 2 === 0 ? 1 : -1) * (1.35 + rnd(i, 811) * 2.7);
+          const side = (i % 2 === 0 ? 1 : -1) * (2.6 + rnd(i, 811) * 1.5);
           const h = 1.7 + rnd(i, 812) * 2.2;
           const r = 1.15 + rnd(i, 813) * 0.95;
           return { x: jx + side, z, h, r, f };
@@ -687,24 +726,17 @@ const AlamJarak: React.FC<{
 
   const mats = useMemo(
     () => ({
-      medan: new THREE.MeshStandardMaterial({
-        vertexColors: true,
-        map: texBatu,
-        bumpMap: texBump,
-        bumpScale: 0.22,
-        roughness: 0.88,
-        metalness: 0.02,
-      }),
+      medan: bahanMedan(isGunungApi && !kutub ? "vulkanik" : bioma, { y0: 0, y1: isPegunungan ? 11.2 : 8, skala: 0.8, lava: isGunungApi, ...(adaSungai ? { basah: 0.5 } : {}) }),
+      sungai: airBioma(PALET_BIOMA[bioma], { skala: 1.6, ombak: 0.7 }),
       jalur: new THREE.MeshBasicMaterial({ color: isGunungApi ? "#ff8844" : SIAN, toneMapped: false }),
       jalurRedup: new THREE.MeshBasicMaterial({ color: isGunungApi ? "#5c2414" : "#2c6487", transparent: true, opacity: 0.36 }),
       patok: new THREE.MeshBasicMaterial({ color: aksen, toneMapped: false }),
       inti: new THREE.MeshBasicMaterial({ color: "#ffffff", toneMapped: false }),
-      kerucutApi: new THREE.MeshStandardMaterial({ color: "#2d2a30", roughness: 0.92, metalness: 0.02 }),
-      kawahApi: new THREE.MeshBasicMaterial({ color: "#e66224" }),
-      pijarApi: new THREE.MeshBasicMaterial({ color: "#f7b24a" }),
     }),
-    [texBatu, texBump, aksen, isGunungApi],
+    [bioma, kutub, isPegunungan, adaSungai, aksen, isGunungApi],
   );
+  mats.sungai.uniforms.uT.value = t;
+  mats.medan.userData.uniforms.uWaktu.value = t;
 
   const patoks = useMemo(
     () =>
@@ -720,21 +752,16 @@ const AlamJarak: React.FC<{
     <group>
       <mesh geometry={geoMedan} material={mats.medan} receiveShadow />
 
+      {adaSungai ? (
+        <mesh position={[0, 0.5, -10]} rotation={[-Math.PI / 2, 0, 0]} material={mats.sungai}>
+          <planeGeometry args={[30, 100]} />
+        </mesh>
+      ) : null}
       {/* deretan kerucut gunung api & kaldera magma menyala di puncak kawah (terlihat jelas & anti-kedip!) */}
       {gunungApiList.map((v, i) => {
         const nyala = p >= v.f - 0.14;
         return (
-          <group key={i} position={[v.x, 0.35, v.z]}>
-            <mesh position={[0, v.h * 0.45, 0]} material={mats.kerucutApi}>
-              <cylinderGeometry args={[v.r * 0.36, v.r, v.h, 8]} />
-            </mesh>
-            {nyala ? (
-              <group position={[0, v.h * 0.965, 0]}>
-                <mesh rotation={[-Math.PI / 2, 0, 0]} material={mats.kawahApi}><circleGeometry args={[v.r * 0.34, 14]} /></mesh>
-                <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]} material={mats.pijarApi}><circleGeometry args={[v.r * 0.19, 12]} /></mesh>
-              </group>
-            ) : null}
-          </group>
+          <GunungApi key={i} x={v.x} y={0.3} z={v.z} r={v.r * 2.1} h={v.h * 1.7} nyala={nyala ? 1 : 0} />
         );
       })}
 
@@ -814,7 +841,7 @@ export const UkurBentang: React.FC<CineProps> = ({ dur, params = {} }) => {
       const k = 0.45 * u + 0.55 * easeInOut(u);
       const up = new THREE.Vector3(0, 1, 0);
       if (mode === "lebar") {
-        const pos = new THREE.Vector3(-2.6 + 3.0 * k, 8.8 + 4.4 * k, 18.5 + 3.5 * k);
+        const pos = new THREE.Vector3(-2.2 + 2.6 * k, 9.4 + 4.6 * k, 23.5 + 3.0 * k);
         const look = new THREE.Vector3(-0.8 + 0.8 * k, 1.8, 0.0);
         return { pos, look, fov: 42, roll: 0, up };
       }

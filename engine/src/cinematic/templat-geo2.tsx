@@ -16,6 +16,7 @@ import * as THREE from "three";
 import { pusatNegara, tengahNegara } from "./geo-core.ts";
 import { kotakUmumLL } from "../scene/buku-visual.ts";
 import { useSutradara } from "./sutradara.tsx";
+import { susunLabelAdegan, type ArahanInti } from "./panggung-inti.tsx";
 import {
   bahanNegara3D,
   cariNegara,
@@ -38,12 +39,13 @@ import { formatSkala } from "./geo-skala.tsx";
 import { ramp } from "./look.ts";
 import { TokohUtama } from "./kapsul.tsx";
 import { useSec, type CamKey, type V3 } from "./stage.tsx";
-import { intiNegara } from "./geo-core.ts";
+import { intiNegara, poligonUtuh } from "./geo-core.ts";
 import { BATAS_DUNIA, BATAS_MERCATOR, LIHAT_DUNIA, LIHAT_MERCATOR, LIHAT_NEGARA, titikBola, titikSubjek, useArahan, type ArahanFn } from "./sutradara.tsx";
 import { subjekPetaAman } from "./templat-geo.tsx";
 import { GeoPanggung, palOf, wajib } from "./templat-geo.tsx";
 import { GlobeFoto, PetaSatelit } from "./bumi.tsx";
 import { CelupGelap } from "./hud-geo.tsx";
+import { aturKotak, bahanBendera, GarisTepi, JagaUtuh, kotakBentuk, NegaraBendera, punyaBendera, ruasTepi, useKemajuan } from "./bendera-negara.tsx";
 import { bacaSebaran, GarisRute, gayaRute, LabelJarak3D, LabelNegara, Pesawat, TITIK, TitikPin, useBendera, warnaNegara, PALET_NEGARA, WARNA_GARIS_JARAK } from "./gaya-geo.tsx";
 import { useWarnaNegara } from "./templat-geo.tsx";
 import { pose, type Aksi } from "./templat-manekin.tsx";
@@ -189,9 +191,9 @@ export const ZoomAngkasa: React.FC<CineProps> = ({ dur, params = {} }) => {
   const titik = params.titik !== undefined ? tempat(params.titik, st.d[1] as Negara[], st.d[4] as Kota[]) : null;
   const wn = warnaNegara([target.a3], params.warna as Record<string, string> | undefined, (q) => cariNegara(st.d[1] as Negara[], q)?.a3 ?? null)[target.a3];
   return (
-    <GeoPanggung shots={shots} pal={pal} hud={params.hud} dur={dur} floor={t < ts ? -3.2 : -0.004} extra={<CelupGelap k={flash} />} arahan={arahan} radiusBola={2} batasLihat={t < ts + 0.5 ? null : LIHAT_NEGARA}>
+    <GeoPanggung shots={shots} pal={pal} hud={params.hud} dur={dur} floor={t < ts ? -3.2 : -0.004} extra={<CelupGelap k={flash} />} arahan={arahan} radiusBola={2} batasLihat={t < ts + 0.5 ? null : LIHAT_NEGARA} potong={ts}>
       {t < ts ? (
-        <GlobeFoto negara={negara50} sorot={[g50]} fokus={pusatNegara(target)} putar={(t - ts) * 0.05} accent={PALETTES[pal].accent} radius={2} angkat={0} warnaSorot={{ [g50.a3]: wn }} label={params.label !== false} muncul={ramp(t, 0.3, 0.8)} />
+        <GlobeFoto negara={negara50} sorot={[g50]} fokus={pusatNegara(target)} putar={(t - ts) * 0.05} accent={PALETTES[pal].accent} radius={2} angkat={0} warnaSorot={{ [g50.a3]: wn }} label={params.label !== false} muncul={ramp(t, 0.3, 0.8)} jaga={false} />
       ) : (
         <PetaNegara
           warna={wn}
@@ -207,6 +209,7 @@ export const ZoomAngkasa: React.FC<CineProps> = ({ dur, params = {} }) => {
           kota={st.d[4] as Kota[]}
           opt={{ relief: Math.min(1, Math.max(0, Number(params.relief ?? 0.6))) }}
           naik={ramp(t, ts + 0.2, ts + 1.4)}
+          mulaiBendera={ts + 0.3}
           accent={PALETTES[pal].accent}
           t={t}
           dem={dem}
@@ -283,7 +286,7 @@ const UkuranAsliNegara: React.FC<CineProps> = ({ dur, params = {} }) => {
     // "ke" berupa benua (Afrika, Eropa, …) → bukan negara (jangan sampai "Afrika" dicocokkan ke "Afrika Selatan")
     const B = typeof params.ke === "string" && !BENUA[nrm(params.ke)] ? cariNegara(negara, params.ke) : null;
     // Opsi 2A (pemilik 2026-12-21): bekas tempat asal pakai siluet pipih transparan sewarna negara A (0 garis putih!)
-    const ghostFill = flat(shapesOf(A.g, merc), 0.011);
+    const ghostFill = flat(shapesOf(poligonUtuh(A), merc), 0.011);
     const cA = tengahNegara(A.g);
     const b0 = basisBola(cA);
     const b1 = basisBola(tB);
@@ -293,7 +296,7 @@ const UkuranAsliNegara: React.FC<CineProps> = ({ dur, params = {} }) => {
     if (dLon < -180) dLon += 360;
     const [ax, ay] = merc(cA.lon, cA.lat);
     const [bx, by] = merc(tB.lon, tB.lat);
-    const bFill = B ? extrude(shapesOf(B.g, merc), 0.012) : null;
+    const bFill = B ? extrude(shapesOf(poligonUtuh(B), merc), 0.012) : null;
     // sampel ~90 titik bola dari poligon inti negara asal untuk pelacakan kamera mid-flight yang ringan & presisi
     const semuaInti: number[][] = [];
     for (const poly of intiNegara(A)) for (const p of poly[0]) semuaInti.push(p);
@@ -320,11 +323,14 @@ const UkuranAsliNegara: React.FC<CineProps> = ({ dur, params = {} }) => {
     if (lonK < -180) lonK += 360;
     const latK = mercLat(base.my0 + (base.my1 - base.my0) * k);
     const bk = basisBola({ lat: latK, lon: lonK });
-    const g = base.A.g.map((poly) =>
+    const g = poligonUtuh(base.A).map((poly) =>
       poly.map((ring) =>
         ring.map(([lon, lat]) => {
           const ll = toLL(geserBola(unit({ lat, lon }), base.b0, bk));
-          return [ll.lon, ll.lat];
+          let lo = ll.lon;
+          while (lo - lonK > 180) lo -= 360;
+          while (lo - lonK < -180) lo += 360;
+          return [lo, ll.lat];
         }),
       ),
     );
@@ -336,22 +342,52 @@ const UkuranAsliNegara: React.FC<CineProps> = ({ dur, params = {} }) => {
       }),
       merc,
     );
-    return { fill: extrude(shapes, 0.036), tengah: { lat: latK, lon: lonK } };
+    // letak bendera & garis tepi ikut bentuk yang sedang digeser (bagian utama saja)
+    const inti = intiNegara(base.A).map((poly) =>
+      poly.slice(0, 1).map((ring) =>
+        ring.map(([lon, lat]) => {
+          const ll = toLL(geserBola(unit({ lat, lon }), base.b0, bk));
+          let lo = ll.lon;
+          while (lo - lonK > 180) lo -= 360;
+          while (lo - lonK < -180) lo += 360;
+          return [lo, ll.lat];
+        }),
+      ),
+    );
+    const kotak = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    const jaga: THREE.Vector3[] = [];
+    inti.forEach((p) =>
+      p[0].forEach(([lo, la], i) => {
+        const [x, y] = merc(lo, la);
+        kotak.x0 = Math.min(kotak.x0, x);
+        kotak.x1 = Math.max(kotak.x1, x);
+        kotak.y0 = Math.min(kotak.y0, y);
+        kotak.y1 = Math.max(kotak.y1, y);
+        if (i % 9 === 0) jaga.push(new THREE.Vector3(x, 0, -y));
+      }),
+    );
+    const ruas = ruasTepi(inti, (lo, la) => {
+      const [x, y] = merc(lo, la);
+      return [x, 0.038, -y];
+    });
+    return { fill: extrude(shapes, 0.036), tengah: { lat: latK, lon: lonK }, kotak, jaga, ruas };
   }, [base, k]);
   const mats = useMemo(() => {
     const warnaA = warna[base?.A.a3 ?? ""] ?? PALET_NEGARA[0];
     const warnaB = warna[base?.B?.a3 ?? "~ke"] ?? PALET_NEGARA[1];
     return {
+      // bekas tempat asal: bayangan kuning tipis (benderanya sudah berpindah)
       ghostFill: new THREE.MeshStandardMaterial({
-        color: warnaA,
-        emissive: warnaA,
-        emissiveIntensity: 0.16,
+        color: "#ffe600",
+        emissive: "#ffe600",
+        emissiveIntensity: 0.1,
         transparent: true,
-        opacity: 0.26,
+        opacity: 0.2,
         roughness: 0.68,
         depthWrite: false,
       }),
-      fill: bahanNegara3D(warnaA, { emissive: 0.26, roughness: 0.42, polygonOffset: true }),
+      fill: (base && benderaSiap ? bahanBendera(base.A, { x0: 0, y0: 0, x1: 1, y1: 1 }) : null) ?? bahanNegara3D(warnaA, { emissive: 0.26, roughness: 0.42, polygonOffset: true }),
+      bBendera: base?.B && benderaSiap ? bahanBendera(base.B, kotakBentuk(base.B, merc)) : null,
       bFill: new THREE.MeshStandardMaterial({
         color: warnaB,
         emissive: warnaB,
@@ -362,7 +398,7 @@ const UkuranAsliNegara: React.FC<CineProps> = ({ dur, params = {} }) => {
         depthWrite: false,
       }),
     };
-  }, [accent, warna, base]);
+  }, [accent, warna, base, benderaSiap]);
   const shots = useMemo<CamKey[][]>(() => {
     if (!base) return [[{ t: 0, pos: [0, 10, 6], look: [0, 0, 0] }]];
     const cx = (base.a[0] + base.b[0]) / 2;
@@ -446,6 +482,8 @@ const UkuranAsliNegara: React.FC<CineProps> = ({ dur, params = {} }) => {
   const kecualiBatas = useMemo(() => (base ? (base.B ? [base.A, base.B] : [base.A]) : NO_SOROT), [base]);
   if (!base || !moving || !benderaSiap) return null;
   const lift = 0.02 + 0.12 * Math.sin(Math.PI * k);
+  if (mats.fill[0].map) aturKotak(mats.fill[0].map, moving.kotak);
+  const berbenderaA = punyaBendera(base.A.a3);
   const [mx, my] = merc(moving.tengah.lon, moving.tengah.lat);
   const cB = base.B ? tengahNegara(base.B.g) : base.tB;
   const [bx, by] = merc(cB.lon, cB.lat);
@@ -455,12 +493,16 @@ const UkuranAsliNegara: React.FC<CineProps> = ({ dur, params = {} }) => {
   return (
     <GeoPanggung shots={shots} pal={pal} hud={params.hud} dur={dur} floor={-0.006} arahan={arahan} batasLihat={LIHAT_MERCATOR}>
       <PetaSatelit negara={base.negara} sorot={NO_SOROT} kecualiBatas={kecualiBatas} naik={0} accent={accent} proj={merc} mercator />
-      {base.bFill ? <mesh geometry={base.bFill} material={mats.bFill} /> : null}
+      {base.bFill ? <mesh geometry={base.bFill} material={mats.bBendera ?? mats.bFill} /> : null}
       {/* label hanya saat negara DIAM: A di asal sebelum digeser & di tujuan setelah mendarat; B sampai A mendarat */}
-      {lab && namaB ? <LabelNegara at={[bx, 0.05, -by]} nama={namaB} warna={warna[base.B?.a3 ?? "~ke"]} a3={base.B?.a3 ?? null} k={ramp(t, 0.2, 0.6) * (1 - ramp(t, tTiba - 0.25, tTiba))} /> : null}
-      {lab ? <LabelNegara at={[mx, lift + 0.06, -my]} nama={base.A.id ?? base.A.n} warna={warna[base.A.a3]} a3={base.A.a3} k={k <= 0.0001 ? ramp(t, 0.15, 0.45) * (1 - ramp(t, 0.6, 0.85)) : k >= 0.9999 ? ramp(t, tTiba + 0.05, tTiba + 0.4) : 0} /> : null}
+      {lab && namaB && !mats.bBendera ? <LabelNegara at={[bx, 0.05, -by]} nama={namaB} warna={warna[base.B?.a3 ?? "~ke"]} a3={base.B?.a3 ?? null} k={ramp(t, tTiba * 0.45, tTiba * 0.6) * (1 - ramp(t, tTiba - 0.25, tTiba))} /> : null}
+      {lab && !berbenderaA ? <LabelNegara at={[mx, lift + 0.06, -my]} nama={base.A.id ?? base.A.n} warna={warna[base.A.a3]} a3={base.A.a3} k={k <= 0.0001 ? ramp(t, 0.15, 0.45) * (1 - ramp(t, 0.6, 0.85)) : k >= 0.9999 ? ramp(t, tTiba + 0.05, tTiba + 0.4) : 0} /> : null}
       {base.ghostFill ? <mesh geometry={base.ghostFill} material={mats.ghostFill} /> : null}
       <mesh geometry={moving.fill} material={mats.fill} position={[0, 0.025 + 0.12 * Math.sin(Math.PI * k), 0]} castShadow />
+      <group position={[0, 0.026 + 0.12 * Math.sin(Math.PI * k), 0]}>
+        {berbenderaA ? <GarisTepi ruas={moving.ruas} k={ramp(t, 0.15, 0.9)} /> : null}
+        <JagaUtuh id={base.A.a3} titik={moving.jaga} />
+      </group>
     </GeoPanggung>
   );
 };
@@ -477,10 +519,11 @@ export const ManekinSkala: React.FC<CineProps> = ({ dur, params = {} }) => {
   });
   const aksi = (["jalan", "lari", "berdiri", "tunjuk"].includes(String(params.aksi)) ? params.aksi : "jalan") as Aksi;
   // v2.1 (pemilik 2026-12-17): tokoh kecil dibanding negara agar perbandingannya masuk akal (maks. 14 % lebar peta)
-  const tinggi = Math.min(0.14, Math.max(0.04, Number(params.tinggi ?? 0.08)));
+  // pemilik 2026-12-22: negara wajib utuh di layar sepanjang adegan → kamera tidak lagi menukik ke tokoh, jadi tokohnya sebesar batas atas
+  const tinggi = Math.min(0.14, Math.max(0.12, Number(params.tinggi ?? 0.14)));
   const s = (6 * tinggi) / 1.8;
   const arah = params.arah === "kiri" ? -1 : 1;
-  // label negara di tengah negara tampil DULU, lalu memudar sebelum tokoh muncul (tokoh juga berjalan di tengah negara)
+  // bendera negara mengisi wilayahnya dulu, lalu tokoh muncul
   const pakaiLabel = params.label !== false;
   const mulai = pakaiLabel ? 1.5 : 0.6;
   const geo = useMemo(() => {
@@ -516,7 +559,7 @@ export const ManekinSkala: React.FC<CineProps> = ({ dur, params = {} }) => {
       return new THREE.Vector3(x, 0.04, -y);
     });
   }, [st]);
-  // akhir adegan: bingkai mendekat ke lintasan tokoh (tokoh kecil tetap terlihat jelas, pemilik v2.1 poin 10)
+  // tokoh ikut dibingkai bersama negaranya (tidak menggantikan bingkai negara)
   const subjekTokoh = useMemo(() => {
     if (!geo) return null;
     const h = 6 * tinggi;
@@ -524,7 +567,8 @@ export const ManekinSkala: React.FC<CineProps> = ({ dur, params = {} }) => {
     const zc = geo.cz + 0.15;
     return [new THREE.Vector3(geo.cx - half, 0, zc - h * 0.6), new THREE.Vector3(geo.cx + half, 0, zc + h * 0.6), new THREE.Vector3(geo.cx, h * 1.1, zc), new THREE.Vector3(geo.cx - half, h, zc), new THREE.Vector3(geo.cx + half, h, zc)];
   }, [geo, tinggi, aksi]);
-  const arahan = useArahan(subjekMS, { jenis: "peta", hud: !!params.hud, subjekAkhir: subjekTokoh, pindahMulai: mulai + 0.3, pindahSelesai: Math.max(mulai + 1.5, dur * 0.85) });
+  const subjekGabung = useMemo(() => (subjekMS ? [...subjekMS, ...(subjekTokoh ?? [])] : null), [subjekMS, subjekTokoh]);
+  const arahan = useArahan(subjekGabung, { jenis: "peta", hud: !!params.hud });
   if (!st || !geo || !benderaSkala) return null;
   const f = pose(aksi, t - mulai).frame;
   const yaw = aksi === "jalan" || aksi === "lari" ? (arah > 0 ? Math.PI / 2 : -Math.PI / 2) : 0.35;
@@ -544,7 +588,6 @@ export const ManekinSkala: React.FC<CineProps> = ({ dur, params = {} }) => {
         t={t}
         dem={st.x.dem}
       />
-      {pakaiLabel ? <LabelNegara at={geo.labelAt} nama={st.x.target.id ?? st.x.target.n} warna={warnaNegara([st.x.target.a3], params.warna as Record<string, string> | undefined, (q) => cariNegara(st.d[0] as Negara[], q)?.a3 ?? null)[st.x.target.a3]} a3={st.x.target.a3} k={ramp(t, 0.15, 0.45) * (1 - ramp(t, mulai - 0.45, mulai - 0.15))} /> : null}
       <group position={[geo.cx + off, 0.02, geo.cz + 0.15]} scale={s * ease(ramp(t, mulai - 0.15, mulai + 0.25))} visible={t >= mulai - 0.15}>
         <TokohUtama at={{ x: 0, z: 0, yaw }} frame={f} />
       </group>
@@ -647,7 +690,7 @@ export const Rute: React.FC<CineProps> = ({ dur, params = {} }) => {
       return cari ? (cariNegara(st.d[0] as Negara[], cari)?.a3 ?? null) : null;
     });
   }, [st, namaTitik, params.titik]);
-  const benderaSiap = useBendera(a3Titik.filter(Boolean) as string[], !!st);
+  const benderaSiap = useBendera([...(a3Titik.filter(Boolean) as string[]), ...sorotNeg.map((x) => x.a3)], !!st);
   const subjekRute = useMemo(() => {
     if (globe) return titikBola(R);
     const out: THREE.Vector3[] = [];
@@ -739,6 +782,12 @@ export const Rute: React.FC<CineProps> = ({ dur, params = {} }) => {
     const p = a.clone().lerp(b, jf - j);
     return { p, arah: b.clone().sub(a), atas: globe ? p.clone().normalize() : new THREE.Vector3(0, 1, 0) };
   })();
+  // label kota berdekatan (Kathmandu–Everest) tidak bertumpuk: sisi dipilih sekali per adegan
+  const idxLabel = namaTitik.map((n, i) => (n ? i : -1)).filter((i) => i >= 0 && i < pts.length);
+  const sisiKota =
+    !globe && arahan && idxLabel.length > 1
+      ? susunLabelAdegan(`rute:${JSON.stringify(params.titik)}:${benihRute}`, idxLabel.map((i) => ({ nama: namaTitik[i], a3: a3Titik[i], tinggiPx: 46, di: () => new THREE.Vector3(worldXZ(pts[i].lon, pts[i].lat)[0], 0.03, worldXZ(pts[i].lon, pts[i].lat)[1]) })), arahan as ArahanInti, dur)
+      : null;
   const lebar = globe ? 1 : 1.2;
   // pesawat seukuran rute (rute pendek → pesawat kecil), maks. 0,4 satuan peta
   const ukuranPesawat = (() => {
@@ -788,7 +837,7 @@ export const Rute: React.FC<CineProps> = ({ dur, params = {} }) => {
         return (
           <React.Fragment key={`p${i}`}>
             <TitikPin at={at} k={on} t={t + i * 0.35} px={24} warna={warnaGaris} />
-            {params.label !== false && namaTitik[i] ? <LabelNegara at={at} nama={namaTitik[i]} warna={warnaGaris} a3={a3Titik[i]} k={on} jangkar={[0.5, -0.5]} /> : null}
+            {params.label !== false && namaTitik[i] ? <LabelNegara at={at} nama={namaTitik[i]} warna={warnaGaris} a3={a3Titik[i]} k={on} jangkar={sisiKota?.[idxLabel.indexOf(i)] ?? [0.5, -0.5]} /> : null}
           </React.Fragment>
         );
       })}
@@ -805,7 +854,7 @@ export const Rute: React.FC<CineProps> = ({ dur, params = {} }) => {
         </GlobeFoto>
       ) : (
         <>
-          <PetaSatelit negara={st.d[0] as Negara[]} sorot={sorotNeg} warnaSorot={warnaSorot} label={false} naik={sorotNeg.length ? ramp(t, 0.25, 1.0) : 0} accent={accent} />
+          <PetaSatelit negara={st.d[0] as Negara[]} sorot={sorotNeg} warnaSorot={warnaSorot} label={params.label !== false} naik={sorotNeg.length ? ramp(t, 0.25, 1.0) : 0} accent={accent} />
           {routes}
         </>
       )}
@@ -816,6 +865,7 @@ export const Rute: React.FC<CineProps> = ({ dur, params = {} }) => {
 // =====================================================================================================
 // 5. PETA WARNA DATA (choropleth + tinggi batang 3D per negara)
 // =====================================================================================================
+const KD: Proj = (lon, lat) => [lon * 0.036, lat * 0.036];
 export const PetaData: React.FC<CineProps> = ({ dur, params = {} }) => {
   const t = useSec();
   const pal = palOf(params.palet);
@@ -877,10 +927,23 @@ export const PetaData: React.FC<CineProps> = ({ dur, params = {} }) => {
       });
     }
     for (const it of items) it.col = warna[it.x.a3] ?? it.col;
-    return { negara, items, warna, label, lain: negara.filter((x) => !warna[x.a3]) };
+    const samar = (s: string) => nrm(s);
+    const pakaiBendera = kel
+      ? Object.entries(kel).flatMap(([nama, anggota]) => {
+          const xs = (Array.isArray(anggota) ? anggota : [anggota]).map((q) => wajib(negara, String(q)));
+          return xs.length === 1 || xs.every((x) => samar(nama).includes(samar(x.id ?? x.n))) ? xs.map((x) => x.a3) : [];
+        })
+      : rows.length <= PALET_NEGARA.length
+        ? rows.map((r) => r.x.a3)
+        : [];
+    const labelSisa = label.filter((l) => !(kel ? (kel[l.nama] ?? []) : [l.a3 ?? ""]).every((q) => pakaiBendera.includes(wajib(negara, String(q)).a3)));
+    return { negara, items, warna, label, labelSisa, pakaiBendera, sorotBendera: items.filter((it) => pakaiBendera.includes(it.x.a3)).map((it) => it.x), lain: negara.filter((x) => !warna[x.a3]) };
   }, [st, params.data, params.log, params.kelompok, params.warna, accent]);
-  const benderaSiap = useBendera(isi ? (isi.label.map((l) => l.a3).filter(Boolean) as string[]) : [], !!isi);
-  const bars = useMemo(() => (isi && !globe ? isi.items.map((it) => ({ g: extrude(shapesOf(it.x.g, (lon, lat) => [lon * 0.036, lat * 0.036]), 1), it })) : []), [isi, globe]);
+  const benderaSiap = useBendera(isi ? isi.items.map((it) => it.x.a3) : [], !!isi);
+  /** negara satuan (≤ 8) atau kelompok yang namanya hanya daftar negara → diisi bendera, tanpa nama (pemilik 2026-12-22) */
+  const berbendera = useMemo(() => new Set(isi?.pakaiBendera ?? []), [isi]);
+  const maju = useKemajuan(0.5);
+  const bars = useMemo(() => (isi && !globe ? isi.items.map((it) => ({ g: extrude(shapesOf(poligonUtuh(it.x), KD), 1), it })) : []), [isi, globe]);
   /** batang: posisi (tengah negara) + tinggi akhir; nilai terbesar = 1,25 satuan peta (±35° lintang) */
   const tiang = useMemo(() => {
     if (!isi || !batang) return [];
@@ -936,10 +999,25 @@ export const PetaData: React.FC<CineProps> = ({ dur, params = {} }) => {
   if (globe)
     return (
       <GeoPanggung shots={shots} pal={pal} hud={params.hud} dur={dur} floor={-3.2} arahan={arahan} radiusBola={2.05}>
-        <GlobeFoto negara={isi.negara} sorot={NO_SOROT} fokus={fokus} putar={(t - dur / 2) * 0.02} accent={accent} radius={2.05} warna={isi.warna} angkat={0.1} labelEkstra={lab ? isi.label : []} muncul={ramp(t, 0.5, 1.1)} periksa={isi.items.flatMap((it) => intiNegara(it.x).flatMap((p) => p[0]).map(([lon, lat]) => ({ lon, lat })))} />
+        <GlobeFoto negara={isi.negara} sorot={isi.sorotBendera} fokus={fokus} putar={(t - dur / 2) * 0.02} accent={accent} radius={2.05} warna={isi.warna} angkat={0.1} label={false} labelEkstra={lab ? isi.labelSisa : []} muncul={ramp(t, 0.5, 1.1)} periksa={isi.items.flatMap((it) => intiNegara(it.x).flatMap((p) => p[0]).map(([lon, lat]) => ({ lon, lat })))} />
       </GeoPanggung>
     );
   const n = bars.length;
+  // label puncak batang anti-tumpuk (bug 10): negara berdekatan → label bertingkat, tetap di atas batangnya sendiri
+  // > 5 negara (mis. ASEAN): label lebih kecil + naik/turun bila bertumpuk
+  const tinggiLabel = isi.label.length > 5 ? 30 : 46;
+  const sisiBatang =
+    lab && arahan
+      ? susunLabelAdegan(
+          `batang:${JSON.stringify(params.data)}:${benihData}`,
+          isi.label.map((l) => {
+            const b = tiang.find((x) => x.it.x.a3 === l.a3);
+            return { nama: l.nama, a3: l.a3, tinggiPx: tinggiLabel, tegak: b ? true : ("tengah" as const), di: () => new THREE.Vector3(l.x, b ? b.h + 0.14 : tinggi ? 0.24 : 0.04, l.z) };
+          }),
+          arahan as ArahanInti,
+          dur,
+        )
+      : null;
   return (
     <GeoPanggung shots={shots} pal={pal} hud={params.hud} dur={dur} floor={-0.005} arahan={arahan} batasLihat={LIHAT_DUNIA}>
       <PetaSatelit negara={isi.lain} sorot={NO_SOROT} naik={0} accent={accent} />
@@ -959,6 +1037,7 @@ export const PetaData: React.FC<CineProps> = ({ dur, params = {} }) => {
         // naik berurutan dari nilai terkecil ke terbesar
         const k = ease(ramp(t, 0.5 + (i / Math.max(1, n)) * Math.max(0.8, dur * 0.45), 1.2 + (i / Math.max(1, n)) * Math.max(0.8, dur * 0.45)));
         const h = tinggi ? Math.max(0.01, (0.02 + 0.2 * b.it.u) * k) : 0.02;
+        if (berbendera.has(b.it.x.a3) && punyaBendera(b.it.x.a3)) return <NegaraBendera key={i} x={b.it.x} geo={b.g} P={KD} tinggi={h} naik={1} skalaGeo={h} bendera={maju.bendera} tepi={maju.tepi} lencana={!batang} />;
         return <mesh key={i} geometry={b.g} material={mats[i]} scale={[1, h, 1]} castShadow />;
       })}
       {lab
@@ -968,9 +1047,10 @@ export const PetaData: React.FC<CineProps> = ({ dur, params = {} }) => {
               // label menempel di puncak batang dan muncul begitu batangnya selesai tumbuh
               const s0 = (j / Math.max(1, tiang.length)) * Math.max(0.8, dur * 0.4);
               const kb = ease(ramp(t, 0.5 + s0, 1.3 + s0));
-              return <LabelNegara key={`l${i}`} at={[l.x, tiang[j].h * kb + 0.14, l.z]} nama={l.nama} warna={l.warna} a3={l.a3} k={ramp(t, 1.1 + s0, 1.5 + s0)} />;
+              return <LabelNegara key={`l${i}`} at={[l.x, tiang[j].h * kb + 0.14, l.z]} nama={l.nama} warna={l.warna} a3={l.a3} k={ramp(t, 1.1 + s0, 1.5 + s0)} jangkar={sisiBatang?.[i]} tinggiPx={tinggiLabel} />;
             }
-            return <LabelNegara key={`l${i}`} at={[l.x, tinggi ? 0.24 : 0.04, l.z]} nama={l.nama} warna={l.warna} a3={l.a3} k={ramp(t, 0.8 + i * 0.25, 1.3 + i * 0.25)} />;
+            if (!isi.labelSisa.includes(l)) return null;
+            return <LabelNegara key={`l${i}`} at={[l.x, tinggi ? 0.24 : 0.04, l.z]} nama={l.nama} warna={l.warna} a3={l.a3} k={ramp(t, 0.8 + i * 0.25, 1.3 + i * 0.25)} jangkar={sisiBatang?.[i]} tinggiPx={tinggiLabel} />;
           })
         : null}
     </GeoPanggung>

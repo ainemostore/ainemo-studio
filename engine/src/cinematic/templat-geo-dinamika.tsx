@@ -29,10 +29,10 @@ import {
   texAirPermukaan,
   texAwanHalus,
   texBatuan,
-  texPasirGaram,
   texReliefDetail,
   type BiomaGeo,
 } from "./geo-skala.tsx";
+import { airBioma, bahanMedan } from "./bahan-nyata.ts";
 import { clamp01, easeInOut, ramp, rnd } from "./look.ts";
 import { useSec, type CamKey } from "./stage.tsx";
 import type { ArahanFn } from "./sutradara.tsx";
@@ -56,11 +56,9 @@ const AlamArus: React.FC<{
   const warnaUtama = hangat ? "#ff7a33" : angin ? "#d4f4ff" : SIAN;
   const warnaSekunder = hangat ? "#ffd166" : "#6ea8ff";
 
-  const texAir = useMemo(() => texAirPermukaan(PALET_BIOMA[bioma].air, "#7ee8ff"), [bioma]);
-  const texBatu = useMemo(() => texBatuan("gunung"), []);
 
   const geoMedan = useMemo(() => {
-    const g = new THREE.PlaneGeometry(86, 78, 84, 72);
+    const g = new THREE.PlaneGeometry(86, 78, 230, 210);
     g.rotateX(-Math.PI / 2);
     const pos = g.attributes.position as THREE.BufferAttribute;
     const col = new Float32Array(pos.count * 3);
@@ -100,14 +98,15 @@ const AlamArus: React.FC<{
 
   const mats = useMemo(
     () => ({
-      medan: new THREE.MeshStandardMaterial({ vertexColors: true, map: texBatu, roughness: 0.86, metalness: 0.06 }),
-      air: new THREE.MeshStandardMaterial({ map: texAir, color: "#1580b0", emissive: "#073452", emissiveIntensity: 0.52, roughness: 0.18, metalness: 0.24 }),
+      medan: bahanMedan(bioma, { y0: 0, y1: 8, basah: 0.35, skala: 0.9 }),
+      air: airBioma(PALET_BIOMA[bioma], { buih: 0.2 }),
       pitaA: new THREE.MeshBasicMaterial({ color: warnaUtama, toneMapped: false }),
       pitaB: new THREE.MeshBasicMaterial({ color: warnaSekunder, toneMapped: false }),
       panah: new THREE.MeshBasicMaterial({ color: "#ffffff", toneMapped: false }),
     }),
-    [texBatu, texAir, warnaUtama, warnaSekunder],
+    [bioma, warnaUtama, warnaSekunder],
   );
+  mats.air.uniforms.uT.value = t;
 
   return (
     <group>
@@ -226,7 +225,7 @@ const AlamIklim: React.FC<{
   // medan iklim ekstrem umum (dingin / panas / hujan) penuh 78×78 sampai cakrawala
   const geoMedan = useMemo(() => {
     if (subglasial) return null;
-    const g = new THREE.PlaneGeometry(78, 78, 88, 88);
+    const g = new THREE.PlaneGeometry(78, 78, 220, 220);
     g.rotateX(-Math.PI / 2);
     const pos = g.attributes.position as THREE.BufferAttribute;
     const col = new Float32Array(pos.count * 3);
@@ -274,10 +273,10 @@ const AlamIklim: React.FC<{
         metalness: 0.1,
         side: THREE.DoubleSide,
       }),
-      medan: new THREE.MeshStandardMaterial({ vertexColors: true, map: texBatu, bumpMap: texBump, bumpScale: 0.45, roughness: dingin ? 0.62 : 0.86, metalness: 0.06 }),
+      medan: bahanMedan(dingin ? "es" : hujan ? "tropis" : "gurun", { y0: 0, y1: 7.5, skala: 0.9 }),
       panasBumi: new THREE.MeshBasicMaterial({ color: "#ff8c38", transparent: true, opacity: 0.55, side: THREE.DoubleSide, toneMapped: false }),
     }),
-    [texBatu, texBump, texAir, texEs, dingin],
+    [texBatu, texBump, texAir, texEs, dingin, hujan],
   );
 
   if (subglasial && geoDasarSub && geoAtapEs) {
@@ -371,15 +370,12 @@ const AlamWaktu: React.FC<{
   const hutan = jenisUbah === "hutan";
   const meluas = jenisUbah === "meluas";
 
-  const texAir = useMemo(() => texAirPermukaan(PALET_BIOMA[bioma].air, "#8ceeff"), [bioma]);
-  const texBatu = useMemo(() => texBatuan(angkat ? "gunung" : "sedimen"), [angkat]);
   const texEs = useMemo(() => texBatuan("es"), []);
   const texBump = useMemo(() => texReliefDetail(14), []);
-  const texPasir = useMemo(() => texPasirGaram(), []);
 
   // medan daratan 3D penuh (132×132) — untuk `angkat`: benua berpegunungan terangkat naik saat es mencair!
   const geoDaratan = useMemo(() => {
-    const g = new THREE.PlaneGeometry(76, 76, 132, 132);
+    const g = new THREE.PlaneGeometry(76, 76, 240, 240);
     g.rotateX(-Math.PI / 2);
     const pos = g.attributes.position as THREE.BufferAttribute;
     const col = new Float32Array(pos.count * 3);
@@ -446,28 +442,13 @@ const AlamWaktu: React.FC<{
 
   const mats = useMemo(
     () => ({
-      darat: new THREE.MeshStandardMaterial({
-        vertexColors: true,
-        map: angkat || tenggelam ? texBatu : texPasir,
-        bumpMap: texBump,
-        bumpScale: 0.52,
-        roughness: 0.84,
-        metalness: 0.06,
-      }),
-      air: new THREE.MeshStandardMaterial({
-        map: texAir,
-        color: "#1da8db",
-        emissive: "#0a4c70",
-        emissiveIntensity: 0.48,
-        roughness: 0.16,
-        metalness: 0.24,
-        transparent: true,
-        opacity: 0.88,
-      }),
+      darat: bahanMedan(angkat ? "gunung" : tenggelam || hutan ? "tropis" : "gurun", { y0: -1.5, y1: 7, basah: 0, skala: 0.9, timpa: angkat ? { mulaiAtas: 0.72, landai: "#7d7a6c", landai2: "#8f8468", hutan: 0.15 } : {} }),
+      air: airBioma(PALET_BIOMA[bioma], { alfa: 0.94, skala: 1.1 }),
       garisLama: new THREE.MeshBasicMaterial({ color: aksen, transparent: true, opacity: 0.78, side: THREE.DoubleSide, toneMapped: false }),
     }),
-    [angkat, tenggelam, texBatu, texBump, texPasir, texAir, aksen],
+    [angkat, tenggelam, hutan, bioma, aksen],
   );
+  mats.air.uniforms.uT.value = useSec();
 
   if (angkat) {
     // Fase 1 (p 0..0.45): lapisan es mencair menyusut; Fase 2 (p 0.15..1.0): daratan batuan terangkat naik +3.6 unit dari laut!
@@ -530,6 +511,7 @@ const AlamWaktu: React.FC<{
   const yAir = tenggelam ? -0.4 + p * 3.4 : meluas ? -0.6 + p * 2.2 : 1.3 - (1 - rasioSusut) * 2.4 * p;
   const pakaiTahun = tahunAwal !== null && tahunAkhir !== null;
   const tahunKini = pakaiTahun ? Math.round(tahunAwal + (tahunAkhir - tahunAwal) * p) : 0;
+  mats.darat.userData.uniforms.uCiri.value.w = yAir; // garis pantai basah mengikuti muka air
   // JANGAN memaksakan angka tahun "1960 → 2024" bila narasi tidak menyebut tahun! (perbaikan 2026-12-21)
   const judulPelat = pakaiTahun
     ? `${tahunAwal} → ${tahunKini}`

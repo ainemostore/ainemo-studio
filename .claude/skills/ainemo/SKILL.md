@@ -20,7 +20,7 @@ Bahasa kerja: balas pengguna dalam bahasa Indonesia.
 
 > **Lima studio (2026-12-16; Anatomi 3D 2026-12-17; 3D Explainer Documentary 2026-12-18):** baca dulu `- Style video:` di kepala script.md (kosong = `sinematik-manekin`), lalu baca dan
 > ikuti `styles/<id>/STYLE.md`: `sinematik-manekin` (Sinematik), `bedah-mekanisme` (Bedah Mekanisme, tanpa tokoh, latar
-> `PanggungBengkel`), `geografi-3d` (Geografi 3D Maps — WAJIB baca kitab khusus `.claude/skills/geografi-3d-nyata/SKILL.md` + `styles/geografi-3d/STYLE.md` v7 Hibrida Kustom per Topik + `references/geografi-3d.md`), `anatomi-3d`
+> `PanggungBengkel`), `geografi-3d` (Geografi 3D Maps — WAJIB baca kitab khusus `.claude/skills/geografi-3d-nyata/SKILL.md` + `styles/geografi-3d/STYLE.md` (inti) + SATU file `styles/geografi-3d/kategori/` sesuai kategori proyek; `references/geografi-3d.md` hanya rujukan params), `anatomi-3d`
 > (Anatomi 3D, tubuh anatomi asli + simulasi organ wajib, latar `PanggungLab`, pembuka tokoh kapsul → pindai; panduan adegan
 > `references/anatomi-3d.md`, aturan konten medis wajib), `explainer-dokumenter` (3D Explainer Documentary: dunia 3D meja
 > investigasi, HANYA templat dok-*, foto/klip nyata dari folder aset proyek, teks bukti boleh, tanpa tokoh; panduan

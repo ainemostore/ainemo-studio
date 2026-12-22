@@ -8,6 +8,7 @@ import { AbsoluteFill, Sequence, type CalculateMetadataFunction } from "remotion
 import { Logo } from "./overlay/Overlay.tsx";
 import { QaLabels } from "./overlay/QaLabels.tsx";
 import { cariAndalan } from "./scene/buku-visual.ts";
+import { setLookGeo } from "./cinematic/look-geo.ts";
 import { VIDEO } from "./scene/catalog.ts";
 import { projectSchema, sceneSchema, type ProjectSpec } from "./scene/schema.ts";
 import { resolveProject } from "./scene/timing.ts";
@@ -32,6 +33,8 @@ export const hitungGaleri: CalculateMetadataFunction<GaleriProps> = async ({ pro
 
 export const GaleriGeo: React.FC<GaleriProps> = (props) => {
   const { resolved } = useMemo(() => proyekGaleri({ ...props, detik: props.detik || GALERI_DETIK }), [props]);
+  // galeri = tampilan video nyata (bug 7, 2026-12-22): Look A "sinematik gelap" adalah bawaan semua video Geografi
+  setLookGeo("sinematik-gelap");
   const s = resolved.scenes[0];
   return (
     <AbsoluteFill style={{ backgroundColor: "#0e1018" }}>

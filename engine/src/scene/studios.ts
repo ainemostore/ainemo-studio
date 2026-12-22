@@ -141,31 +141,60 @@ export const studioDariNaskah = (md: string | null | undefined): StudioId => {
 };
 
 /**
- * Tebakan cepat studio yang cocok untuk sebuah judul (dipakai studio sebelum proyek dibuat).
- * Sengaja hati-hati: hanya kata yang jelas menunjuk mesin/teknologi, geografi, atau tubuh. null = tidak yakin (boleh di studio mana pun
- * — AI tetap memilih kategori dari daftar studio, dan validator menolak kategori di luar studio).
+ * TEBAKAN STUDIO BERSKOR (Gelombang 0B, 2026-12-22; menggantikan aturan "satu kata kunci"). Tiap petunjuk punya bobot:
+ * 4 = pasti milik studio itu, 3 = kuat, 2 = sedang, 1 = lemah. `yakin` (dipakai memblokir proyek salah studio) hanya bila unggul jelas;
+ * selain itu paling jauh `saran` (ditampilkan, tidak memblokir). Dijaga 100+ judul uji: scripts/lib/judul-uji.ts.
  */
-export const tebakStudioJudul = (judul: string): StudioId | null => {
+const PETUNJUK: Record<StudioId, [number, string][]> = {
+  "sinematik-manekin": [
+    [4, "cara selamat|selamat (dari|kalau|saat|jika)|langkah selamat|pertolongan pertama|apa yang harus dilakukan|posisi tubuh"],
+    [3, "psikologi|inflasi|gaji|menabung|resep|gizi|penemu|tenggelamnya|asal-usul|cuan|dopamin|petir"],
+    [2, "kebiasaan|kenapa kita|kenapa orang|uang|harga|makanan|makan|minuman|nasi|padang|awet|tempe|sejarah|kisah|bahaya|sepatu"],
+    [1, "cara (?!kerja)\\S+|langit"],
+  ],
+  "bedah-mekanisme": [
+    [4, "membedah|bedah|cara kerja|mekanisme|isi dalam|di balik mesin"],
+    [3, "mesin (mobil|motor|jet|pesawat|cuci|diesel|uap)|kulkas|lift|magicom|rice cooker|eskalator|kompresor|transmisi|rem abs|microchip|mikrocip|chip|cpu|gpu|prosesor|transistor|semikonduktor|baterai|panel surya"],
+    [2, "ac|jam tangan|turbin|kecerdasan buatan|ai|wifi|wi-fi|bluetooth|gps|5g|server|robot|bagian dalam|komponen"],
+    [1, "internet|satelit"],
+  ],
+  "geografi-3d": [
+    [
+      4,
+      "tata surya|pluto|jupiter|saturnus|uranus|neptunus|merkurius|venus|mars|komet|asteroid|gerhana|voyager|galaksi|bima sakti|siang dan malam|zona waktu|garis khatulistiwa|garis tanggal|ukuran asli|point nemo|segitiga bermuda|pangea|tektonik|geopolitik|bawah laut|terusan|perbatasan|palung|ibu kota|ibukota|tanah tak bertuan|sentinel|diomede",
+    ],
+    [
+      3,
+      "negara|negara-negara|benua|kepulauan|peta|selat|samudra|samudera|gurun|pegunungan|himalaya|sahara|kutub|megathrust|jalur (pesawat|kapal|kereta)|rute|gunung tertinggi|sungai terpanjang|danau (terbesar|terdalam)|dasar laut|antartika|greenland|majapahit|kekaisaran|kerajaan|satelit buatan|di dunia|tibet|swiss",
+    ],
+    [2, "pulau|kota|provinsi|wilayah|planet|satelit|orbit|bulan|bumi|penduduk|seluas|lebih luas|terluas|jarak|terdingin|terpanas|terpanjang|terdalam|es mencair|es di kutub|sumatra|jawa|kalimantan|sulawesi|papua|jembatan"],
+    [1, "indonesia|laut|gunung|sungai|danau"],
+  ],
+  "anatomi-3d": [
+    [4, "jantung|paru|paru-paru|ginjal|lambung|usus|liver|pembuluh|sel darah|imun|kekebalan|anatomi|perutmu|tubuhmu|pencernaan|merokok|perokok|begadang|diabetes|kanker|stroke"],
+    [3, "tubuh|organ|tulang|otot|saraf|darah|virus|bakteri|penyakit|rokok|dehidrasi|hipotermia|sel tubuh"],
+    [2, "perut|kulit|gigi|mata|telinga|obat|kerangka"],
+  ],
+  "explainer-dokumenter": [
+    [4, "korupsi|koruptor|pembunuhan|penculikan|perampokan|penipuan|skandal|pemilu|pilkada|teori konspirasi|startup|kemiskinan|kasus"],
+    [3, "berita|politik|dpr|brand|merek|perusahaan|bangkrut|hilangnya|menghilang|presiden|menteri|demonstrasi|pemerintah"],
+    [2, "misteri|misterius|belum terpecahkan|rakyat|demo"],
+  ],
+};
+const POLA_STUDIO = Object.fromEntries(Object.entries(PETUNJUK).map(([id, xs]) => [id, xs.map(([b, p]) => [b, new RegExp(` (${p})(nya)?(?= )`, "g")] as [number, RegExp])])) as Record<StudioId, [number, RegExp][]>;
+
+export type TebakanStudio = { yakin: StudioId | null; saran: StudioId | null; skor: Record<StudioId, number> };
+export const nilaiStudioJudul = (judul: string): TebakanStudio => {
   // format (mitos / what if) TIDAK menentukan studio (pemilik 2026-12-17): yang dilihat hanya TOPIK judul
   const j = topikJudul(judul);
-  const bedah =
-    / (membedah|bedah|cara kerja|mekanisme|di balik mesin|isi dalam|bagian dalam|komponen|mesin (mobil|motor|jet|pesawat|cuci|diesel|uap)|kulkas|ac|lift|jam tangan|magicom|rice cooker|eskalator|kompresor|transmisi|rem abs|turbin|microchip|mikrocip|chip|cpu|gpu|prosesor|transistor|semikonduktor|kecerdasan buatan|ai|internet|wifi|wi-fi|bluetooth|satelit|gps|5g|server|baterai lithium|panel surya|robot) /;
-  const geo =
-    / (negara|negara-negara|kota|ibu kota|ibukota|benua|perbatasan|pulau|kepulauan|peta|garis khatulistiwa|garis tanggal|zona waktu|samudra|samudera|selat|terusan|gurun|pegunungan|gunung tertinggi|sungai terpanjang|danau terbesar|provinsi|wilayah|ukuran asli|jalur pesawat|jalur kapal) /;
-  // tanda Sinematik: cara melakukan/selamat (bukan "cara kerja"), tubuh & kesehatan, kebiasaan, uang, makanan, sejarah
-  const sine =
-    / (cara (?!kerja)\S+|selamat|bahaya|pertolongan|apa yang harus dilakukan|posisi tubuh|kebiasaan|psikologi|kenapa kita|uang|inflasi|harga|gaji|makanan|makan|minuman|gizi|nasi|sejarah|kisah|asal-usul|tenggelamnya|penemu) /;
-  // tanda Anatomi 3D (2026-12-17): organ, penyakit, efek ke tubuh
-  const anat =
-    / (tubuh|jantung|paru|paru-paru|organ|ginjal|lambung|usus|liver|tulang|kerangka|otot|saraf|darah|pembuluh|sel darah|virus|bakteri|imun|kekebalan|penyakit|kanker|diabetes|stroke|obat|rokok|merokok|begadang|dehidrasi|hipotermia|kulit|gigi|mata|telinga|perut|perutmu|tubuhmu|pencernaan|anatomi) /;
-  // tanda 3D Explainer Documentary (2026-12-18): berita, politik, kasus, misteri, brand & tokoh
-  const dok =
-    / (berita|politik|pemilu|pilkada|dpr|korupsi|koruptor|kasus|pembunuhan|penculikan|perampokan|penipuan|skandal|misteri|misterius|hilangnya|menghilang|teori konspirasi|brand|merek|perusahaan|startup|bangkrut|kemiskinan|rakyat|pemerintah|presiden|menteri|demo|demonstrasi) /;
-  const hits = [sine.test(j) && "sinematik-manekin", bedah.test(j) && "bedah-mekanisme", geo.test(j) && "geografi-3d", anat.test(j) && "anatomi-3d", dok.test(j) && "explainer-dokumenter"].filter(Boolean) as StudioId[];
-  if (hits.length === 1) return hits[0];
-  // tubuh vs Sinematik (2026-12-17): kata tubuh/organ lebih spesifik ("Bahaya Merokok", "Nasi di Perutmu" → Anatomi 3D),
-  // kecuali judulnya jelas cara selamat / pertolongan (How to & Survival)
-  if (hits.length === 2 && hits.includes("anatomi-3d") && hits.includes("sinematik-manekin"))
-    return / (selamat|pertolongan|posisi tubuh|apa yang harus dilakukan|cara (?!kerja)\S+) /.test(j) ? "sinematik-manekin" : "anatomi-3d";
-  return null;
+  const skor = Object.fromEntries(STUDIO_IDS.map((id) => [id, POLA_STUDIO[id].reduce((m, [b, p]) => m + b * new Set(j.match(p) ?? []).size, 0)])) as Record<StudioId, number>;
+  // cara menyelamatkan diri selalu How to & Survival, walau menyebut lift/mobil/tsunami/tubuh
+  if (/ (cara selamat|langkah selamat|selamat (dari|kalau|saat|jika)|pertolongan pertama|apa yang harus dilakukan) /.test(j)) return { yakin: "sinematik-manekin", saran: null, skor };
+  const urut = [...STUDIO_IDS].sort((a, b) => skor[b] - skor[a]);
+  const [a, b] = urut;
+  const beda = skor[a] - skor[b];
+  if (skor[a] >= 3 && beda >= 2) return { yakin: a, saran: null, skor };
+  return { yakin: null, saran: skor[a] >= 2 && beda >= 1 ? a : null, skor };
 };
+/** studio yang PASTI cocok (dipakai memblokir proyek salah studio); null = tidak yakin */
+export const tebakStudioJudul = (judul: string): StudioId | null => nilaiStudioJudul(judul).yakin;

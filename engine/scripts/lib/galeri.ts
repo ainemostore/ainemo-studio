@@ -13,7 +13,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSyn
 import { join, relative } from "node:path";
 import { ENGINE, ROOT } from "./paths.ts";
 import { SEMUA_ANDALAN, paramsAndalan } from "../../src/scene/buku-visual.ts";
-import { analyzeCoverage } from "./coverage.ts";
+import { analyzeCoverage, batasKosong } from "./coverage.ts";
 
 export const GALERI_DIR = join(ROOT, "docs", "galeri-geo");
 const KINI = join(GALERI_DIR, "kini");
@@ -24,8 +24,8 @@ export const TITIK_GALERI = [0.15, 0.5, 0.88];
 export const DETIK_GALERI = 6;
 /** batas kemiripan dengan acuan: SSIM ≥ 0,985 di semua titik = "sama" */
 export const SSIM_SAMA = 0.985;
-/** sel kosong maks. (aturan layar penuh, sama dengan render) */
-const MAX_KOSONG = 8;
+/** sel kosong maks. (aturan layar penuh, sama dengan render; Mesin Langit = mode angkasa) */
+const maksKosong = (templat: string) => batasKosong(templat);
 
 export type StatusItem = "baru" | "sama" | "berubah" | "masalah";
 export type ItemGaleri = { kategori: string; nama: string; templat: string; status: StatusItem; ssim: number[]; qa: string[]; kosong: number[]; video: boolean; at: string };
@@ -85,10 +85,10 @@ export const ssim = (a: string, b: string) => {
 /** catat hasil satu andalan setelah still (dan klip) dirender */
 export const nilaiItem = (g: Galeri, id: string, kategori: string, nama: string, templat: string, qa: string[], video: boolean) => {
   const n = TITIK_GALERI.length;
-  const kosong = Array.from({ length: n }, (_, i) => (existsSync(fileKini(id, i)) ? analyzeCoverage(fileKini(id, i)).blankCells : 999));
+  const kosong = Array.from({ length: n }, (_, i) => (existsSync(fileKini(id, i)) ? analyzeCoverage(fileKini(id, i), { geo: true }).blankCells : 999));
   const adaAcuan = Array.from({ length: n }, (_, i) => existsSync(fileAcuan(id, i))).every(Boolean) && !!g.disetujui[id];
   const s = adaAcuan && g.disetujui[id].skala === g.skala ? Array.from({ length: n }, (_, i) => Math.round(ssim(fileKini(id, i), fileAcuan(id, i)) * 10000) / 10000) : [];
-  const status: StatusItem = qa.length || kosong.some((k) => k > MAX_KOSONG) ? "masalah" : !s.length ? "baru" : s.every((x) => x >= SSIM_SAMA) ? "sama" : "berubah";
+  const status: StatusItem = qa.length || kosong.some((k) => k > maksKosong(templat)) ? "masalah" : !s.length ? "baru" : s.every((x) => x >= SSIM_SAMA) ? "sama" : "berubah";
   g.item[id] = { kategori, nama, templat, status, ssim: s, qa, kosong, video, at: new Date().toISOString() };
   return g.item[id];
 };
@@ -110,7 +110,7 @@ export const setujuiGaleri = (ids: string[] | "semua") => {
   for (const id of target) {
     const it = g.item[id];
     if (!it) throw new Error(`andalan "${id}" belum dirender di galeri`);
-    if (it.status === "masalah") throw new Error(`andalan "${id}" masih bermasalah (${[...it.qa, ...it.kosong.filter((k) => k > MAX_KOSONG).map((k) => `${k} sel kosong`)].join("; ")}) — perbaiki mesinnya dulu, tidak bisa disetujui`);
+    if (it.status === "masalah") throw new Error(`andalan "${id}" masih bermasalah (${[...it.qa, ...it.kosong.filter((k) => k > maksKosong(it.templat)).map((k) => `${k} sel kosong`)].join("; ")}) — perbaiki mesinnya dulu, tidak bisa disetujui`);
     for (let i = 0; i < TITIK_GALERI.length; i++) copyFileSync(fileKini(id, i), fileAcuan(id, i));
     if (existsSync(videoKini(id))) copyFileSync(videoKini(id), join(ACUAN, `${id}.mp4`));
     g.disetujui[id] = { at: new Date().toISOString(), mesin: g.mesin, skala: g.skala };

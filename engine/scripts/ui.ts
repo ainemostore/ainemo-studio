@@ -17,8 +17,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { basename, extname, join, resolve, sep } from "node:path";
 import { CATEGORIES, CATEGORY_NAMES, SET_NAMES, STYLES, VIDEO } from "../src/scene/catalog.ts";
 import { projectSchema, tailSec, type CaptionWord } from "../src/scene/schema.ts";
-import { ANDALAN_DIMENSI } from "../src/scene/buku-visual.ts";
-import { isStudio, STUDIOS, studioDariNaskah, tebakStudioJudul, type StudioId } from "../src/scene/studios.ts";
+import { ANDALAN_DIMENSI, PANDUAN_KATEGORI } from "../src/scene/buku-visual.ts";
+import { isStudio, STUDIOS, nilaiStudioJudul, studioDariNaskah, type StudioId } from "../src/scene/studios.ts";
 import { FORMAT_IDS, FORMATS, formatDariNaskah, isFormat, tebakFormatJudul, type FormatId } from "../src/scene/format.ts";
 import { resolveProject } from "../src/scene/timing.ts";
 import { narrationText, readNarration } from "./lib/captions.ts";
@@ -998,7 +998,7 @@ const ATURAN_STORYBOARD =
 const ATURAN_GEO = [
   "STUDIO GEOGRAFI 3D MAPS (v7 Perspektif Dunia Nyata 3D, Gimbal Pro, & Arsitektur Hibrida Kustom per Topik untuk SEMUA " + JML_KAT_GEO + " kategori, keputusan pemilik 2026-12-21, WAJIB bila script.md berisi '- Style video: geografi-3d'):",
   "(M) MESIN LANGIT (kategori ke-7 Antariksa & Tata Surya, pemilik 2026-12-22): untuk planet/orbit/Bulan/Matahari/galaksi pakai andalan ant-planet-dekat (benda), ant-deret-ukuran (benda 2–5, ukuran asli), ant-orbit (sorot, sampai, tanggal), ant-zoom-kosmik (sampai: galaksi|tatasurya) — juga boleh lintas kategori Geografi. Benda: Matahari, Merkurius, Venus, Bumi, Bulan, Mars, Jupiter, Saturnus, Uranus, Neptunus, Pluto, Charon; tiap benda di benda/sorot WAJIB disebut di kalimat adegan itu. Luas negara vs benda langit: params.tempel {\"Pluto\":\"Rusia\"} (siluet negara asli ukuran sebenarnya). Jarak orbit dipadatkan — jangan dipakai membandingkan jarak tanpa narasi menyebutnya. Gerhana matahari (tahap 2): WAJIB jalankan `npm run ainemo -- gerhana-data <YYYY-MM-DD>` dulu, lalu ant-gerhana-jalur (globe, dari/sampai HH:MM UT, zoom, sorot, kota), ant-gerhana-peta (jalur utuh), ant-gerhana-langit (momen lengkap|total|masuk|sebagian). Bumi–Bulan–Matahari: ant-siang-malam (waktu UT, jam, fokus, kota), ant-musim (dari/sampai, tandai, dekat), ant-fase-bulan (fase, belahan: Indonesia = khatulistiwa), ant-iss (orbit, mulai; ilustratif). Menjelajah (tahap 3): ant-terbang-planet (benda, dari/ke fitur Mars: olympus-mons/valles-marineris/hellas/gale/jezero/tharsis, fitur), ant-kawah (kawah chicxulub/vredefort/sudbury/popigai/manicouagan/barringer, momen tumbukan|sekarang), ant-komet (benda halley/hale-bopp/encke/ceres/vesta, dari/sampai), ant-wahana (wahana voyager-1/voyager-2/new-horizons atau singgah). Detail: styles/geografi-3d/STYLE.md bagian MESIN LANGIT.",
-  "(0) WAJIB baca & ikuti kitab khusus `.claude/skills/geografi-3d-nyata/SKILL.md` dan `styles/geografi-3d/STYLE.md` VERSI 7 sebelum menyusun Catatan visual / scene.json. HARAM mengisi `params.pembanding` (Burj Khalifa/Eiffel/Monas/Titanic/Pesawat) kecuali narasi adegan itu benar-benar menyebutnya secara eksplisit. Selalu isi `bioma` (`es`/`gunung`/`tropis`/`gurun`/`vulkanik`/`sejarah`/`laut`) sesuai lokasi asli (termasuk pada `terbang-bumi`), **HARAM menyalakan garis panjang rute (`tampilRute: true` / `rt-terbang-rendah`) bila narasi adegan tidak membahas jarak, rute, batas, jalur, terusan, atau jalan** (dijaga deteksi naskah otomatis `narasiButuhGarisRute` di validator & mesin render), **TANPA judul header overlay** (`HUD_HEADER = false` — di header atas layar HANYA logo brand; tampilkan angka/lokasi lewat label 3D mistar/pin/bendera di dalam adegan), jangan isi tahun di `dim-waktu` bila narasi tidak menyebut tahun, dan untuk `[LUAS]` wajib isi `negara` (poligon asli bumi di `banding-luas`, bukan balok angka).",
+  "(0) WAJIB baca `styles/geografi-3d/STYLE.md` (inti), file kategori proyek, dan `.claude/skills/geografi-3d-nyata/SKILL.md` sebelum menyusun Catatan visual / scene.json. HARAM mengisi `params.pembanding` (Burj Khalifa/Eiffel/Monas/Titanic/Pesawat) kecuali narasi adegan itu benar-benar menyebutnya secara eksplisit. Selalu isi `bioma` (`es`/`gunung`/`tropis`/`gurun`/`vulkanik`/`sejarah`/`laut`) sesuai lokasi asli (termasuk pada `terbang-bumi`), **HARAM menyalakan garis panjang rute (`tampilRute: true` / `rt-terbang-rendah`) bila narasi adegan tidak membahas jarak, rute, batas, jalur, terusan, atau jalan** (dijaga deteksi naskah otomatis `narasiButuhGarisRute` di validator & mesin render), **TANPA judul header overlay** (`HUD_HEADER = false` — di header atas layar HANYA logo brand; tampilkan angka/lokasi lewat label 3D mistar/pin/bendera di dalam adegan), jangan isi tahun di `dim-waktu` bila narasi tidak menyebut tahun, dan untuk `[LUAS]` wajib isi `negara` (poligon asli bumi di `banding-luas`, bukan balok angka).",
   "(1) ARSITEKTUR HIBRIDA KUSTOM PER TOPIK & ANTI-MONOTON (v7): rakit scene.json dari paduan ADEGAN ANDALAN Buku Visual kategori proyek + 11 ANDALAN DIMENSI SPASIAL lintas-kategori (dim-jarak-peta untuk jarak antar kota/negara/benua di peta satelit nyata, dim-kedalaman, dim-jurang, dim-ketinggian, dim-lempeng, dim-lebar, dim-jarak KHUSUS bentang alam fisik pegunungan/sungai/retakan, dim-luas, dim-arus, dim-iklim, dim-waktu di src/scene/buku-visual.ts; panduan .claude/skills/geografi-3d-nyata/SKILL.md, styles/geografi-3d/STYLE.md & .claude/skills/ainemo/references/geografi-3d.md) + **ADEGAN 3D KUSTOM UNIK SEKALI-PAKAI** (`engine/src/cinematic/pribadi/<slug>.tsx`, daftarkan di `pribadi/index.tsx` `PRIVATE_SCENES`, tandai `\"params\": {\"andalan\": \"kustom\"}`). **BATAS KERAS ANTI-MONOTON:** satu mode templat dimensi (`potongan-vertikal:kedalaman`, `potongan-vertikal:jurang`, `ukur-bentang:jarak`, `dinamika-peta:waktu`, dll.) **MAKSIMAL 2× dalam 1 video** (`MAKS_DIMENSI_PER_VIDEO = 2`, ditolak validator jika ≥ 3×) agar tidak pernah terasa seperti cetakan yang sama lintas topik! Seluruh kode di `pribadi/<slug>.tsx` otomatis dihapus bersih oleh `clean <slug> --yes` saat video final.",
   "(2) WAJIB LOGIKA DIMENSI SPASIAL (v7): di ## Catatan visual tiap kalimat diberi tag dimensi ([JARAK_PETA]/[KEDALAMAN]/[JURANG]/[KETINGGIAN]/[LAPISAN_LEMPENG]/[LEBAR]/[JARAK]/[LUAS]/[ARUS_ALIRAN]/[IKLIM_SUHU]/[PERUBAHAN_WAKTU]/[LETAK]/[DATA]). **ATURAN KERAS JARAK KOTA/NEGARA:** untuk jarak antar kota, antar negara, antar pulau, atau ujung-ke-ujung wilayah (mis. Sabang–Merauke, London–Istanbul), WAJIB pakai `dim-jarak-peta` (`rute` bingkai penuh 1 frame titik 0→akhir + garis MERAH putus-putus `#ff3b4e` + label `<LabelJarak3D>` menempel lengket di tengah busur + `nilai` & `satuan`) — HARAM memakai `dim-jarak` (gunung prosedural), HARAM memotong titik awal/akhir keluar frame, dan HARAM kamera patah-patah/snap! Di adegan peta kustom (`pribadi/<slug>.tsx`), jarak antar kota juga wajib bingkai penuh 1 frame, memakai `<LabelJarak3D>` dari `./gaya-geo.tsx` agar label tidak berpindah menjauh dari garisnya, dan kamera 100% kontinu mulus (dijaga otomatis oleh `periksaLonjakanKamera`). DILARANG juga menempelkan peta datar polos untuk kalimat kedalaman/jurang/ketinggian gunung/lempeng/lebar/perbandingan luas/arus/suhu ekstrem/perubahan waktu.",
   "(3) Pemeriksa wajib (validate/still/storyboard/render menolak): logika dimensi narasi ↔ templat cocok; larangan `dim-jarak` gunung prosedural untuk jarak antar kota/negara (`dim-jarak-peta` wajib); **0 garis putih pada negara 3D yang diwarnai (`GARIS_PUTIH_NEGARA = false`, di adegan kustom wajib pakai `bahanNegara3D(warnaHex)` dari `./geo.tsx` dan HARAM `<lineSegments>` outline putih!)**; anti-monoton templat dimensi ≤ 2×/video; kode khusus liar tanpa `\"andalan\": \"kustom\"` ditolak; larangan pembanding asing tanpa disebut narasi; larangan pipa/garis abstrak untuk narasi pegunungan nongol/muncul; negara/wilayah yang tampil wajib disebut di narasi adegan itu; globe mengisi ≥ 80 % tinggi layar dan maks. 25 % durasi; templat sama maks. 2× berturut-turut; tepi peta/kutub/langit tidak boleh terlihat; wilayah harus muat (globe besar / peta 9:16). Perbaiki scene.json sampai bersih; jangan diakali dan jangan memakai --force.",
@@ -1016,7 +1016,6 @@ const SYSTEM_BASE = [
   "Karakter tambahan/lain (ibu-ibu, bapak-bapak, warga, penjual, pembeli, petugas, pejabat, presiden, kerumunan) wajib dipisahkan dan memakai <Kapsul jenis=bapak|ibu|cowok|cewek> sesuai gender & umur, tampil beda dari tokoh utama; gerak memakai pustaka gerak yang sudah di-ACC (rangka sama).",
   "Style video proyek tercatat di script.md ('- Style video: <id>', kosong = sinematik-manekin): sebelum menyusun storyboard/adegan, baca styles/<id>/STYLE.md dan ikuti; jangan mencampur style.",
   ATURAN_STORYBOARD,
-  ATURAN_GEO,
   "Jangan pernah memakai --force, jangan menghapus file, jangan menjalankan perintah clean. Bila cek layar penuh menolak adegan yang memang sengaja gelap, berhenti dan sebutkan adegannya di ringkasan: pemilik punya tombol 'Render paksa' di studio.",
   "Balas pemilik dalam bahasa Indonesia.",
   "Pesan akhirmu tampil di studio: tulis ringkasan singkat (apa yang dikerjakan, hasilnya, dan apa yang perlu pemilik lakukan",
@@ -1039,6 +1038,22 @@ const AGY_SYSTEM = [
   "Perintah hapus (rm/del/Remove-Item), --force, clean, dan membaca engine/.secrets.json atau kit/keys diblokir — jangan dicoba.",
   "Bila sebuah aksi ditolak izinnya, cari cara lain dengan alat yang diizinkan dan sebutkan di ringkasan.",
 ].join(" ");
+
+/**
+ * Aturan khusus studio proyek (Gelombang 0B, 2026-12-22): aturan Geografi (±10 ribu karakter) hanya dikirim ke proyek Geografi, dulu ke
+ * kelima studio. Ditambah nama SATU file panduan kategori proyek supaya AI tidak membaca semuanya.
+ */
+const aturanStudio = (slug: string): string => {
+  try {
+    const md = readFileSync(proj(slug).script, "utf8");
+    if (studioDariNaskah(md) !== "geografi-3d") return "";
+    const kat = /^- Kategori:\s*(.+?)\s*$/m.exec(md)?.[1] ?? "";
+    const file = PANDUAN_KATEGORI[kat];
+    return ` ${ATURAN_GEO} PANDUAN KATEGORI PROYEK INI: ${file ? `baca HANYA styles/geografi-3d/kategori/${file}.md (${kat})` : `pilih kategori dulu, lalu baca satu file di styles/geografi-3d/kategori/ (${Object.entries(PANDUAN_KATEGORI).map(([k, f]) => `${k} → ${f}.md`).join("; ")})`}; styles/geografi-3d/dimensi.md hanya bila memakai dim-*; RIWAYAT.md dan file kategori lain tidak perlu dibaca.`;
+  } catch {
+    return "";
+  }
+};
 
 /* izin Antigravity: CLI ini hanya membaca ~/.gemini/antigravity-cli/settings.json (tidak ada file izin per proyek).
    Studio menambahkan aturan di bawah tanpa menghapus aturan milik pengguna (cadangan: settings.json.sebelum-ainemo).
@@ -1366,12 +1381,12 @@ const startClaude = (task: string, slug: string, b: Record<string, unknown>, for
   let args: string[];
   if (eng === "claude") {
     bin = CLAUDE_BIN!;
-    args = ["-p", "--output-format", "stream-json", "--verbose", "--settings", JSON.stringify({ outputStyle: "default" }), "--allowedTools", ...CLAUDE_TOOLS, "--append-system-prompt", CLAUDE_SYSTEM];
+    args = ["-p", "--output-format", "stream-json", "--verbose", "--settings", JSON.stringify({ outputStyle: "default" }), "--allowedTools", ...CLAUDE_TOOLS, "--append-system-prompt", CLAUDE_SYSTEM + aturanStudio(slug)];
     if (st.sessionId) args.push("--resume", st.sessionId);
   } else {
     bin = AGY_BIN!;
     // tanpa --dangerously-skip-permissions: izin diatur lewat settings.json (ensureAgyPermissions)
-    args = ["-p", `${AGY_SYSTEM}\n\n[Tugas]\n${prompt}`, "--output-format", "stream-json"];
+    args = ["-p", `${AGY_SYSTEM}${aturanStudio(slug)}\n\n[Tugas]\n${prompt}`, "--output-format", "stream-json"];
     if (st.agyConversation) args.push("--conversation", st.agyConversation);
   }
   // variabel sesi Claude lain (mis. bila studio dijalankan dari dalam Claude Code) jangan ikut diwariskan
@@ -2722,7 +2737,10 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
     if (isStudio(b.style) && si0.styles.some((x) => x.id === b.style && x.status === "belum-dipasang"))
       return fail(res, 403, `paket gaya ${STUDIOS[b.style].nama} belum dipasang — ⚙ Pengaturan → Paket gaya → Pasang paket`);
     const studio: StudioId = isStudio(b.style) && si0.styles.some((x) => x.id === b.style && !x.status) ? b.style : (si0.default as StudioId);
-    const cocok = tebakStudioJudul(title);
+    const tebakan = nilaiStudioJudul(title);
+    const cocok = tebakan.yakin;
+    // ragu = hanya saran di toast, proyek tetap dibuat (Gelombang 0B, 2026-12-22)
+    const saranStudio = tebakan.saran && tebakan.saran !== studio ? STUDIOS[tebakan.saran].nama : null;
     if (cocok && cocok !== studio && si0.styles.some((x) => x.id === cocok && !x.status))
       return send(res, 409, { error: `Judul ini cocok untuk studio ${STUDIOS[cocok].nama}`, salahStudio: cocok, studio });
     if (!auto && !(STUDIOS[studio].kategori as string[]).includes(String(b.category))) return fail(res, 400, `kategori "${String(b.category)}" bukan milik studio ${STUDIOS[studio].nama}`);
@@ -2743,10 +2761,10 @@ const route = async (req: IncomingMessage, res: ServerResponse) => {
     const payload = { title, duration, category: auto ? "auto" : category, placeholder: category, bahasa, alur, style, format, formatAuto, notes: notesTxt };
     if (harusAntre()) {
       const q = antrekan({ jenis: "claude", slug, judul: title, task: "naskah", body: payload });
-      return send(res, 200, { slug, antre: true, posisi: q.posisi, item: q.item });
+      return send(res, 200, { slug, antre: true, posisi: q.posisi, item: q.item, saranStudio });
     }
     startClaude("naskah", slug, payload);
-    return send(res, 200, { slug, antre: false });
+    return send(res, 200, { slug, antre: false, saranStudio });
   }
 
   // sudah punya MP3: unggah suara → proyek sementara → transkripsi oleh kode (## Narasi apa adanya) → satu tugas AI (atau masuk antrean otomatis bila sibuk)

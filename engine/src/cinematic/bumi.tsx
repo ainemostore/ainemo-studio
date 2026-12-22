@@ -12,13 +12,14 @@ import { lookGelap } from "./look-geo.ts";
 import React, { useEffect, useMemo, useState } from "react";
 import { cancelRender, continueRender, delayRender, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import * as THREE from "three";
-import { bboxOf, demPath, demTilesKotak, lat2ty, lon2tx, tengahNegara, type Box, type Negara } from "./geo-core.ts";
+import { bboxOf, demPath, demTilesKotak, lat2ty, lon2tx, poligonUtuh, tengahNegara, type Box, type Negara } from "./geo-core.ts";
 import { bahanNegara3D, borderGeo, extrude, GARIS_PUTIH_NEGARA, load, lonLatVec, shapesOf, worldProj, type Proj } from "./geo.tsx";
 export { GARIS_PUTIH_NEGARA };
 import { glowTex } from "./look.ts";
 import { ATMO_BIOMA_MEDAN, BUMI_FILES, RAMP_BIOMA_MEDAN, rampWarna, riakTex, satSampler, warnaLaut, teksturLaut, type BiomaMedan } from "./citra-bumi.ts";
 import { texReliefDetail } from "./geo-skala.tsx";
 import { LabelNegara, TitikPin } from "./gaya-geo.tsx";
+import { BenderaBola, NegaraBendera, punyaBendera, useKemajuan } from "./bendera-negara.tsx";
 import { qaSekali, useSutradara } from "./sutradara.tsx";
 import { temaById } from "../scene/buku-visual.ts";
 
@@ -722,7 +723,9 @@ export const LabelLokasi: React.FC<{ at: THREE.Vector3; nama: string; sub: strin
 
 // ------------------------------------------------------------------ pengganti templat lama (Geografi v2, 2026-12-17)
 type NegaraG = { a3: string; n: string; g: number[][][][]; id?: string; lx?: number; ly?: number };
-const MATAHARI_GLOBE = new THREE.Vector3(-0.9, 0.3, 0.32).normalize();
+// 2026-12-22 (Gelombang 0B): Matahari lebih ke depan agar negara di sisi timur globe terbaca; dulu ±1/3 bola hitam pekat di Look A dan
+// storyboard globe (Indonesia, Australia, Jakarta–Tokyo) ditolak "layar kosong"
+const MATAHARI_GLOBE = new THREE.Vector3(-0.66, 0.34, 0.67).normalize();
 
 /** lapisan sorot di atas globe foto: negara disorot (emas), warna data, batas negara tipis */
 const sorotTexCache = new Map<string, THREE.CanvasTexture>();
@@ -804,13 +807,20 @@ export const GlobeFoto: React.FC<{
   muncul?: number;
   /** titik (lon/lat) yang WAJIB utuh di layar — pemeriksa "terpotong" di globe besar (pemilik 2026-12-17) */
   periksa?: { lon: number; lat: number }[];
+  /** false = isi warna + nama (kerajaan lama, kelompok) */
+  bendera?: boolean;
+  /** pengawas negara utuh & di tengah (mati saat kamera sengaja menukik) */
+  jaga?: boolean;
   children?: React.ReactNode;
-}> = ({ negara, sorot, fokus, putar, titik = [], accent, radius = 2, warna, angkat = 0.12, warnaSorot, label = true, labelEkstra = [], muncul = 1, periksa, children }) => {
+}> = ({ negara, sorot, fokus, putar, titik = [], accent, radius = 2, warna, angkat = 0.12, warnaSorot, label = true, labelEkstra = [], muncul = 1, periksa, bendera = true, jaga = true, children }) => {
+  const maju = useKemajuan(0.1);
+  const berbendera = useMemo(() => (bendera ? sorot.filter((x) => punyaBendera(x.a3)) : []), [sorot, bendera]);
+  const polos = useMemo(() => (berbendera.length ? sorot.filter((x) => !berbendera.includes(x)) : sorot), [sorot, berbendera]);
   const tex = useBumiTex();
   const t = useCurrentFrameSec();
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const { dur: durAdegan, id: idAdegan = "?" } = useSutradara();
-  const over = useMemo(() => new THREE.MeshBasicMaterial({ map: sorotTex(negara, sorot, accent, warna, warnaSorot), transparent: true, depthWrite: false, toneMapped: true }), [negara, sorot, accent, warna, warnaSorot]);
+  const over = useMemo(() => new THREE.MeshBasicMaterial({ map: sorotTex(berbendera.length ? negara.filter((x) => !berbendera.includes(x)) : negara, polos, accent, warna, warnaSorot), transparent: true, depthWrite: false, toneMapped: true }), [negara, polos, berbendera, accent, warna, warnaSorot]);
   const pin = useMemo(() => new THREE.MeshBasicMaterial({ color: "#fff4d6" }), []);
   const glow = useMemo(() => new THREE.SpriteMaterial({ map: glowTex(), color: accent, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }), [accent]);
   // rumus rotasi sama dengan GlobeNegara lama (adegan lama tetap membidik tempat yang sama)
@@ -849,11 +859,12 @@ export const GlobeFoto: React.FC<{
       <mesh material={over} renderOrder={5}>
         <sphereGeometry args={[radius * 1.0035, 160, 112]} />
       </mesh>
+      {berbendera.length ? <BenderaBola xs={berbendera.map((x) => ({ x: x as never, warna: accent }))} R={radius} bendera={maju.bendera} tepi={maju.tepi} jaga={jaga} /> : null}
       {titik.map((p, i) => (
         <TitikPin key={i} at={lonLatVec(p.lon, p.lat, radius * 1.01)} k={hadap(p.lon, p.lat) * muncul} t={t + i * 0.3} px={22} />
       ))}
       {label
-        ? sorot.map((x, i) => {
+        ? polos.map((x, i) => {
             const c = tengahNegara(x.g);
             return <LabelNegara key={`l${i}`} at={lonLatVec(c.lon, c.lat, radius * 1.02)} nama={x.id ?? x.n} warna={warnaSorot?.[x.a3] ?? accent} a3={x.a3} k={hadap(c.lon, c.lat) * muncul} />;
           })
@@ -874,7 +885,7 @@ const useCurrentFrameSec = () => {
 };
 
 /** PETA DUNIA FOTO SATELIT pengganti PetaDunia (props sama): citra Bumi berelief + negara disorot 3D 2-nada bersih (0 garis putih) */
-export const PetaSatelit: React.FC<{ negara: NegaraG[]; sorot: NegaraG[]; naik: number; accent: string; proj?: Proj; mercator?: boolean; warnaSorot?: Record<string, string>; label?: boolean; kecualiBatas?: NegaraG[] }> = ({
+export const PetaSatelit: React.FC<{ negara: NegaraG[]; sorot: NegaraG[]; naik: number; accent: string; proj?: Proj; mercator?: boolean; warnaSorot?: Record<string, string>; label?: boolean; kecualiBatas?: NegaraG[]; /** false = keping warna + nama (kerajaan lama) */ bendera?: boolean }> = ({
   negara,
   sorot,
   naik,
@@ -884,7 +895,9 @@ export const PetaSatelit: React.FC<{ negara: NegaraG[]; sorot: NegaraG[]; naik: 
   warnaSorot,
   label = true,
   kecualiBatas,
+  bendera = true,
 }) => {
+  const maju = useKemajuan(0.45);
   const tex = useBumiTex();
   const warnaPeta = temaById(useSutradara().rencana?.tema)?.peta ?? "#f4f0e8";
   const peta = useMemo(() => {
@@ -914,7 +927,7 @@ export const PetaSatelit: React.FC<{ negara: NegaraG[]; sorot: NegaraG[]; naik: 
     const excl = new Set([...sorot, ...(kecualiBatas ?? [])].map((x) => x.a3 + x.n));
     return borderGeo(negara.filter((x) => !excl.has(x.a3 + x.n)).map((x) => x.g), proj, 0.008);
   }, [negara, sorot, exclKey, proj]); // eslint-disable-line react-hooks/exhaustive-deps
-  const hi = useMemo(() => negara.filter((x) => set.has(x.a3 + x.n)).map((x) => ({ x, fill: extrude(shapesOf(x.g, proj), 0.07) })), [negara, sorot, proj]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hi = useMemo(() => negara.filter((x) => set.has(x.a3 + x.n)).map((x) => ({ x, fill: extrude(shapesOf(poligonUtuh(x), proj), 0.07) })), [negara, sorot, proj]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!peta || !mats.peta) return null;
   return (
     <group>
@@ -922,7 +935,9 @@ export const PetaSatelit: React.FC<{ negara: NegaraG[]; sorot: NegaraG[]; naik: 
           atas/bawah dicerminkan (Sutradara menjaga kamera tidak melewati kutub) — kamera Sutradara boleh melihat jauh tanpa tepi peta/angkasa kosong */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.004, -peta.cy * K]} material={mats.peta} geometry={petaLuas(peta.w * K, peta.h * K)} receiveShadow />
       <lineSegments geometry={borders} material={mats.batas} />
-      {hi.map((h, i) => (
+      {hi.map((h, i) => bendera && punyaBendera(h.x.a3) ? (
+        <NegaraBendera key={`b${i}`} x={h.x as never} geo={h.fill} P={proj} tinggi={0.022} skalaGeo={Math.max(0.02, 0.31 * Math.min(1, naik))} naik={Math.min(1, Math.max(0.02, naik))} bendera={maju.bendera} tepi={maju.tepi} />
+      ) : (
         <group key={i} scale={[1, Math.max(0.02, naik < 1 ? naik * (1 + 0.35 * Math.sin(Math.PI * naik)) : 1), 1]}>
           <mesh geometry={h.fill} material={mats.hiPer[h.x.a3] ?? mats.hi} castShadow />
         </group>
@@ -930,6 +945,7 @@ export const PetaSatelit: React.FC<{ negara: NegaraG[]; sorot: NegaraG[]; naik: 
       {label
         ? hi.map((h, i) => {
             const x = h.x;
+            if (bendera && punyaBendera(x.a3)) return null;
             const c = tengahNegara(x.g);
             const [px, py] = proj(c.lon, c.lat);
             return <LabelNegara key={`l${i}`} at={[px, 0.06 * naik + 0.02, -py]} nama={x.id ?? x.n} warna={warnaSorot?.[x.a3] ?? accent} a3={x.a3} k={naik} />;

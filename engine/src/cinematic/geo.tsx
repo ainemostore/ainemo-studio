@@ -18,7 +18,8 @@ import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { bboxOf, cariNegara, DEM_CREDIT, demPath, demTiles, intiNegara, lat2ty, lon2tx, satBox, satPath, satTiles, tengahNegara, viewBox, type Negara } from "./geo-core.ts";
-import { LabelNegara, pilihTersebar, SebaranIkon, TitikPin, type SebaranOpt } from "./gaya-geo.tsx";
+import { daftarkanNama, LabelNegara, pilihTersebar, SebaranIkon, TitikPin, type SebaranOpt } from "./gaya-geo.tsx";
+import { GarisTepi, gambarBenderaBola, JagaUtuh, punyaBendera, ruasTepi, titikJaga, useKemajuan } from "./bendera-negara.tsx";
 import { ramp } from "./look.ts";
 
 export { bboxOf, cariNegara, DEM_CREDIT, intiNegara, viewBox, type Negara };
@@ -39,7 +40,9 @@ export const load = (f: GeoFile) => {
         try {
           const r = await fetch(staticFile(`geo/${f}.json`));
           if (!r.ok) throw new Error(`data peta geo/${f}.json belum ada — jalankan: npm run ainemo -- geo-data`);
-          return ((await r.json()) as { f: unknown }).f;
+          const isi = ((await r.json()) as { f: unknown }).f;
+          if (f.startsWith("negara")) daftarkanNama(isi as Negara[]);
+          return isi;
         } catch (e) {
           err = e;
           if (i < 3) await new Promise((ok) => setTimeout(ok, 250 * i));
@@ -500,11 +503,17 @@ export const PetaNegara: React.FC<{
   warna?: string;
   label?: boolean;
   sebaran?: Required<SebaranOpt> | null;
-}> = ({ negara, target, sungai = [], danau = [], kota = [], opt = {}, naik, accent, t, dem, titikEkstra = null, warna, label = false, sebaran = null }) => {
+  /** label pengganti: nama kerajaan (tanpa bendera negara modern) atau nama negara + masa */
+  labelLain?: { nama: string; bendera: boolean };
+  /** detik bendera mulai memudar masuk (zoom-angkasa: setelah menukik) */
+  mulaiBendera?: number;
+}> = ({ negara, target, sungai = [], danau = [], kota = [], opt = {}, naik, accent, t, dem, titikEkstra = null, warna, label = false, sebaran = null, labelLain, mulaiBendera = 0.9 }) => {
   const wn = warna ?? accent;
   const { relief = 0.6, tetangga = true, ibukota = true, ukuran = 6 } = opt;
   // Geografi v2 (2026-12-17): warna relief gurun emas + citra satelit
   const siang = useSiangImg();
+  const berbendera = punyaBendera(target.a3) && !(labelLain && !labelLain.bendera);
+  const maju = useKemajuan(mulaiBendera);
   const showRiver = opt.sungai !== false;
   const showLake = opt.danau !== false;
   const geo = useMemo(() => {
@@ -697,6 +706,36 @@ export const PetaNegara: React.FC<{
       }
       aroundSat.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
     }
+    // lapisan bendera di atas relief (pemilik 2026-12-22): UV = kotak tampilan, terpotong rapi mengikuti batas negara
+    let lapis: THREE.BufferGeometry | null = null;
+    let lapisTex: THREE.CanvasTexture | null = null;
+    if (berbendera) {
+      lapis = plane.clone();
+      const uv = new Float32Array(pos.count * 2);
+      for (let i = 0; i < pos.count; i++) {
+        uv[i * 2] = (pos.getX(i) - ax) / W;
+        uv[i * 2 + 1] = (-pos.getZ(i) - ay) / H;
+      }
+      lapis.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+      const lcv = document.createElement("canvas");
+      lcv.width = W >= H ? 2048 : Math.round((2048 * W) / H);
+      lcv.height = W >= H ? Math.round((2048 * H) / W) : 2048;
+      // kanvas bola berukuran dunia digeser sehingga kotak tampilan mengisi kanvas
+      const sx = lcv.width / (view.x1 - view.x0);
+      const sy = lcv.height / (view.y1 - view.y0);
+      const lc = lcv.getContext("2d")!;
+      lc.translate(-(view.x0 + 180) * sx, -(90 - view.y1) * sy);
+      gambarBenderaBola(lc, target, 360 * sx, 180 * sy);
+      lapisTex = new THREE.CanvasTexture(lcv);
+      lapisTex.colorSpace = THREE.SRGBColorSpace;
+      lapisTex.anisotropy = 8;
+    }
+    const keLokal = (lo: number, la: number): [number, number, number] => {
+      const [px, py] = P(lo, la);
+      return [px, hAt(px, -py) + 0.012, -py];
+    };
+    const tepi = berbendera ? ruasTepi(target.g, keLokal, 60) : null;
+    const jaga = titikJaga(target, keLokal);
     const caps = [...(ibukota ? kota.filter((q) => q.cap && q.a3 === target.a3).map((q) => P(q.lon, q.lat)) : []), ...(titikEkstra ? [P(titikEkstra.lon, titikEkstra.lat)] : [])];
     const aroundBorders = borderGeo(others.map((x) => x.g), P, 0.003, 1e9);
     // kandidat titik sebaran: verteks daratan negara sasaran
@@ -704,8 +743,8 @@ export const PetaNegara: React.FC<{
     for (let i = 0; i < pos.count; i += 3) if (kind[i] === 1) kand.push([pos.getX(i), heights[i], pos.getZ(i)]);
     const tg = tengahNegara(target.g);
     const [lx, ly] = P(tg.lon, tg.lat);
-    return { plane, riverLines, coast, lakes, around, aroundBorders, caps, W, H, cx: ax + W / 2, cz: -(ay + H / 2), hAt, kand, labelAt: [lx, -ly] as [number, number], satTex, aroundSat };
-  }, [dem, siang, negara, target, sungai, danau, kota, relief, showRiver, showLake, ibukota, ukuran, tetangga, titikEkstra?.lat, titikEkstra?.lon, opt.minSpan]);
+    return { plane, riverLines, coast, lakes, around, aroundBorders, caps, W, H, cx: ax + W / 2, cz: -(ay + H / 2), hAt, kand, labelAt: [lx, -ly] as [number, number], satTex, aroundSat, lapis, lapisTex, tepi, jaga };
+  }, [dem, siang, negara, target, sungai, danau, kota, relief, showRiver, showLake, ibukota, ukuran, tetangga, titikEkstra?.lat, titikEkstra?.lon, opt.minSpan, berbendera]);
 
   const mats = useMemo(
     () => ({
@@ -714,6 +753,7 @@ export const PetaNegara: React.FC<{
       around: teksturLaut(new THREE.MeshStandardMaterial({ map: siang ? siangTex(siang) : null, color: "#9a8f80", roughness: 0.95 }), { skala: 4 }),
       aroundSat: new THREE.MeshStandardMaterial({ map: geo?.satTex ?? null, color: new THREE.Color().setScalar(1.5), roughness: 0.95, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
       sea: teksturLaut(new THREE.MeshStandardMaterial({ color: "#0d2a5a", emissive: "#061a3d", emissiveIntensity: 0.6, roughness: 0.35, metalness: 0.1 }), { paksa: true, skala: 4, cerah: 0.8 }),
+      lapis: new THREE.MeshStandardMaterial({ map: geo?.lapisTex ?? null, roughness: 0.9, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
       lake: new THREE.MeshStandardMaterial({ color: "#0e3b4a", roughness: 0.12, metalness: 0.2 }),
       border: new THREE.LineBasicMaterial({ color: "#081726", transparent: true, opacity: 0.22, depthWrite: false }),
     }),
@@ -726,6 +766,7 @@ export const PetaNegara: React.FC<{
     return pilihTersebar(geo.kand, sebaran.jumlah, (p) => (ox || oz ? p[0] * ox + p[2] * oz : (p[0] - geo.labelAt[0]) ** 2 + (p[2] - geo.labelAt[1]) ** 2));
   }, [geo, sebaran?.jumlah, sebaran?.dari]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!geo) return null;
+  mats.lapis.opacity = 0.8 * maju.bendera;
   return (
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[geo.cx, -0.008, geo.cz]} material={mats.sea} receiveShadow>
@@ -740,15 +781,24 @@ export const PetaNegara: React.FC<{
           <mesh key={i} geometry={g} material={mats.lake} />
         ))}
         {naik > 0.6 ? geo.riverLines.map((p, i) => <ThickLine key={`r${i}`} pts={p} color="#4fb8ff" width={2.2} />) : null}
-        {geo.coast.map((p, i) => (
-          <ThickLine key={`c${i}`} pts={p} color={wn} width={2.6} opacity={0.95} />
-        ))}
+        {geo.lapis ? <mesh geometry={geo.lapis} material={mats.lapis} renderOrder={3} /> : null}
+        {geo.tepi ? <GarisTepi ruas={geo.tepi} k={maju.tepi} /> : geo.coast.map((p, i) => <ThickLine key={`c${i}`} pts={p} color={wn} width={2.6} opacity={0.95} />)}
+        <JagaUtuh id={target.a3} titik={geo.jaga} aktif={naik > 0.9} />
       </group>
       {geo.caps.map(([x, y], i) => (
         <TitikPin key={i} at={[x, geo.hAt(x, -y) * naik + 0.02, -y]} k={naik} t={t + i * 0.4} px={26} />
       ))}
       {sebaran && sebar.length ? <SebaranIkon pts={sebar.map((p) => [p[0], p[1] * naik, p[2]] as [number, number, number])} opt={sebaran} t={t} ukuran={Math.max(geo.W, geo.H) / 52} /> : null}
-      {label ? <LabelNegara at={[geo.labelAt[0], geo.hAt(geo.labelAt[0], geo.labelAt[1]) * naik + 0.05, geo.labelAt[1]]} nama={target.id ?? target.n} warna={wn} a3={target.a3} k={ramp(t, 0.6, 1.2)} /> : null}
+      {/* negara berbendera tidak diberi nama; masa ("1945") & kerajaan tetap tertulis */}
+      {label && (!berbendera || (labelLain && labelLain.nama.includes("·"))) ? (
+        <LabelNegara
+          at={[geo.labelAt[0], geo.hAt(geo.labelAt[0], geo.labelAt[1]) * naik + 0.05, geo.labelAt[1]]}
+          nama={berbendera ? labelLain!.nama.split("·").pop()!.trim() : (labelLain?.nama ?? target.id ?? target.n)}
+          warna={wn}
+          a3={berbendera || (labelLain && !labelLain.bendera) ? null : target.a3}
+          k={ramp(t, 0.6, 1.2)}
+        />
+      ) : null}
     </group>
   );
 };

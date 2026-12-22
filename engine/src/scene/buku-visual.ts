@@ -154,6 +154,23 @@ const GIBRALTAR = {
 };
 
 /**
+ * KARTU KEJUJURAN (ide di-ACC pemilik 2026-12-22): seberapa nyata gambar tiap andalan.
+ *  asli = data terukur (peta, citra, orbit dihitung) · perkiraan = data nyata yang disederhanakan · ilustratif = pemandangan buatan.
+ * Untuk `perkiraan`/`ilustratif` naskah memakai "sekitar/kira-kira/diperkirakan" dan DILARANG menyebut gambarnya persis/foto asli.
+ */
+export type Kejujuran = "asli" | "perkiraan" | "ilustratif";
+const KJ = (jenis: Kejujuran, ids: string) => Object.fromEntries(ids.split(" ").map((i) => [i, jenis]));
+export const KEJUJURAN: Record<string, Kejujuran> = {
+  ...KJ("asli", "nb-menukik nb-relief nb-bertetangga nb-garis uk-seret-siluet uk-globe-asli uk-luas-kelompok uk-tokoh-skala rt-terbang-rendah rt-rute-peta rt-rute-globe rt-negara-dilalui dt-batang dt-wilayah-warna dt-sorot dt-sebaran ek-flyover ek-menukik ek-jalur ek-peta"),
+  ...KJ("perkiraan", "sj-wilayah sj-globe sj-ekspedisi sj-negara"),
+  ...KJ("asli", "dim-luas dim-jarak-peta"),
+  ...KJ("ilustratif", "dim-kedalaman dim-jurang dim-ketinggian dim-lempeng dim-lebar dim-jarak dim-arus dim-iklim dim-waktu"),
+  ...KJ("asli", "ant-planet-dekat ant-deret-ukuran ant-orbit ant-gerhana-jalur ant-gerhana-peta ant-siang-malam ant-musim ant-fase-bulan"),
+  ...KJ("perkiraan", "ant-terbang-planet ant-kawah ant-komet ant-wahana"),
+  ...KJ("ilustratif", "ant-zoom-kosmik ant-gerhana-langit ant-iss"),
+};
+
+/**
  * MESIN LANGIT · andalan Antariksa & Tata Surya (pemilik 2026-12-22, TAHAP 1: 4 andalan). Milik kategori ke-7, dan juga
  * LINTAS-KATEGORI (boleh dipakai video Geografi mana pun, mis. "Rusia vs Pluto" di Perbandingan Ukuran & Skala).
  * Benda: Matahari, Merkurius, Venus, Bumi, Bulan, Mars, Jupiter, Saturnus, Uranus, Neptunus, Pluto, Charon (antariksa-data.ts).
@@ -572,8 +589,8 @@ export const BUKU_VISUAL: Record<string, BukuKategori> = {
         jenis: "peta",
         wajib: {},
         perlu: [],
-        untuk: "wilayah/negara pada satu masa (urut waktu: satu adegan per masa, tahun di HUD teks); tanpa sorot = peta umum",
-        contoh: { sorot: ["Italia"], fokus: "Italia", hud: { kicker: "Kekaisaran Romawi", teks: "27 SM", sub: "Augustus berkuasa" } },
+        untuk: "wilayah/negara pada satu masa (satu adegan per masa). Kerajaan: `kerajaan` (nama yang disebut) + `tahun` (SM = negatif) atau `abad` yang diucapkan + `sorot` = negara modern yang pernah dikuasainya (daftar: src/scene/kerajaan.ts) → satu warna, satu label tanpa bendera modern; tanpa sorot = peta umum",
+        contoh: { kerajaan: "Majapahit", tahun: 1350, sorot: ["Indonesia", "Malaysia", "Brunei", "Singapura"], fokus: "Indonesia" },
       },
       {
         id: "sj-globe",
@@ -582,8 +599,8 @@ export const BUKU_VISUAL: Record<string, BukuKategori> = {
         jenis: "globe",
         wajib: { putar: 1 },
         perlu: [],
-        untuk: "letak satu wilayah bersejarah di bola bumi (wilayah harus muat di belahan depan)",
-        contoh: { sorot: ["Jepang"], fokus: "Jepang", hud: { kicker: "Restorasi Meiji", teks: "1868" } },
+        untuk: "letak satu wilayah bersejarah di bola bumi (wilayah harus muat di belahan depan); `kerajaan`/`tahun`/`abad` sama dengan sj-wilayah",
+        contoh: { kerajaan: "Kekaisaran Romawi", tahun: 117, sorot: ["Italia", "Spanyol", "Portugal", "Prancis", "Inggris", "Belgia", "Swiss", "Austria", "Yunani", "Bulgaria", "Romania", "Turki", "Suriah", "Lebanon", "Israel", "Yordania", "Mesir", "Libya", "Tunisia", "Aljazair", "Maroko", "Kroasia", "Albania", "Makedonia Utara", "Serbia"] },
       },
       {
         id: "sj-ekspedisi",
@@ -602,8 +619,8 @@ export const BUKU_VISUAL: Record<string, BukuKategori> = {
         jenis: "peta",
         wajib: { relief: 0.4, tetangga: true, sungai: true, danau: false, ibukota: true },
         perlu: ["negara"],
-        untuk: "satu negara/wilayah yang sedang diceritakan sejarahnya",
-        contoh: { negara: "Indonesia" },
+        untuk: "satu negara/wilayah yang sedang diceritakan sejarahnya; `tahun`/`abad` yang diucapkan tampil di samping nama negara, `kerajaan` hanya untuk kerajaan yang wilayahnya ≤ 3 negara modern",
+        contoh: { negara: "Indonesia", tahun: 1945 },
       },
     ],
   },
@@ -661,13 +678,13 @@ export const ANDALAN_DIMENSI: (Andalan & { dimensi: string; kategoriContoh: stri
     id: "dim-lempeng",
     dimensi: "LAPISAN_LEMPENG",
     kategoriContoh: "Sejarah di Peta",
-    nama: "Lanskap kupas lapisan es & tektonik 3D penuh",
+    nama: "Penampang lempeng, magma, gempa & lapisan es",
     templat: "potongan-vertikal",
     jenis: "dimensi",
     wajib: { mode: "lempeng" },
     perlu: [],
-    untuk: "ketebalan es, beban es menekan kerak, danau bawah es, lempeng tektonik, subduksi, patahan, atau magma: hamparan bentang alam penuh sampai cakrawala dengan kupasan geologis menyatu nyata",
-    contoh: { lokasi: "ZONA SUBDUKSI JAWA", jenisLempeng: "subduksi", bioma: "vulkanik", nilai: 40, satuan: "KM", labelA: "LEMPENG SAMUDRA", labelB: "LEMPENG BENUA", hud: { kicker: "Tumbukan kerak bumi", angka: 40, satuan: "KM", sub: "Cincin Api Pasifik" } },
+    untuk: "penampang bumi realistis. jenisLempeng: subduksi (laut kiri, daratan + gunung api kanan, lempeng laut menunjam menurut data asli USGS Slab2, titik gesekan menyala, magma naik), tumbukan (dua benua → pegunungan), pisah (magma mengisi celah; darat: true untuk retakan di darat), geser (sesar), es, beban-es, danau-es. gempa: true = gelombang gempa. zona/lokasi dikenali: sunda, jepang, kuril, chile, alaska, ryukyu, izu, tonga, solomon, meksiko → nama lempeng asli otomatis",
+    contoh: { lokasi: "ZONA SUBDUKSI JAWA", jenisLempeng: "subduksi", nilai: 40, satuan: "KM", hud: { kicker: "Tumbukan kerak bumi", angka: 40, satuan: "KM", sub: "Cincin Api Pasifik" } },
   },
   {
     id: "dim-lebar",
@@ -678,7 +695,7 @@ export const ANDALAN_DIMENSI: (Andalan & { dimensi: string; kategoriContoh: stri
     jenis: "dimensi",
     wajib: { mode: "lebar" },
     perlu: ["nilai"],
-    untuk: "lebar sungai, selat, terusan, atau diameter kawah/pulau: lanskap penuh sampai cakrawala sesuai bioma + garis ukur geodesik dua arah melintang tepi-ke-tepi + kamera menyapu melintang",
+    untuk: "lebar sungai, selat, terusan, rawa/delta (jenisBentang rawa: bakau & lumpur), tanjung, atau diameter kawah/pulau: lanskap penuh sampai cakrawala sesuai bioma + garis ukur geodesik dua arah melintang tepi-ke-tepi + kamera menyapu melintang",
     contoh: { lokasi: "SUNGAI AMAZON", jenisBentang: "sungai", bioma: "tropis", nilai: 40, satuan: "KM", tepiKiri: "TEPI BARAT", tepiKanan: "TEPI TIMUR", hud: { kicker: "Lebar saat musim hujan", angka: 40, satuan: "KM", sub: "Cekungan Amazon" } },
   },
   {
@@ -804,4 +821,15 @@ export const kotakUmumLL = (seed = 0) => {
   const out: { lon: number; lat: number }[] = [];
   for (let d = -30; d <= 30; d += 10) for (const e of [-30, 30]) out.push({ lon: c.lon + d, lat: c.lat + e });
   return out;
+};
+
+/** kategori → nama file panduannya di styles/geografi-3d/kategori/ (tabelnya dibuat `ainemo panduan-geo`) */
+export const PANDUAN_KATEGORI: Record<string, string> = {
+  "Negara & Perbatasan Unik": "negara",
+  "Perbandingan Ukuran & Skala": "ukuran",
+  "Rute & Jalur Dunia": "rute",
+  "Peta Data & Statistik": "data",
+  "Tempat Ekstrem & Flyover": "ekstrem",
+  "Sejarah di Peta": "sejarah",
+  "Antariksa & Tata Surya": "antariksa",
 };

@@ -51,6 +51,8 @@ export const loadSiang = () => {
       });
   return siangP;
 };
+/** gambar siang yang SUDAH termuat (null bila belum) — untuk kode yang tidak boleh menunggu; dijamin siap setelah `useBendera` */
+export const siangTermuat = () => siangSiap;
 /** gambar siang (render ditahan sampai termuat) */
 /** gambar siang; bila sudah termuat (dimuat panggung sebelum kanvas dipasang) langsung tersedia tanpa render ulang */
 export const useSiangImg = () => {

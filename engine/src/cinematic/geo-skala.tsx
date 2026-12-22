@@ -93,7 +93,7 @@ export const PALET_BIOMA: Record<BiomaGeo, PaletBioma> = {
     langitAtas: "#072552",
     langitBawah: "#266ea6",
     langitGlow: "#ffd099",
-    kabut: "#2b6899",
+    kabut: "#56809f",
     sunColor: "#ffdfb3",
     sunInt: 3.1,
     sunPos: [-26, 14, 12],
@@ -108,7 +108,7 @@ export const PALET_BIOMA: Record<BiomaGeo, PaletBioma> = {
     langitAtas: "#073461",
     langitBawah: "#2382ad",
     langitGlow: "#ffdc99",
-    kabut: "#267b9e",
+    kabut: "#4f8697",
     sunColor: "#ffe8bd",
     sunInt: 3.0,
     sunPos: [-20, 20, 14],
@@ -121,9 +121,9 @@ export const PALET_BIOMA: Record<BiomaGeo, PaletBioma> = {
   gurun: {
     id: "gurun",
     langitAtas: "#10274d",
-    langitBawah: "#a8683c",
-    langitGlow: "#ffbd70",
-    kabut: "#945b35",
+    langitBawah: "#a89680",
+    langitGlow: "#e2c79c",
+    kabut: "#9c8672",
     sunColor: "#ffd093",
     sunInt: 3.2,
     sunPos: [-26, 12, 12],
@@ -136,9 +136,9 @@ export const PALET_BIOMA: Record<BiomaGeo, PaletBioma> = {
   vulkanik: {
     id: "vulkanik",
     langitAtas: "#121629",
-    langitBawah: "#522a22",
-    langitGlow: "#ff7a3d",
-    kabut: "#42221e",
+    langitBawah: "#5d5058",
+    langitGlow: "#b98a72",
+    kabut: "#574a4e",
     sunColor: "#ffbe8a",
     sunInt: 2.7,
     sunPos: [-22, 13, 10],
@@ -1232,7 +1232,22 @@ export const PanggungAlam: React.FC<{
       <Backdrop top={skyTop} bottom={skyBot} glow={skyGlow} />
       <ambientLight intensity={0.32} color={pal.hemiSky} />
       <hemisphereLight args={[pal.hemiSky, pal.hemiGround, 0.82]} />
-      <directionalLight position={pal.sunPos} intensity={pal.sunInt} color={pal.sunColor} />
+      {/* bayangan matahari selebar bentang alam (2026-12-22): bayangan bawaan postfx hanya ±4 satuan → dulu tercetak sebagai bidang gelap bersudut di tebing */}
+      <directionalLight
+        position={[pal.sunPos[0] * 2, pal.sunPos[1] * 2, pal.sunPos[2] * 2]}
+        intensity={pal.sunInt}
+        color={pal.sunColor}
+        castShadow
+        shadow-mapSize={[4096, 4096]}
+        shadow-camera-left={-38}
+        shadow-camera-right={38}
+        shadow-camera-top={38}
+        shadow-camera-bottom={-38}
+        shadow-camera-near={1}
+        shadow-camera-far={150}
+        shadow-bias={-0.0012}
+        shadow-normalBias={0.09}
+      />
       <directionalLight position={[-pal.sunPos[0] * 0.6, pal.sunPos[1] * 0.45, -pal.sunPos[2]]} intensity={0.68} color={pal.hemiSky} />
       <sprite material={sunGlowMat} position={[pal.sunPos[0] * 1.4, pal.sunPos[1] * 1.15, -36]} scale={[32, 32, 32]} renderOrder={-4} />
       {children}

@@ -35,6 +35,8 @@ import {
   texReliefDetail,
   type BiomaGeo,
 } from "./geo-skala.tsx";
+import { airBioma, bahanAir, bahanMedan, bahanNyata } from "./bahan-nyata.ts";
+import { AlamTektonik, type JenisLempeng } from "./lempeng-nyata.tsx";
 import { clamp01, easeInOut, ramp } from "./look.ts";
 import { useSec, type CamKey } from "./stage.tsx";
 import type { ArahanFn } from "./sutradara.tsx";
@@ -62,7 +64,7 @@ const AlamKedalaman: React.FC<{
   progres: number;
   t: number;
   aksen: string;
-}> = ({ nilai, satuan, bioma, pembandingMinta, progres, aksen }) => {
+}> = ({ nilai, satuan, bioma, pembandingMinta, progres, t, aksen }) => {
   const yPermukaan = 0;
   const yDasar = -12.6;
   const tinggiAir = yPermukaan - yDasar;
@@ -70,10 +72,7 @@ const AlamKedalaman: React.FC<{
   const pembanding = useMemo(() => pilihPembandingVertikal(meter, "kedalaman", pembandingMinta), [meter, pembandingMinta]);
   const kutub = bioma === "es";
 
-  const texAir = useMemo(() => texAirPermukaan(kutub ? "#116c99" : "#1285b5", "#9ef2ff"), [kutub]);
   const texSinar = useMemo(() => texCahayaBawahAir(), []);
-  const texDasar = useMemo(() => texBatuan("laut"), []);
-  const texBump = useMemo(() => texReliefDetail(12), []);
   const texAwan = useMemo(() => texAwanHalus(), []);
 
   // permukaan laut luas 140×140 bergelombang halus (diam vertikal agar 0 kedip saat transisi!)
@@ -182,32 +181,10 @@ const AlamKedalaman: React.FC<{
 
   const mats = useMemo(
     () => ({
-      air: new THREE.MeshStandardMaterial({
-        map: texAir,
-        color: kutub ? "#3cc2ea" : "#2cc4f0",
-        emissive: "#0c567d",
-        emissiveIntensity: 0.48,
-        roughness: 0.2,
-        metalness: 0.22,
-        transparent: true,
-        opacity: 0.76,
-        side: THREE.DoubleSide,
-      }),
-      dasar: new THREE.MeshStandardMaterial({
-        vertexColors: true,
-        map: texDasar,
-        bumpMap: texBump,
-        bumpScale: 0.45,
-        roughness: 0.84,
-        metalness: 0.08,
-      }),
-      rakEs: new THREE.MeshStandardMaterial({
-        vertexColors: true,
-        bumpMap: texBump,
-        bumpScale: 0.28,
-        roughness: 0.55,
-        metalness: 0.06,
-      }),
+      air: bahanAir({ dalam: kutub ? "#0d5270" : "#0b4f70", dangkal: "#2b93ad", langit: "#a6d3e8", buih: 0.14, skala: 0.9, alfa: 0.86, kabut: { warna: PALET_BIOMA[bioma].kabut, near: 22, far: 80 } }),
+      // lereng berbatu, endapan halus di dasar, jaring cahaya matahari di bagian dangkal, makin dalam makin biru
+      dasar: bahanMedan("dasar-laut", { y0: -13, y1: -1.5, skala: 0.8, bawahAir: { muka: 0, warna: "#0a3d61", pekat: 0.075 } }),
+      rakEs: bahanMedan("es", { y0: 0, y1: 5 }),
       sinar: new THREE.MeshBasicMaterial({
         map: texSinar,
         color: "#7ae8ff",
@@ -218,14 +195,16 @@ const AlamKedalaman: React.FC<{
         side: THREE.DoubleSide,
       }),
     }),
-    [texAir, texDasar, texBump, texSinar, kutub],
+    [texSinar, kutub, bioma],
   );
+  mats.air.uniforms.uT.value = t;
+  mats.dasar.userData.uniforms.uWaktu.value = t;
 
   return (
     <group>
       {/* lampu sorot bawah air menyinari lekukan tebing palung & dasar laut depan agar kaya detail (0 sel gelap kosong!) */}
       <pointLight position={[0, -5.5, 4.0]} intensity={18} distance={38} decay={1.3} color="#5cd6ff" />
-      <pointLight position={[-3.5, -10.0, -4.0]} intensity={16} distance={34} decay={1.3} color="#3cb8f0" />
+      <pointLight position={[-0.4, -7.5, -4.0]} intensity={9} distance={34} decay={1.3} color="#3cb8f0" />
       <pointLight position={[0.5, -9.8, 9.5]} intensity={20} distance={32} decay={1.3} color="#38b8f0" />
 
       {/* awan langit lembut di atas cakrawala (menghilangkan langit polos di frame permukaan!) */}
@@ -304,14 +283,11 @@ const AlamKetinggian: React.FC<{
   const meter = keMeter(nilai, satuan);
   const pembanding = useMemo(() => pilihPembandingVertikal(meter, "ketinggian", pembandingMinta), [meter, pembandingMinta]);
 
-  const texAir = useMemo(() => texAirPermukaan(PALET_BIOMA[bioma].air, "#92ecff"), [bioma]);
   const texAwan = useMemo(() => texAwanHalus(), []);
-  const texGunung = useMemo(() => texBatuan(bioma === "gurun" ? "sedimen" : "gunung"), [bioma]);
-  const texBump = useMemo(() => texReliefDetail(14), []);
 
   // pegunungan 3D kolosal 180×180 tajam dengan punggungan tajam (arête), erosi, curvature AO, & slope snow-vs-cliff!
   const geoPegunungan = useMemo(() => {
-    const N = 180;
+    const N = 280;
     const g = new THREE.PlaneGeometry(66, 66, N, N);
     g.rotateX(-Math.PI / 2);
     const pos = g.attributes.position as THREE.BufferAttribute;
@@ -341,7 +317,7 @@ const AlamKetinggian: React.FC<{
       const rid1 = ridge2(x * 0.17 + 4.3, z * 0.17 + 8.1, 43, 5);
       const rid2 = ridge2(x * 0.42 + 1.1, z * 0.42 + 2.7, 97, 3);
       const pantaiFade = clamp01((15.5 - z) / 8.0);
-      const h = base > 0.15 ? base * (0.72 + 0.34 * rid1 + 0.12 * rid2) * pantaiFade : -0.8;
+      const h = base > 0.15 ? base * (0.7 + 0.34 * rid1 + 0.14 * rid2 + 0.05 * ridge2(x * 1.05 + 7, z * 1.05 + 3, 151, 3)) * pantaiFade : -0.8;
       const y = Math.min(yPuncak, h);
       hs[i] = y;
       pos.setY(i, y);
@@ -411,25 +387,12 @@ const AlamKetinggian: React.FC<{
 
   const mats = useMemo(
     () => ({
-      gunung: new THREE.MeshStandardMaterial({
-        vertexColors: true,
-        map: texGunung,
-        bumpMap: texBump,
-        bumpScale: 0.55,
-        roughness: bioma === "es" ? 0.62 : 0.84,
-        metalness: 0.06,
-      }),
-      laut: new THREE.MeshStandardMaterial({
-        map: texAir,
-        color: bioma === "es" ? "#2d92bf" : "#1f8bb8",
-        emissive: "#083a59",
-        emissiveIntensity: 0.45,
-        roughness: 0.18,
-        metalness: 0.24,
-      }),
+      gunung: bahanMedan(bioma, { y0: yLaut, y1: yPuncak, basah: yLaut, skala: 0.7 }),
+      laut: airBioma(PALET_BIOMA[bioma], { skala: 0.9 }),
     }),
-    [texGunung, texBump, texAir, bioma],
+    [bioma, yLaut, yPuncak],
   );
+  mats.laut.uniforms.uT.value = t;
 
   return (
     <group>
@@ -499,14 +462,11 @@ const AlamJurang: React.FC<{
   const pembanding = useMemo(() => pilihPembandingVertikal(meter, "jurang", pembandingMinta), [meter, pembandingMinta]);
   const kutub = bioma === "es";
 
-  const texTebing = useMemo(() => texBatuan(kutub ? "gunung" : bioma === "gurun" ? "sedimen" : "gunung"), [kutub, bioma]);
-  const texBump = useMemo(() => texReliefDetail(14), []);
-  const texAirJurang = useMemo(() => texAirPermukaan(kutub ? "#1b9bd1" : "#1586b8", "#9cf2ff"), [kutub]);
   const texKabut = useMemo(() => texAwanHalus(), []);
 
   // lanskap jurang 180×180 tajam penuh kiri-kanan sampai cakrawala (bebas tepi bergerigi!)
   const geoJurang = useMemo(() => {
-    const N = 180;
+    const N = 280;
     const g = new THREE.PlaneGeometry(66, 86, N, N);
     g.rotateX(-Math.PI / 2);
     const pos = g.attributes.position as THREE.BufferAttribute;
@@ -559,27 +519,12 @@ const AlamJurang: React.FC<{
 
   const mats = useMemo(
     () => ({
-      jurang: new THREE.MeshStandardMaterial({
-        vertexColors: true,
-        map: texTebing,
-        bumpMap: texBump,
-        bumpScale: 0.28,
-        emissive: kutub ? "#144872" : "#261b14",
-        emissiveIntensity: 0.42,
-        roughness: kutub ? 0.78 : 0.88,
-        metalness: 0.02,
-      }),
-      dasarAir: new THREE.MeshStandardMaterial({
-        map: texAirJurang,
-        color: kutub ? "#34bee8" : "#229dc9",
-        emissive: kutub ? "#0f6894" : "#0d5578",
-        emissiveIntensity: 0.62,
-        roughness: 0.72,
-        metalness: 0.04,
-      }),
+      jurang: bahanMedan(bioma, { y0: yDasar, y1: yBibir + 3, basah: yDasar + 0.25, skala: 0.8, timpa: kutub ? { mulaiAtas: 0.45, terjal: 0.7 } : { strata: 1 } }),
+      dasarAir: airBioma(PALET_BIOMA[bioma], { skala: 1.3, ombak: 0.8, langit: kutub ? "#a8d4ea" : "#8fb4bd" }),
     }),
-    [texTebing, texBump, texAirJurang, kutub],
+    [bioma, kutub],
   );
+  mats.dasarAir.uniforms.uT.value = t;
 
   return (
     <group>
@@ -647,7 +592,6 @@ const AlamLempeng: React.FC<{
   t: number;
 }> = ({ jenisLempeng, bioma, labelA, labelB, nilai, satuan, progres, t }) => {
   const p = easeInOut(clamp01(progres));
-  const isEs = jenisLempeng === "es" || jenisLempeng === "beban-es" || jenisLempeng === "danau-es" || (bioma === "es" && jenisLempeng !== "subduksi" && jenisLempeng !== "tumbukan" && jenisLempeng !== "geser");
   const isBeban = jenisLempeng === "beban-es";
   const isDanau = jenisLempeng === "danau-es";
 
@@ -702,30 +646,11 @@ const AlamLempeng: React.FC<{
 
   const mats = useMemo(
     () => ({
-      batu: new THREE.MeshStandardMaterial({ vertexColors: true, map: texBatu, bumpMap: texBump, bumpScale: 0.45, roughness: 0.84, metalness: 0.06 }),
-      esPermukaan: new THREE.MeshStandardMaterial({
-        color: "#eefaff",
-        emissive: "#5ba9db",
-        emissiveIntensity: 0.28,
-        bumpMap: texBump,
-        bumpScale: 0.18,
-        roughness: 0.35,
-        metalness: 0.1,
-        transparent: true,
-        opacity: 0.84,
-      }),
-      esPotong: new THREE.MeshStandardMaterial({
-        color: "#b4e8ff",
-        map: texEs,
-        emissive: "#2f86bd",
-        emissiveIntensity: 0.38,
-        roughness: 0.24,
-        metalness: 0.14,
-        transparent: true,
-        opacity: 0.78,
-        side: THREE.DoubleSide,
-      }),
-      kerakPotong: new THREE.MeshStandardMaterial({ map: texBenua, roughness: 0.86 }),
+      // pendar halus dari tekstur batunya sendiri (2026-12-22): di Look A lereng batu dulu jatuh menjadi bidang hitam rata
+      batu: bahanMedan("gunung", { y0: 0, y1: 4, timpa: { mulaiAtas: 2, landai: "#8d8377", landai2: "#6f675e", hutan: 0 } }),
+      esPermukaan: bahanMedan("es", { y0: -1, y1: 30 }),
+      esPotong: bahanNyata("es", { side: THREE.DoubleSide, transparent: isDanau, opacity: isDanau ? 0.8 : 1 }),
+      kerakPotong: bahanMedan("gurun", { y0: -8, y1: 40, skala: 1.2, timpa: { landai: "#7d6a58", batu: "#85705c", batu2: "#4e4038" } }),
       magma: new THREE.MeshStandardMaterial({ map: magmaTex, emissive: "#ff5514", emissiveMap: magmaTex, emissiveIntensity: 1.0, roughness: 0.45 }),
       mantel: new THREE.MeshStandardMaterial({ map: texMantel, roughness: 0.84 }),
       samudra: new THREE.MeshStandardMaterial({ map: texSamudra, roughness: 0.76 }),
@@ -735,7 +660,7 @@ const AlamLempeng: React.FC<{
     [texBatu, texBump, texEs, texBenua, magmaTex, texMantel, texSamudra, texAir],
   );
 
-  if (isEs) {
+  {
     const ambles = isBeban ? -1.45 * p : 0;
     const tebalEs = 2.6 + 2.8 * p;
     const yDasarEs = 2.2 + ambles;
@@ -753,7 +678,7 @@ const AlamLempeng: React.FC<{
         </mesh>
 
         <group position={[0, ambles, 0]}>
-          <mesh geometry={geoBatuanEs} material={mats.batu} position={[0, 0.2, -22]} receiveShadow />
+          <mesh geometry={geoBatuanEs} material={mats.batu} position={[0, 0.2, -22.3]} receiveShadow />
           <mesh position={[0, -2.3, zDepan - 0.25]} material={mats.kerakPotong}>
             <boxGeometry args={[68, 9.0, 0.35]} />
           </mesh>
@@ -766,7 +691,7 @@ const AlamLempeng: React.FC<{
         </group>
 
         <group position={[0, yAtasEs, -22]}>
-          <mesh geometry={geoAtasEs} material={mats.esPermukaan} renderOrder={4} />
+          <mesh geometry={geoAtasEs} material={mats.esPermukaan} />
         </group>
         <mesh position={[0, yDasarEs + tebalEs / 2, zDepan + 0.02]} scale={[1, tebalEs, 1]} material={mats.esPotong} renderOrder={5}>
           <planeGeometry args={[68, 1]} />
@@ -797,114 +722,6 @@ const AlamLempeng: React.FC<{
       </group>
     );
   }
-
-  // Medan 3D tektonik realistis penuh (perbaikan 2026-12-21 — menghapus balok kartun & kerucut hitam polos!):
-  // 1) Lempeng samudra berelief nyata melengkung menukik ke zona palung subduksi
-  // 2) Lempeng benua bergunung vulkanik 96×64 bertekstur batuan & punggung gunung asli
-  // 3) Mantel magma bercahaya dengan jalur kantong magma naik ke puncak busur vulkanik
-  const { geoLempengKiri, geoLempengKanan } = useMemo(() => {
-    const gKiri = new THREE.PlaneGeometry(36, 46, 72, 64);
-    gKiri.rotateX(-Math.PI / 2);
-    const p1 = gKiri.attributes.position as THREE.BufferAttribute;
-    const c1 = new Float32Array(p1.count * 3);
-    const col = new THREE.Color();
-    for (let i = 0; i < p1.count; i++) {
-      const x = p1.getX(i); // -18 .. +18 (tepi kanan x > 10 menukik masuk palung!)
-      const z = p1.getZ(i);
-      const rid = ridge2(x * 0.16 + 1, z * 0.16 + 3, 211, 4);
-      const tukik = x > 8 ? -Math.pow((x - 8) / 10, 1.85) * 6.8 : 0;
-      const y = 1.6 + rid * 1.15 + tukik;
-      p1.setY(i, y);
-      const k = clamp01((y + 5) / 8);
-      col.setRGB(0.11 + 0.14 * k, 0.2 + 0.18 * k, 0.3 + 0.22 * k);
-      c1[i * 3] = col.r;
-      c1[i * 3 + 1] = col.g;
-      c1[i * 3 + 2] = col.b;
-    }
-    gKiri.setAttribute("color", new THREE.BufferAttribute(c1, 3));
-    gKiri.computeVertexNormals();
-
-    const gKanan = new THREE.PlaneGeometry(38, 46, 84, 68);
-    gKanan.rotateX(-Math.PI / 2);
-    const p2 = gKanan.attributes.position as THREE.BufferAttribute;
-    const c2 = new Float32Array(p2.count * 3);
-    for (let i = 0; i < p2.count; i++) {
-      const x = p2.getX(i); // -19 .. +19 (tepi kiri x ≈ -14.. -6 = busur pegunungan vulkanik!)
-      const z = p2.getZ(i);
-      const rid = ridge2(x * 0.17 + 5, z * 0.17 + 2, 223, 5);
-      const busur = Math.exp(-Math.pow((x + 10.5) / 5.2, 2)) * (3.2 + rid * 4.6);
-      const tebingPalung = x < -14 ? -Math.pow((-14 - x) / 5, 1.5) * 3.8 : 0;
-      const y = 2.6 + busur + rid * 1.3 + tebingPalung;
-      p2.setY(i, y);
-      const k = clamp01((y - 1.2) / 7.5);
-      col.setRGB(0.24 + 0.26 * k, 0.2 + 0.2 * k, 0.18 + 0.16 * k);
-      c2[i * 3] = col.r;
-      c2[i * 3 + 1] = col.g;
-      c2[i * 3 + 2] = col.b;
-    }
-    gKanan.setAttribute("color", new THREE.BufferAttribute(c2, 3));
-    gKanan.computeVertexNormals();
-    return { geoLempengKiri: gKiri, geoLempengKanan: gKanan };
-  }, []);
-
-  const isTumbuk = jenisLempeng === "tumbukan";
-  const isGeser = jenisLempeng === "geser";
-  const geserX = isTumbuk ? p * 0.85 : isGeser ? 0 : p * 1.05;
-  const geserZ = isGeser ? p * 1.6 : 0;
-
-  return (
-    <group>
-      {/* pencahayaan depan khusus penampang tektonik agar lereng batuan & kerak tidak menjadi siluet hitam */}
-      <directionalLight position={[5, 11, 20]} intensity={1.7} color="#ffe3c4" />
-      <pointLight position={[-6, 4, 14]} intensity={12} distance={38} decay={1.2} color="#6cd4ff" />
-      {/* lapisan mantel & magma berpendar di bawah penampang lempeng */}
-      <mesh position={[0, -4.4, -14]} material={mats.magma}><boxGeometry args={[76, 5.2, 48]} /></mesh>
-      <mesh position={[0, -0.6, -14]} material={mats.mantel}><boxGeometry args={[76, 2.8, 48]} /></mesh>
-
-      {/* Lempeng Kiri (Samudra yang menukik ke bawah lempeng benua + air samudra transparan di atasnya) */}
-      <group position={[-17.2 + geserX, 0.8, -14 - geserZ * 0.5]}>
-        <mesh geometry={geoLempengKiri} material={mats.batu} receiveShadow />
-        <mesh position={[-1.5, 0.1, 22.8]} material={mats.samudra}><boxGeometry args={[32, 3.4, 0.6]} /></mesh>
-        {!isTumbuk && !isGeser ? (
-          <>
-            {/* permukaan air laut transparan di atas lempeng samudra */}
-            <mesh position={[-1.0, 3.05, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={4}>
-              <planeGeometry args={[35, 45]} />
-              <meshStandardMaterial map={texAir} color="#1c9ad6" emissive="#0a4c78" emissiveIntensity={0.48} roughness={0.18} metalness={0.22} transparent opacity={0.78} />
-            </mesh>
-            {/* ujung kerak samudra yang menukik dalam ke mantel magma */}
-            <mesh position={[17.8, -2.2 - p * 0.7, 0]} rotation={[0, 0, -0.58]} material={mats.samudra}>
-              <boxGeometry args={[9.5, 1.6, 45.6]} />
-            </mesh>
-            {/* pendaran panas gesekan zona subduksi */}
-            <mesh position={[18.8, -2.5 - p * 0.4, 18]} rotation={[0, 0, -0.58]}>
-              <boxGeometry args={[6.5, 0.5, 16]} />
-              <meshBasicMaterial color="#ff6a28" transparent opacity={0.55 + 0.25 * p} />
-            </mesh>
-          </>
-        ) : null}
-      </group>
-
-      {/* Lempeng Kanan (Benua/busur pegunungan vulkanik berelief alami + kantong magma) */}
-      <group position={[18.0 - (isTumbuk ? geserX * 0.45 : 0), 0.9, -14 + geserZ * 0.5]}>
-        <mesh geometry={geoLempengKanan} material={mats.batu} receiveShadow />
-        <mesh position={[0.5, 0.1, 22.8]} material={mats.mantel}><boxGeometry args={[36, 3.6, 0.6]} /></mesh>
-        {/* titik pendar magma di puncak kawah busur gunung api */}
-        {!isGeser
-          ? [-6, 1, 8].map((zG, idx) => (
-              <mesh key={idx} position={[-10.2 + (idx % 2) * 1.4, 6.2 + (idx % 2) * 0.6, zG]}>
-                <sphereGeometry args={[0.42, 12, 12]} />
-                <meshBasicMaterial color="#ff7a28" transparent opacity={0.75} />
-              </mesh>
-            ))
-          : null}
-      </group>
-
-      {/* Label aman 100% di dalam bingkai 9:16 (bebas terpotong kiri/kanan!) */}
-      <Pelat3D pos={[-1.08, 4.9, 7.0]} judul={labelA.slice(0, 18)} aksen={SIAN} tinggi={0.3} muncul={ramp(t, 0.25, 0.7)} />
-      <Pelat3D pos={[1.12, 5.75, 7.0]} judul={labelB.slice(0, 18)} aksen={EMAS} tinggi={0.3} muncul={ramp(t, 0.4, 0.85)} />
-    </group>
-  );
 };
 
 // =====================================================================================================
@@ -922,10 +739,11 @@ export const PotonganVertikal: React.FC<CineProps> = ({ dur, params = {} }) => {
   const pembandingMinta = str(params.pembanding, "") || undefined;
   const jenisAir = str(params.jenisAir, "palung");
   const jenisLempeng = str(params.jenisLempeng, "es");
-  const bioma = deteksiBioma(params.bioma, lokasi, `${jenisAir} ${jenisLempeng} ${mode === "kedalaman" ? "laut" : ""}`);
+  const bioma = deteksiBioma(params.bioma, lokasi, mode === "kedalaman" ? `${jenisAir} laut` : mode === "lempeng" ? jenisLempeng : "");
   const aksen = tema?.aksen ?? PALET_BIOMA[bioma].aksen;
-  const labelA = str(params.labelA, jenisLempeng === "tumbukan" ? "LEMPENG A" : "LEMPENG SAMUDRA");
-  const labelB = str(params.labelB, jenisLempeng === "tumbukan" ? "LEMPENG B" : "LEMPENG BENUA");
+  const tektonik = mode === "lempeng" && ["subduksi", "tumbukan", "pisah", "geser"].includes(jenisLempeng) ? (jenisLempeng as JenisLempeng) : null;
+  const labelA = str(params.labelA, jenisLempeng === "subduksi" ? "LEMPENG SAMUDRA" : "");
+  const labelB = str(params.labelB, jenisLempeng === "subduksi" ? "LEMPENG BENUA" : "");
 
   const penuh = rencana?.hudPenuh ?? null;
   const tSelesai = penuh !== null ? Math.max(1.8, Math.min(dur - 0.6, penuh)) : Math.max(2.0, dur * 0.78);
@@ -936,6 +754,8 @@ export const PotonganVertikal: React.FC<CineProps> = ({ dur, params = {} }) => {
 
   // langit & kabut dinamis: khusus kedalaman beralih mulus permukaan → toska → biru palung tajam (tetap kaya detail!)
   const langitDinamis = useMemo(() => {
+    // penampang lempeng: langit senja biru–keemasan supaya bara di bawah tanah jadi pusat perhatian
+    if (tektonik) return { top: "#123a66", bottom: "#4f86ab", glow: "#7fa9c4", kabut: "#5f8fb0", near: 30, far: 105 };
     if (mode !== "kedalaman") return undefined;
     const sub = clamp01((kNow - 0.08) / 0.18);
     const dalam = clamp01((kNow - 0.2) / 0.8);
@@ -952,7 +772,7 @@ export const PotonganVertikal: React.FC<CineProps> = ({ dur, params = {} }) => {
       near: 18,
       far: 78,
     };
-  }, [mode, kNow, bioma]);
+  }, [mode, kNow, bioma, tektonik]);
 
   // KAMERA SADAR-MAKNA DUNIA NYATA 3D (Geografi v6)
   const arahan = useMemo<ArahanFn>(() => {
@@ -988,12 +808,16 @@ export const PotonganVertikal: React.FC<CineProps> = ({ dur, params = {} }) => {
         return { pos: new THREE.Vector3(xPos, yPos, zPos), look, fov: 44, roll: 0, up };
       }
 
-      // mode lempeng / kupas lapisan es
+      if (tektonik) {
+        // penampang utuh di tengah layar: laut kiri, gunung kanan, lempeng menunjam; dorong masuk halus
+        return { pos: new THREE.Vector3(-0.9 + 1.5 * k, 4.6 - 0.9 * k, 21.4 - 1.6 * k), look: new THREE.Vector3(0.05, -1.0 - 0.15 * k, 0), fov: 40, roll: 0, up };
+      }
+      // mode kupas lapisan es
       const pos = new THREE.Vector3(-2.4 + 4.8 * k, 7.2 - 1.0 * k, 20.5 - 2.0 * k);
       const look = new THREE.Vector3(0.4, 3.2 - 0.3 * k, 1.0);
       return { pos, look, fov: 42, roll: 0, up };
     };
-  }, [dur, mode]);
+  }, [dur, mode, tektonik]);
 
   const shots = useMemo<CamKey[][]>(() => [[{ t: 0, pos: [0, 5, 20], look: [0, 2, 0], fov: 44 }]], []);
 
@@ -1003,6 +827,8 @@ export const PotonganVertikal: React.FC<CineProps> = ({ dur, params = {} }) => {
         <AlamJurang nilai={nilai} satuan={satuan} bioma={bioma} pembandingMinta={pembandingMinta} progres={progres} t={t} aksen={aksen} />
       ) : mode === "ketinggian" ? (
         <AlamKetinggian nilai={nilai} satuan={satuan} bioma={bioma} pembandingMinta={pembandingMinta} progres={progres} t={t} aksen={aksen} />
+      ) : tektonik ? (
+        <AlamTektonik jenis={tektonik} zona={str(params.zona, "")} lokasi={lokasi} labelA={labelA} labelB={labelB} gempa={params.gempa === true} darat={params.darat === true} progres={progres} t={t} />
       ) : mode === "lempeng" ? (
         <AlamLempeng jenisLempeng={jenisLempeng} bioma={bioma} labelA={labelA} labelB={labelB} nilai={nilai} satuan={satuan} progres={progres} t={t} />
       ) : (

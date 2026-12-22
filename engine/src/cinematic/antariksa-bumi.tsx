@@ -23,7 +23,9 @@ import { cariNegara, tengahNegara, type Negara } from "./geo-core.ts";
 import { lonLatVec, useGeo } from "./geo.tsx";
 import { clamp01, easeInOut, glowTex, ramp } from "./look.ts";
 import { BendaBola, Matahari, PanggungLangit, useTexLangit } from "./antariksa.tsx";
+import { susunLabelAdegan, type ArahanInti } from "./panggung-inti.tsx";
 import { useSec } from "./stage.tsx";
+import { useSutradara } from "./sutradara.tsx";
 import type { CineProps } from "./templates.tsx";
 
 const rad = Math.PI / 180;
@@ -59,23 +61,32 @@ const fokusDari = (negara: Negara[] | null, v: unknown, cad: { lat: number; lon:
   return cad;
 };
 type Kota = { nama: string; lat: number; lon: number };
-const PinKota: React.FC<{ kota: Kota[]; rot: THREE.Quaternion; R: number; t: number; skala?: number }> = ({ kota, rot, R, t, skala = 1 }) => (
-  <>
-    {kota.map((k, i) => {
-      const v = lonLatVec(k.lon, k.lat, R * 1.012).applyQuaternion(rot);
-      if (v.z < 0.15 * R) return null;
-      return (
-        <group key={k.nama + i}>
-          <mesh position={v}>
-            <sphereGeometry args={[0.012 * skala, 12, 10]} />
-            <meshBasicMaterial color="#ffffff" toneMapped={false} />
-          </mesh>
-          <LabelNegara at={[v.x, v.y + 0.035 * skala, v.z]} nama={k.nama} warna="#ffd166" k={ramp(t, 0.5 + i * 0.2, 1.1 + i * 0.2)} tinggiPx={30} jangkar={[0.5, 0]} />
-        </group>
-      );
-    })}
-  </>
-);
+/** pin kota + label anti-tumpuk (sisi label dipilih sekali per adegan) */
+const PinKota: React.FC<{ kota: Kota[]; putarPada: (t: number) => THREE.Quaternion; arahan: ArahanInti; dur: number; R: number; t: number; skala?: number }> = ({ kota, putarPada, arahan, dur, R, t, skala = 1 }) => {
+  const { id = "" } = useSutradara();
+  const di = (k: Kota, tt: number) => {
+    const v = lonLatVec(k.lon, k.lat, R * 1.012).applyQuaternion(putarPada(tt));
+    return v.z < 0.15 * R ? null : v;
+  };
+  const sisi = susunLabelAdegan(`pin:${id}:${JSON.stringify(kota)}`, kota.map((k) => ({ nama: k.nama, tinggiPx: 30, di: (tt: number) => di(k, tt) })), arahan, dur);
+  return (
+    <>
+      {kota.map((k, i) => {
+        const v = di(k, t);
+        if (!v) return null;
+        return (
+          <group key={k.nama + i}>
+            <mesh position={v}>
+              <sphereGeometry args={[0.012 * skala, 12, 10]} />
+              <meshBasicMaterial color="#ffffff" toneMapped={false} />
+            </mesh>
+            <LabelNegara at={v} nama={k.nama} warna="#ffd166" k={ramp(t, 0.5 + i * 0.2, 1.1 + i * 0.2)} tinggiPx={30} jangkar={sisi[i]} />
+          </group>
+        );
+      })}
+    </>
+  );
+};
 const TAN = Math.tan(17 * rad);
 const ASPEK = 1080 / 1920;
 
@@ -99,21 +110,23 @@ export const SiangMalam: React.FC<CineProps> = ({ dur, params = {} }) => {
   const sun = lonLatVec(ss.lon, ss.lat, 1).applyQuaternion(rot).normalize();
   const zoom = Number(params.zoom ?? 6.2);
   const kota = (Array.isArray(params.kota) ? params.kota : []) as Kota[];
+  const arahan: ArahanInti = (tt) => {
+    const uu = easeInOut(clamp01(tt / Math.max(0.5, dur)));
+    return { pos: new THREE.Vector3(0.05 * (uu - 0.5), -0.06, zoom * (1.05 - 0.05 * uu)), look: new THREE.Vector3(0, 0.05, 0), fov: 34, roll: 0 };
+  };
   return (
     <PanggungLangit
       tex={tex}
+      variasi={0.6}
       dur={dur}
       sun={sun}
       putarPada={putarPada}
-      arahan={(tt) => {
-        const uu = easeInOut(clamp01(tt / Math.max(0.5, dur)));
-        return { pos: new THREE.Vector3(0.05 * (uu - 0.5), -0.06, zoom * (1.05 - 0.05 * uu)), look: new THREE.Vector3(0, 0.05, 0), fov: 34, roll: 0 };
-      }}
+      arahan={arahan}
     >
       <BumiNyata tex={bumi} fokus={f} rot={rot} sun={sun} radius={R} malam={1}>
         {null}
       </BumiNyata>
-      <PinKota kota={kota} rot={rot} R={R} t={t} skala={zoom / 4.5} />
+      <PinKota kota={kota} putarPada={putarPada} arahan={arahan} dur={dur} R={R} t={t} skala={zoom / 4.5} />
     </PanggungLangit>
   );
 };
@@ -156,6 +169,7 @@ export const MusimSumbu: React.FC<CineProps> = ({ dur, params = {} }) => {
   return (
     <PanggungLangit
       tex={tex}
+      variasi={0.8}
       dur={dur}
       terangLangit={0.7}
       arahan={(tt) => {
@@ -166,7 +180,7 @@ export const MusimSumbu: React.FC<CineProps> = ({ dur, params = {} }) => {
           const tg = new THREE.Vector3(-p.z, 0, p.x).normalize();
           return { pos: p.clone().add(tg.multiplyScalar(2.4)).add(new THREE.Vector3(0, 0.45, 0)), look: p.clone().multiplyScalar(0.9), fov: 34, roll: 0 };
         }
-        const d = (RO * 1.15) / (TAN * ASPEK);
+        const d = (RO * 1.34) / (TAN * ASPEK); // ruang untuk label tanggal di sisi kiri-kanan orbit (dulu terpotong)
         const az = 0.25 * (uu - 0.5);
         return { pos: new THREE.Vector3(d * Math.sin(az) * Math.cos(0.68), d * Math.sin(0.68), d * Math.cos(az) * Math.cos(0.68)), look: new THREE.Vector3(0, -0.1, 0), fov: 34, roll: 0 };
       }}
@@ -262,6 +276,7 @@ export const FaseBulan: React.FC<CineProps> = ({ dur, params = {} }) => {
   return (
     <PanggungLangit
       tex={tex}
+      variasi={0.5}
       dur={dur}
       sun={sunDiag}
       terangLangit={0.55}
@@ -372,17 +387,19 @@ export const JejakISS: React.FC<CineProps> = ({ dur, params = {} }) => {
   depan.computeLineDistances();
   const posIss = lonLatVec(p.lon, p.lat, R * ISS.rRel * 1.04).applyQuaternion(rot);
   const sun = new THREE.Vector3(-0.5, 0.45, 0.75).normalize();
+  const arahanIss: ArahanInti = (tt) => {
+    const uu = easeInOut(clamp01(tt / Math.max(0.5, dur)));
+    return { pos: new THREE.Vector3(0, -0.05, Number(params.zoom ?? 6.2) * (1.04 - 0.04 * uu)), look: new THREE.Vector3(0, 0.05, 0), fov: 34, roll: 0 };
+  };
   const kota = (Array.isArray(params.kota) ? params.kota : []) as Kota[];
   return (
     <PanggungLangit
       tex={tex}
+      variasi={0.6}
       dur={dur}
       sun={sun}
       putarPada={putarPada}
-      arahan={(tt) => {
-        const uu = easeInOut(clamp01(tt / Math.max(0.5, dur)));
-        return { pos: new THREE.Vector3(0, -0.05, Number(params.zoom ?? 6.2) * (1.04 - 0.04 * uu)), look: new THREE.Vector3(0, 0.05, 0), fov: 34, roll: 0 };
-      }}
+      arahan={arahanIss}
     >
       <BumiNyata tex={bumi} fokus={{ lon: lag.lonLurus, lat: lag.lat }} rot={rot} sun={sun} radius={R} malam={0.8}>
         {null}
@@ -396,7 +413,7 @@ export const JejakISS: React.FC<CineProps> = ({ dur, params = {} }) => {
         <spriteMaterial map={glowTex()} color="#bfe9ff" blending={THREE.AdditiveBlending} depthWrite={false} transparent opacity={0.55} toneMapped={false} />
       </sprite>
       <LabelNegara at={[posIss.x, posIss.y + 0.14, posIss.z]} nama="ISS" warna="#3dd6ff" k={ramp(t, 0.4, 1)} tinggiPx={32} jangkar={[0.5, 0]} />
-      <PinKota kota={kota} rot={rot} R={R} t={t} skala={1.4} />
+      <PinKota kota={kota} putarPada={putarPada} arahan={arahanIss} dur={dur} R={R} t={t} skala={1.4} />
     </PanggungLangit>
   );
 };

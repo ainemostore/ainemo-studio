@@ -7,14 +7,16 @@
  *  - SEBARAN ikon (orang, pulau, kota, titik) yang muncul menyebar di dalam wilayah negara
  */
 import { useThree } from "@react-three/fiber";
-import React, { useEffect, useMemo, useState } from "react";
-import { cancelRender, continueRender, delayRender, staticFile } from "remotion";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { cancelRender, continueRender, delayRender, staticFile, useCurrentFrame } from "remotion";
 import * as THREE from "three";
 import { Line2 } from "three/examples/jsm/lines/Line2.js";
 import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { ISO_A2 } from "./iso-a2.ts";
+import { loadSiang } from "./citra-bumi.ts";
 import { lookGelap, warnaTetap } from "./look-geo.ts";
+import { qaSekali, useSutradara } from "./sutradara.tsx";
 
 /** warna negara berurutan (negara pertama = emas, lalu kontras jelas satu sama lain) */
 export const PALET_NEGARA = ["#ffb347", "#ff5c8a", "#4f8bff", "#5fe08a", "#b28dff", "#ff7a45", "#f5e050", "#ff9ad5"];
@@ -44,6 +46,16 @@ export const warnaNegara = (a3s: string[], timpa?: Record<string, string>, cari?
 
 // ------------------------------------------------------------------ bendera
 const benderaCache = new Map<string, HTMLImageElement>();
+/** gambar bendera yang sudah termuat (undefined = belum dimuat / wilayah tanpa bendera) */
+export const gambarBendera = (a3: string) => benderaCache.get(a3);
+/** kode ISO-3 → nama-nama negaranya (diisi saat data peta dimuat) untuk mengenali "label nama negara" */
+const namaResmi = new Map<string, Set<string>>();
+const rapikan = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+export const daftarkanNama = (xs: { a3: string; n?: string; id?: string; en?: string }[]) => {
+  for (const x of xs) namaResmi.set(x.a3, new Set([...(namaResmi.get(x.a3) ?? []), ...[x.n, x.id, x.en, x.a3].filter(Boolean).map((s) => rapikan(String(s)))]));
+};
+/** true bila `nama` memang nama negara `a3` (bukan kota/tempat di dalamnya) */
+export const adalahNamaNegara = (a3: string | null | undefined, nama: string) => !!a3 && (namaResmi.get(a3)?.has(rapikan(nama)) ?? false);
 let daftarBendera: Set<string> | null = null;
 const muatDaftar = async () => {
   if (daftarBendera) return daftarBendera;
@@ -81,6 +93,7 @@ export const useBendera = (a3s: string[], dataSiap = true) => {
         }),
       );
       await siapkanFont();
+      await loadSiang(); // medan satelit ikut tercetak di bendera (bendera-negara.tsx)
       if (batal) return;
       setSiap(true);
       continueRender(h);
@@ -117,7 +130,9 @@ const labelTex = (nama: string, warna: string, a3: string | null, sub: string) =
   const tw = meas.measureText(nama).width;
   meas.font = `700 30px "JetBrains Mono", monospace`;
   const sw = sub ? meas.measureText(sub).width : 0;
-  const W = Math.ceil(24 + fw + (flag ? 20 : 0) + Math.max(tw, sw) + 30);
+  const isi = Math.max(tw, sw);
+  // tanpa nama = lencana bendera saja
+  const W = Math.ceil(isi ? 24 + fw + (flag ? 20 : 0) + isi + 30 : 22 + fw + 22);
   const cv = document.createElement("canvas");
   cv.width = W;
   cv.height = H;
@@ -163,6 +178,13 @@ const labelTex = (nama: string, warna: string, a3: string | null, sub: string) =
   return out;
 };
 
+/** ukuran label di layar 1080×1920 (dipakai penyusun label anti-tumpuk) */
+export const ukuranLabel = (nama: string, a3: string | null, sub: string, tinggiPx: number) => {
+  const L = labelTex(adalahNamaNegara(a3, nama) && a3 && benderaCache.has(a3) ? "" : nama, "#ffffff", a3, sub);
+  const h = tinggiPx * (sub ? 1.32 : 1) * (lookGelap() ? 1.7 : 1);
+  return { w: h * (L.w / L.h), h };
+};
+
 /**
  * Label negara (bendera + nama) TEPAT DI TENGAH negara (titik label Natural Earth), ukuran tetap di layar.
  * Aturan pemilik 2026-12-17: label negara hanya tampil saat negaranya DIAM; bila negara digeser/dipindah, label
@@ -184,20 +206,79 @@ export const LabelNegara: React.FC<{ at: THREE.Vector3 | [number, number, number
 }) => {
   const size = useThree((s) => s.size);
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
-  const L = labelTex(nama, warna, a3, sub);
+  // pemilik 2026-12-22: nama negara tidak ditulis lagi, cukup benderanya (nama kota, benua, kerajaan, benda langit tetap tampil)
+  let teks = adalahNamaNegara(a3, nama) && a3 && benderaCache.has(a3) ? "" : nama;
+  if (!teks && sub) [teks, sub] = [sub, ""]; // bendera + keterangannya saja (mis. "17,1 JUTA KM²")
+  const kosong = !teks && !sub && !(a3 && benderaCache.has(a3));
+  const L = labelTex(teks, warna, a3, sub);
   const mat = useMemo(() => new THREE.SpriteMaterial({ map: L.tex, transparent: true, depthWrite: false, depthTest: false, sizeAttenuation: false, toneMapped: false }), [L]);
-  if (k <= 0.001) return null;
-  mat.opacity = Math.min(1, k);
+  const ref = useRef<THREE.Sprite>(null);
+  // look A: label 1,7× lebih besar agar terbaca di layar HP
+  const hPx = tinggiPx * (sub ? 1.32 : 1) * (size.height / 1920) * (lookGelap() ? 1.7 : 1);
+  const wPx = hPx * (L.w / L.h);
+  useZonaLabel(ref, { w: wPx, h: hPx, jangkar, k: kosong ? 0 : k, nama: teks || sub || `bendera ${a3 ?? ""}`, mat });
+  if (k <= 0.001 || kosong) return null;
   const p5 = camera.projectionMatrix.elements[5] || 1;
   const p0 = camera.projectionMatrix.elements[0] || 1;
-  const skala = size.height / 1920;
-  // look A (uji coba): label 1,7× lebih besar agar terbaca di layar HP
-  const hPx = tinggiPx * (sub ? 1.32 : 1) * skala * (lookGelap() ? 1.7 : 1);
-  const sy = (2 * hPx) / size.height / p5;
-  const sx = (2 * hPx * (L.w / L.h)) / size.width / p0;
   // muncul: pudar + membesar sedikit DI TEMPAT (tidak bergeser)
   const pop = 0.92 + 0.08 * Math.min(1, k);
-  return <sprite material={mat} position={at as THREE.Vector3} center={new THREE.Vector2(jangkar[0], jangkar[1])} scale={[sx * pop, sy * pop, 1]} renderOrder={40} />;
+  return <sprite ref={ref} material={mat} position={at as THREE.Vector3} center={new THREE.Vector2(jangkar[0], jangkar[1])} scale={[((2 * wPx) / size.width / p0) * pop, ((2 * hPx) / size.height / p5) * pop, 1]} renderOrder={40} />;
+};
+
+/** garis atas daerah subtitle (pecahan tinggi layar): label tidak boleh melewatinya */
+export const BATAS_BAWAH_LABEL = 0.765;
+type KotakLabel = { nama: string; x0: number; x1: number; y0: number; y1: number };
+/**
+ * ZONA LABEL (pemilik 2026-12-22 "teks terlalu nempel dan susah dibaca"): tiap frame, dari kamera sebenarnya —
+ *  1. label di tepi kiri/kanan digeser masuk; label yang turun ke daerah subtitle diangkat ke atasnya; bila titiknya sendiri di luar layar,
+ *     label dipudarkan (bukan terpotong);
+ *  2. dua label yang bertumpuk dicatat [QA] → still/storyboard/render ditolak sampai diperbaiki (`susunLabelAdegan`).
+ */
+const useZonaLabel = (ref: React.RefObject<THREE.Sprite | null>, o: { w: number; h: number; jangkar: [number, number]; k: number; nama: string; mat: THREE.SpriteMaterial }) => {
+  const size = useThree((s) => s.size);
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
+  const frame = useCurrentFrame();
+  const { id = "?" } = useSutradara();
+  // penanda ronde gambar: daftar kotak dikosongkan sebelum label pertama frame ini terdaftar
+  camera.userData._labelMulai = true;
+  useLayoutEffect(() => {
+    const s = ref.current;
+    if (camera.userData._labelMulai) {
+      camera.userData._labelMulai = false;
+      camera.userData._label = [] as KotakLabel[];
+    }
+    if (!s || o.k <= 0.001) return;
+    s.updateWorldMatrix(true, false);
+    camera.updateMatrixWorld(true);
+    const v = new THREE.Vector3().setFromMatrixPosition(s.matrixWorld).project(camera);
+    const px = ((v.x + 1) / 2) * size.width;
+    const py = ((1 - v.y) / 2) * size.height;
+    const tepi = size.width * 0.03;
+    let [cx, cy] = o.jangkar;
+    const luar = Math.max(-px, px - size.width, py - size.height * (BATAS_BAWAH_LABEL + 0.05), -py);
+    const pudar = luar <= 0 ? 1 : Math.max(0, 1 - luar / (size.width * 0.05));
+    const x0 = px - cx * o.w;
+    if (x0 < tepi) cx -= (tepi - x0) / o.w;
+    else if (x0 + o.w > size.width - tepi) cx += (x0 + o.w - size.width + tepi) / o.w;
+    const bawah = py + cy * o.h;
+    const batas = size.height * BATAS_BAWAH_LABEL;
+    if (bawah > batas) cy -= (bawah - batas) / o.h;
+    s.center.set(cx, cy);
+    o.mat.opacity = Math.min(1, o.k) * pudar;
+    if (o.mat.opacity < 0.35 || v.z > 1) return;
+    catatLabel(camera, id, frame, { nama: o.nama, x0: px - cx * o.w, x1: px + (1 - cx) * o.w, y0: py - (1 - cy) * o.h, y1: py + cy * o.h });
+  });
+};
+/** daftarkan kotak label (piksel layar) dan laporkan bila menumpuk label lain di frame yang sama */
+export const catatLabel = (camera: THREE.Camera, adegan: string, frame: number, b: KotakLabel) => {
+  const daftar = ((camera.userData._label as KotakLabel[] | undefined) ??= []);
+  for (const q of daftar) {
+    const ix = Math.min(b.x1, q.x1) - Math.max(b.x0, q.x0);
+    const iy = Math.min(b.y1, q.y1) - Math.max(b.y0, q.y0);
+    const kecil = Math.min((b.x1 - b.x0) * (b.y1 - b.y0), (q.x1 - q.x0) * (q.y1 - q.y0));
+    if (ix > 0 && iy > 0 && ix * iy > kecil * 0.06) qaSekali(`label:${adegan}:${[b.nama, q.nama].sort().join("+")}`, `adegan "${adegan}": teks "${b.nama}" bertumpuk dengan "${q.nama}" (frame ${frame}) — pisahkan sisinya (susunLabelAdegan) atau tampilkan bergantian`);
+  }
+  daftar.push(b);
 };
 
 // ------------------------------------------------------------------ lencana jarak berjangkar dunia (lengket di tengah busur!)
@@ -271,6 +352,9 @@ export const LabelJarak3D: React.FC<{
     () => new THREE.SpriteMaterial({ map: L.tex, transparent: true, depthWrite: false, depthTest: false, sizeAttenuation: false, toneMapped: false }),
     [L],
   );
+  const refJ = useRef<THREE.Sprite>(null);
+  const hJ = tinggiPx * (sub ? 1.38 : 1) * (size.height / 1920) * (lookGelap() ? 1.6 : 1);
+  useZonaLabel(refJ, { w: hJ * (L.w / L.h), h: hJ, jangkar: [0.5, jangkarY], k, nama: teks, mat });
   if (k <= 0.001) return null;
   mat.opacity = Math.min(1, k);
   const p5 = camera.projectionMatrix.elements[5] || 1;
@@ -289,7 +373,7 @@ export const LabelJarak3D: React.FC<{
   const kiri = ndc.x - cx * wNdc;
   if (kiri < -0.93) cx = Math.max(0.02, (ndc.x + 0.93) / wNdc);
   const pop = 0.92 + 0.08 * Math.min(1, k);
-  return <sprite material={mat} position={at as THREE.Vector3} center={new THREE.Vector2(cx, jangkarY)} scale={[sx * pop, sy * pop, 1]} renderOrder={48} />;
+  return <sprite ref={refJ} material={mat} position={at as THREE.Vector3} center={new THREE.Vector2(cx, jangkarY)} scale={[sx * pop, sy * pop, 1]} renderOrder={48} />;
 };
 
 // ------------------------------------------------------------------ titik (pin) gaya baru

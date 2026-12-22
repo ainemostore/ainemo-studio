@@ -1014,6 +1014,7 @@ const createVideo = async (f, errEl) => {
     }
     if (!res.ok) throw new Error(r.error || `HTTP ${res.status}`);
     toast(r.antre ? `🕒 Proyek dibuat · masuk antrean #${r.posisi} (naskah dimulai otomatis)` : `Proyek dibuat · ${aiName()} mulai menulis naskah`);
+    if (r.saranStudio) toast(`Judul ini mungkin juga cocok untuk studio ${r.saranStudio}. Proyek tetap dibuat di studio aktif.`);
     await loadList();
     location.hash = `#/p/${r.slug}/script`;
   } catch (err) {

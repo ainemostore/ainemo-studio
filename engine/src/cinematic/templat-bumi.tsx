@@ -297,7 +297,8 @@ export const TerbangBumi: React.FC<CineProps> = ({ dur, params = {}, say }) => {
   const aksen = tema?.aksen ?? EMAS;
   const span = Math.max(medan?.W ?? UK, medan?.H ?? UK);
 
-  if (!tex) return null;
+  // medan dimuat SEBELUM kanvas dipasang (2026-12-22): dulu kanvas terpasang kosong dulu → potret still kadang hitam total di fase medan
+  if (!tex || !medan) return null;
   return (
     <CineCanvas
       bg="#010205"

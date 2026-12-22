@@ -13,7 +13,7 @@ import { LangitBumi } from "./langit-bumi.tsx";
 import { glowTex, ramp, rnd } from "./look.ts";
 import { Backdrop, Camera, CineCanvas, Dots, useSec, type CamKey } from "./stage.tsx";
 import { useThree } from "@react-three/fiber";
-import { ISI_GLOBE_MIN, periksaLonjakanKamera, periksaTepiPeta, qaSekali, tinggiBolaDiLayar, useSutradara, type ArahanFn, type BatasLihat } from "./sutradara.tsx";
+import { ISI_GLOBE_MIN, periksaLonjakanKamera, periksaTepiPeta, qaSekali, tinggiBolaDiLayar, useSutradara, type ArahanFn, type ArahanGlobe, type BatasLihat } from "./sutradara.tsx";
 import { temaById } from "../scene/buku-visual.ts";
 
 /**
@@ -22,20 +22,22 @@ import { temaById } from "../scene/buku-visual.ts";
  *  - adegan peta: tepi & sudut layar tidak boleh menatap langit/cakrawala atau melewati tepi peta/kutub.
  * Temuan → `[QA] …` → gerbang still/storyboard/render menolak. Selama larut-silang (0,25 dtk awal & ekor) tidak diperiksa.
  */
-export const PengawasGeo: React.FC<{ globe: boolean; r: number; batas?: BatasLihat | null; arahan?: ArahanFn | null }> = ({ globe, r, batas, arahan = null }) => {
+export const PengawasGeo: React.FC<{ globe: boolean; r: number; batas?: BatasLihat | null; arahan?: ArahanFn | null; /** detik potongan yang sengaja (globe → peta, tertutup celup gelap): dua fase diperiksa terpisah */ potong?: number }> = ({ globe, r, batas, arahan = null, potong }) => {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const t = useSec();
   const { dur, mulaiDtk = 0, id = "?" } = useSutradara();
   // cek kelancaran lintasan kamera 1× per adegan (tangkap gerakan patah-patah / snap sebelum render penuh!)
   useMemo(() => {
-    const errCam = periksaLonjakanKamera(arahan, dur, 30);
+    const mulai = potong ?? 0;
+    const errCam = arahan && potong ? (periksaLonjakanKamera(arahan, potong - 0.02, 30) ?? periksaLonjakanKamera((tt) => arahan(mulai + tt), dur - mulai, 30)) : periksaLonjakanKamera(arahan, dur, 30);
     if (errCam) qaSekali(`cam-patah:${id}`, `adegan "${id}": ${errCam}`);
-  }, [arahan, dur, id]);
+  }, [arahan, dur, id, potong]);
   if (t < 0.25 || t > dur - 0.02) return null;
   camera.updateMatrixWorld(true);
   if (globe) {
     const f = tinggiBolaDiLayar(camera, r);
-    if (f < ISI_GLOBE_MIN && mulaiDtk + t > 2.0) qaSekali(`globe:${id}`, `adegan "${id}": globe hanya mengisi ${Math.round(f * 100)} % tinggi layar di detik ${t.toFixed(2)} (min. 80 %, kecuali pembuka ≤ 2 dtk)`);
+    const min = (arahan as ArahanGlobe | null)?.isiMin ?? ISI_GLOBE_MIN;
+    if (f < min && mulaiDtk + t > 2.0) qaSekali(`globe:${id}`, `adegan "${id}": globe hanya mengisi ${Math.round(f * 100)} % tinggi layar di detik ${t.toFixed(2)} (min. ${Math.round(min * 100)} %, kecuali pembuka ≤ 2 dtk)`);
   } else if (batas) {
     const m = periksaTepiPeta(camera, batas);
     if (m) qaSekali(`peta:${id}`, `adegan "${id}": ${m} di detik ${t.toFixed(2)}`);
@@ -89,7 +91,9 @@ export const PanggungBumi: React.FC<{
   tanpaBlur?: boolean;
   /** matikan bintang luar angkasa sub-piksel (dipakai diorama permukaan/potongan bumi PanggungDimensi — bintang globe tetap dipertahankan) */
   tanpaBintang?: boolean;
-}> = ({ shots, children, floor, extra, hud, dur = 6, lamaHitung = 2.2, arahan = null, radiusBola = 2.1, batasLihat = null, tanpaBlur = false, tanpaBintang = false }) => {
+  /** detik potongan fase (zoom-angkasa) */
+  potong?: number;
+}> = ({ shots, children, floor, extra, hud, dur = 6, lamaHitung = 2.2, arahan = null, radiusBola = 2.1, batasLihat = null, tanpaBlur = false, tanpaBintang = false, potong }) => {
   const t = useSec();
   // BUKU VISUAL: tema tampilan kategori (pewarnaan, laut, aksen HUD) + hitungan HUD penuh saat angkanya diucapkan
   const { rencana, renderAman } = useSutradara();
@@ -129,7 +133,7 @@ export const PanggungBumi: React.FC<{
       }
     >
       <Camera shots={shots} shake={renderAman ? 0.05 : 0.12} halus dur={dur} arahan={arahan} />
-      <PengawasGeo globe={globe} r={radiusBola} batas={batasLihat} arahan={arahan} />
+      <PengawasGeo globe={globe} r={radiusBola} batas={batasLihat} arahan={arahan} potong={potong} />
       <Bidang mode={globe ? 1 : 0} r={radiusBola} />
       <ambientLight intensity={globe ? 0.05 : 0.18} />
       <hemisphereLight args={["#b8d4f0", "#3a2a18", globe ? 0.1 : 0.75]} />

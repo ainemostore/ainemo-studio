@@ -10,17 +10,19 @@
  */
 import React, { useEffect, useMemo, useState } from "react";
 import { cancelRender, continueRender, delayRender } from "remotion";
-import { cariNegara, load, loadDem, PetaNegara, projNegara, useGeo, worldXZ, type Danau, type Dem, type Kota, type Negara, type Sungai } from "./geo.tsx";
+import { cariNegara, load, loadDem, lonLatVec, PetaNegara, projNegara, useGeo, worldXZ, type Danau, type Dem, type Kota, type Negara, type Sungai } from "./geo.tsx";
 import { ramp } from "./look.ts";
 import { PanggungBumi } from "./panggung-bumi.tsx";
 import type { HudIsi } from "./hud-geo.tsx";
-import { GlobeFoto, PetaSatelit } from "./bumi.tsx";
-import { bacaSebaran, useBendera, warnaNegara } from "./gaya-geo.tsx";
+import { GlobeFoto, hadapkan, PetaSatelit } from "./bumi.tsx";
+import { bacaSebaran, LabelNegara, useBendera, warnaNegara } from "./gaya-geo.tsx";
 import { useSec, type CamKey, type V3 } from "./stage.tsx";
 import * as THREE from "three";
 import { intiNegara, pusatNegara } from "./geo-core.ts";
 import { BATAS_DUNIA, LIHAT_DUNIA, LIHAT_NEGARA, titikBola, titikSubjek, useArahan, useSutradara, type BatasLihat } from "./sutradara.tsx";
 import { kotakUmumLL } from "../scene/buku-visual.ts";
+import { cariKerajaan, labelMasa } from "../scene/kerajaan.ts";
+import { pusatKotakBola, titikNegara } from "../scene/periksa/bingkai.ts";
 
 /**
  * subjek peta datar dengan BATAS LEBAR: peta 9:16 tidak bisa menampilkan rentang > ±130° bujur tanpa melihat lewat kutub.
@@ -52,7 +54,7 @@ export const wajib = (all: Negara[], q: string) => {
 
 /** Panggung semua templat geografi = latar studio Geografi 3D "angkasa & atlas" (keputusan pemilik 2026-12-16). */
 /** panggung semua templat geografi — VERSI 2 "Bumi Sinematik" (disetujui pemilik 2026-12-17); `hud` = HUD data opsional */
-export const GeoPanggung: React.FC<{ shots: CamKey[][]; pal: Pal; children: React.ReactNode; floor?: number; extra?: React.ReactNode; hud?: unknown; dur?: number; arahan?: import("./sutradara.tsx").ArahanFn | null; radiusBola?: number; batasLihat?: BatasLihat | null }> = ({
+export const GeoPanggung: React.FC<{ shots: CamKey[][]; pal: Pal; children: React.ReactNode; floor?: number; extra?: React.ReactNode; hud?: unknown; dur?: number; arahan?: import("./sutradara.tsx").ArahanFn | null; radiusBola?: number; batasLihat?: BatasLihat | null; potong?: number }> = ({
   shots,
   children,
   floor,
@@ -62,8 +64,9 @@ export const GeoPanggung: React.FC<{ shots: CamKey[][]; pal: Pal; children: Reac
   arahan,
   radiusBola,
   batasLihat,
+  potong,
 }) => (
-  <PanggungBumi shots={shots} floor={floor} extra={extra} hud={hud && typeof hud === "object" ? (hud as HudIsi) : null} dur={dur} arahan={arahan} radiusBola={radiusBola} batasLihat={batasLihat}>
+  <PanggungBumi shots={shots} floor={floor} extra={extra} hud={hud && typeof hud === "object" ? (hud as HudIsi) : null} dur={dur} arahan={arahan} radiusBola={radiusBola} batasLihat={batasLihat} potong={potong}>
     {children}
   </PanggungBumi>
 );
@@ -74,6 +77,19 @@ export const useWarnaNegara = (negara: Negara[], a3s: string[], timpa: unknown) 
     () => warnaNegara(a3s, timpa && typeof timpa === "object" ? (timpa as Record<string, string>) : undefined, (q) => cariNegara(negara, q)?.a3 ?? null),
     [negara, a3s.join(","), JSON.stringify(timpa ?? null)], // eslint-disable-line react-hooks/exhaustive-deps
   );
+
+/**
+ * KERAJAAN BERSEJARAH (Gelombang 0B, bug 3): params.kerajaan + tahun/abad = SATU label di tengah wilayah (nama kerajaan · masa), semua
+ * negara modern di wilayahnya satu warna, tanpa bendera/nama negara modern. Wilayah = perkiraan (batas negara sekarang).
+ */
+export const WARNA_KERAJAAN = "#c8811a";
+export const bacaKekuasaan = (params: Record<string, unknown>, xs: Negara[]) => {
+  const nama = typeof params.kerajaan === "string" ? params.kerajaan.trim() : "";
+  if (!nama || !xs.length) return null;
+  // pusat wilayah di bola (sama dengan hitungan pemeriksa: periksa/bingkai.ts) dari titik ekstrem tiap negara
+  const { lon, lat } = pusatKotakBola(xs.flatMap(titikNegara));
+  return { nama: [cariKerajaan(nama)?.nama ?? nama, labelMasa(params)].filter(Boolean).join(" · "), lon, lat, warna: Object.fromEntries(xs.map((x) => [x.a3, WARNA_KERAJAAN])) as Record<string, string> };
+};
 
 // ------------------------------------------------------------------ peta-dunia
 export const TemplatPetaDunia: React.FC<CineProps> = ({ dur, params = {} }) => {
@@ -102,10 +118,12 @@ export const TemplatPetaDunia: React.FC<CineProps> = ({ dur, params = {} }) => {
     return kotakUmumLL(benih).map((p) => new THREE.Vector3(p.lon * 0.036, 0.02, -p.lat * 0.036));
   }, [sorot, fokus, benih]);
   const arahan = useArahan(subjek, { jenis: "peta", hud: !!params.hud, batas: BATAS_DUNIA });
+  const kuasa = useMemo(() => bacaKekuasaan(params, sorot), [params, sorot]);
   if (!data || !benderaSiap) return null;
   return (
     <GeoPanggung shots={shots} pal={pal} hud={params.hud} dur={dur} floor={-0.005} arahan={arahan} batasLihat={LIHAT_DUNIA}>
-      <PetaSatelit negara={negara} sorot={sorot} naik={ramp(t, 0.5, 1.6)} accent={PALETTES[pal].accent} warnaSorot={warna} label={params.label !== false} />
+      <PetaSatelit negara={negara} sorot={sorot} naik={ramp(t, 0.5, 1.6)} accent={PALETTES[pal].accent} warnaSorot={kuasa?.warna ?? warna} label={params.label !== false && !kuasa} bendera={!kuasa} />
+      {kuasa ? <LabelNegara at={[kuasa.lon * 0.036, 0.12, -kuasa.lat * 0.036]} nama={kuasa.nama} warna={WARNA_KERAJAAN} k={ramp(t, 0.8, 1.5)} /> : null}
     </GeoPanggung>
   );
 };
@@ -129,13 +147,26 @@ export const TemplatGlobe: React.FC<CineProps> = ({ dur, params = {} }) => {
   const warna = useWarnaNegara(negara, sorot.map((x) => x.a3), params.warna);
   const benderaSiap = useBendera(sorot.map((x) => x.a3), !!data);
   const bola = useMemo(() => titikBola(2.1), []);
-  const arahan = useArahan(bola, { jenis: "globe", hud: !!params.hud });
+  const muat = useMemo(() => {
+    if (!sorot.length) return null;
+    const pusat = params.kerajaan && !params.fokus ? pusatKotakBola(sorot.flatMap(titikNegara)) : fk ? pusatNegara(fk) : null;
+    if (!pusat) return null;
+    const pts = sorot.flatMap((x) => intiNegara(x).flatMap((p) => p[0]));
+    const n = Math.max(1, Math.floor(pts.length / 500));
+    // awal, tengah, akhir putaran bola
+    return [-0.5, 0, 0.5].flatMap((u) => {
+      const q = hadapkan(pusat.lon, pusat.lat, u * dur * putar, 0.12);
+      return pts.filter((_, i) => i % n === 0).map(([lo, la]) => lonLatVec(lo, la, 2.1).applyQuaternion(q));
+    });
+  }, [sorot, fk, params.kerajaan, params.fokus, dur, putar]);
+  const arahan = useArahan(bola, { jenis: "globe", hud: !!params.hud, bolaMuat: muat });
   const periksa = useMemo(() => sorot.flatMap((x) => intiNegara(x).flatMap((p) => p[0]).map(([lon, lat]) => ({ lon, lat }))), [sorot]);
+  const kuasa = useMemo(() => bacaKekuasaan(params, sorot), [params, sorot]);
   if (!data || !benderaSiap) return null;
   return (
     <GeoPanggung shots={shots} pal={pal} hud={params.hud} dur={dur} floor={-3.2} arahan={arahan} radiusBola={2.1}>
       <group>
-        <GlobeFoto negara={negara} sorot={sorot} fokus={fk ? pusatNegara(fk) : null} putar={(t - dur / 2) * putar} titik={titik} accent={PALETTES[pal].accent} radius={2.1} warnaSorot={warna} label={params.label !== false} muncul={ramp(t, 0.4, 1.0)} periksa={periksa} />
+        <GlobeFoto negara={negara} sorot={sorot} fokus={kuasa && !params.fokus ? { lon: kuasa.lon, lat: kuasa.lat } : fk ? pusatNegara(fk) : null} putar={(t - dur / 2) * putar} titik={titik} accent={PALETTES[pal].accent} radius={2.1} warnaSorot={kuasa?.warna ?? warna} bendera={!kuasa} label={params.label !== false && !kuasa} labelEkstra={kuasa ? [{ lon: kuasa.lon, lat: kuasa.lat, nama: kuasa.nama, warna: WARNA_KERAJAAN }] : []} muncul={ramp(t, 0.4, 1.0)} periksa={periksa} />
       </group>
     </GeoPanggung>
   );
@@ -193,11 +224,13 @@ export const TemplatPetaNegara: React.FC<CineProps> = ({ dur, params = {} }) => 
     });
   }, [target]);
   const arahan = useArahan(subjek, { jenis: "peta", hud: !!params.hud, isiKali: 0.94 });
+  const kuasa = target ? bacaKekuasaan(params, [target]) : null;
   if (!data || !target || !st || !benderaSiap) return null;
   return (
     <GeoPanggung shots={shots} pal={pal} hud={params.hud} dur={dur} floor={-0.004} arahan={arahan} batasLihat={LIHAT_NEGARA}>
       <PetaNegara
-        warna={warna[target.a3]}
+        warna={kuasa ? WARNA_KERAJAAN : warna[target.a3]}
+        labelLain={kuasa ? { nama: kuasa.nama, bendera: false } : labelMasa(params) ? { nama: `${target.id ?? target.n} · ${labelMasa(params)}`, bendera: true } : undefined}
         label={params.label !== false}
         sebaran={bacaSebaran(params.sebaran, dur)}
         negara={data[0] as Negara[]}

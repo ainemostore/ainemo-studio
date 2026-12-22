@@ -15,10 +15,13 @@ Remotion gratis untuk individu dan organisasi/tim hingga 3 orang, termasuk pemak
 
 ## Pustaka & aset
 - three.js, React, @react-three/fiber, zod — MIT.
-- Font Plus Jakarta Sans & Inter — SIL Open Font License 1.1 (dimuat dari Google Fonts).
+- Font Plus Jakarta Sans, Inter, JetBrains Mono, Playfair Display, Caveat — SIL Open Font License 1.1; Special Elite — Apache-2.0 (disertakan di paket, tanpa internet).
 - Model transkripsi Whisper (OpenAI) via Hugging Face Transformers — lisensi MIT / Apache-2.0, diunduh saat pertama dipakai.
-- Musik latar & efek suara dibuat secara prosedural oleh kode engine (bebas royalti).
+- Efek suara: Wyzowl SFX Kit & Kenney (CC0) + generator ainemo; musik latar: FreePD (CC0, paket musik terpisah) + generator ainemo. Bukti per file di engine/public/pustaka.
 - Data peta (batas negara, sungai, danau, kota) dari Natural Earth — domain publik (https://www.naturalearthdata.com).
+- Citra Bumi, planet, Bulan, dan peta bintang: NASA — domain publik; kredit otomatis di paket unggah.
+- Medan ketinggian: Terrain Tiles (AWS Open Data); citra satelit rapat: Sentinel-2 cloudless 2016 oleh EOX (CC BY 4.0). Diunduh saat dipakai, kredit otomatis.
+- Perhitungan gerhana: astronomy-engine — MIT.
 - Data anatomi studio Anatomi 3D: BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0
   International (diadaptasi oleh proyek human-atlas, MIT); diunduh saat pertama dipakai, kredit otomatis di paket unggah.
 

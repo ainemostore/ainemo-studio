@@ -13,15 +13,15 @@ import React, { useEffect, useMemo, useState } from "react";
 import { cancelRender, continueRender, delayRender, staticFile } from "remotion";
 import * as THREE from "three";
 import { BENDA_LANGIT, cariBenda, hariJ2000, posisiOrbit, R_BUMI_KM, skalaJarak, URUTAN_PLANET, type BendaLangit, type IdBenda } from "../scene/antariksa-data.ts";
-import { temaById } from "../scene/buku-visual.ts";
 import { BumiNyata, hadapkan, useBumiTex } from "./bumi.tsx";
-import { LabelNegara } from "./gaya-geo.tsx";
+import { gambarBenderaBola, punyaBendera } from "./bendera-negara.tsx";
+import { LabelNegara, useBendera } from "./gaya-geo.tsx";
 import { cariNegara, tengahNegara, type Negara } from "./geo-core.ts";
 import { useGeo } from "./geo.tsx";
 import { clamp01, easeInOut, glowTex, ramp, rnd } from "./look.ts";
 import { perdalamWarna, warnaTetap } from "./look-geo.ts";
-import { Camera, CineCanvas, Dots, useSec } from "./stage.tsx";
-import { periksaLonjakanKamera, qaSekali, skalaKamera, useSutradara } from "./sutradara.tsx";
+import { PanggungGeoInti, useJagaKamera, type PoseInti } from "./panggung-inti.tsx";
+import { Dots, useSec } from "./stage.tsx";
 import type { CineProps } from "./templates.tsx";
 
 // ------------------------------------------------------------------ tekstur (dimuat SEBELUM kanvas dipasang)
@@ -106,7 +106,8 @@ const topengNegara = (n: Negara) => {
  * arah sama dari pusat negara. Bagian negara yang lebih jauh dari setengah keliling planet tidak muat (terpotong jujur).
  */
 const texTempel = (n: Negara, radiusKm: number, warna: string) => {
-  const kunci = `${n.a3}${n.n}|${radiusKm}|${warna}`;
+  const bend = punyaBendera(n.a3);
+  const kunci = `${n.a3}${n.n}|${radiusKm}|${warna}|${bend}`;
   const hit = tempelCache.get(kunci);
   if (hit) return hit;
   const m = topengNegara(n);
@@ -118,6 +119,18 @@ const texTempel = (n: Negara, radiusKm: number, warna: string) => {
   const ctx = cv.getContext("2d")!;
   const img = ctx.createImageData(W, H);
   const c = new THREE.Color(warna);
+  // bendera negara (pemilik 2026-12-22): warna diambil dari lapisan bola yang sama dengan globe
+  const bw = 2048;
+  const bh = 1024;
+  let bd: Uint8ClampedArray | null = null;
+  if (bend) {
+    const bc = document.createElement("canvas");
+    bc.width = bw;
+    bc.height = bh;
+    const bx = bc.getContext("2d", { willReadFrequently: true })!;
+    gambarBenderaBola(bx, n, bw, bh);
+    bd = bx.getImageData(0, 0, bw, bh).data;
+  }
   const rad = Math.PI / 180;
   const la0 = m.pusat.lat * rad;
   const lo0 = m.pusat.lon * rad;
@@ -141,10 +154,12 @@ const texTempel = (n: Negara, radiusKm: number, warna: string) => {
       const my = Math.min(m.h - 1, Math.floor(((90 - la / rad) / 180) * m.h));
       if (m.data[(my * m.w + mx) * 4] > 127) {
         const i = (y * W + x) * 4;
-        img.data[i] = c.r * 255;
-        img.data[i + 1] = c.g * 255;
-        img.data[i + 2] = c.b * 255;
-        img.data[i + 3] = 225;
+        const q = bd ? (Math.min(bh - 1, Math.floor(((90 - la / rad) / 180) * bh)) * bw + Math.min(bw - 1, Math.floor(((lon + 180) / 360) * bw))) * 4 : 0;
+        const ada = bd && bd[q + 3] > 128;
+        img.data[i] = ada ? bd![q] : c.r * 255;
+        img.data[i + 1] = ada ? bd![q + 1] : c.g * 255;
+        img.data[i + 2] = ada ? bd![q + 2] : c.b * 255;
+        img.data[i + 3] = 235;
         jml++;
       }
     }
@@ -296,44 +311,22 @@ const LangitBintang: React.FC<{ tex: TexLangit; putar?: number; terang?: number 
   );
 };
 
-type Pose = { pos: THREE.Vector3; look: THREE.Vector3; fov: number; roll: number; up?: THREE.Vector3 };
-/**
- * PENGAWAS KAMERA MESIN LANGIT (Gelombang 0A, 2026-12-22): lintasan kamera diperiksa 1× per adegan pada 30 fps. Bila yang
- * bergerak bolanya (gerhana, siang–malam, ISS, terbang di planet), `putarPada` mengubahnya menjadi gerak kamera setara
- * (kamera relatif terhadap permukaan bola) sehingga sentakan putaran bola juga tertangkap. `arahan`/`putarPada` WAJIB fungsi
- * murni dari `t` (tidak memakai nilai frame saat ini).
- */
-export const useJagaKamera = (arahan: (t: number) => Pose, dur: number, putarPada?: ((t: number) => THREE.Quaternion) | null) => {
-  const { id = "?" } = useSutradara();
-  useMemo(() => {
-    const setara = (tt: number) => {
-      const p = arahan(tt);
-      if (!putarPada) return p;
-      const q = putarPada(tt).clone().invert();
-      return { ...p, pos: p.pos.clone().applyQuaternion(q), look: p.look.clone().applyQuaternion(q) };
-    };
-    const err = periksaLonjakanKamera(setara, dur, 30, skalaKamera(arahan, dur));
-    if (err) qaSekali(`cam-patah:${id}`, `adegan "${id}": ${err}`);
-  }, [id, dur]); // eslint-disable-line react-hooks/exhaustive-deps
-};
-export const PanggungLangit: React.FC<{ tex: TexLangit; arahan: (t: number) => Pose; dur: number; children: React.ReactNode; terangLangit?: number; sun?: THREE.Vector3; putarPada?: (t: number) => THREE.Quaternion }> = ({ tex, arahan, dur, children, terangLangit = 1, sun, putarPada }) => {
+type Pose = PoseInti;
+export { useJagaKamera };
+/** panggung angkasa = PanggungGeoInti + langit berbintang NASA. `variasi` 0 = lintasan persis (bawaan; adegan kustom tidak berubah) */
+export const PanggungLangit: React.FC<{ tex: TexLangit; arahan: (t: number) => Pose; dur: number; children: React.ReactNode; terangLangit?: number; sun?: THREE.Vector3; putarPada?: (t: number) => THREE.Quaternion; variasi?: number }> = ({ tex, arahan, dur, children, terangLangit = 1, sun, putarPada, variasi = 0 }) => {
   const t = useSec();
-  useJagaKamera(arahan, dur, putarPada);
-  const { rencana, renderAman } = useSutradara();
-  const tema = temaById(rencana?.tema);
   // citra Bumi dimuat SEBELUM kanvas dipasang (kanvas tidak menggambar ulang setelah tekstur async selesai)
   const bumiTex = useBumiTex();
   const arah = sun ?? new THREE.Vector3(-0.62, 0.32, 0.72).normalize();
-  const fx = renderAman ? { dof: 0, bloom: 0.45, ao: 0, grain: 0, grade: 1, blur: 0, tema: tema?.grade ?? null } : { dof: 0, bloom: 0.62, ao: 0, grain: 0, grade: 1, blur: 0.1, tema: tema?.grade ?? null };
   if (!bumiTex) return null;
   return (
-    <CineCanvas bg="#000000" exposure={1.0} env={0.05} fx={fx}>
-      <Camera shots={[[{ t: 0, pos: [0, 0, 10], look: [0, 0, 0], fov: 34 }]]} shake={renderAman ? 0.03 : 0.07} halus dur={dur} arahan={arahan} />
+    <PanggungGeoInti arahan={arahan} dur={dur} putarPada={putarPada} variasi={variasi}>
       <ambientLight intensity={0.05} />
       <directionalLight position={arah.clone().multiplyScalar(20).toArray()} intensity={3.2} color="#fff4e6" />
       <LangitBintang tex={tex} putar={t * 0.004} terang={terangLangit} />
       {children}
-    </CineCanvas>
+    </PanggungGeoInti>
   );
 };
 
@@ -370,7 +363,8 @@ export const PlanetDekat: React.FC<CineProps> = ({ dur, params = {} }) => {
   const b = daftarBenda(params.benda)[0] ?? BENDA_LANGIT.bulan;
   const tempelNama = mapTempel(params.tempel)[b.id];
   const negara = useNegara(!!tempelNama);
-  const tp = useMemo(() => (negara ? pakaiTempel(negara, b, tempelNama) : null), [negara, b, tempelNama]);
+  const siap = useBendera(negara && tempelNama ? [cariNegara(negara, tempelNama)?.a3 ?? ""] : [], !!negara);
+  const tp = useMemo(() => (negara && siap ? pakaiTempel(negara, b, tempelNama) : null), [negara, siap, b, tempelNama]);
   const r = 1;
   const lebar = b.cincin ? 2.35 : b.id === "matahari" ? 1.25 : 1.05;
   const d0 = (r * lebar) / (TAN * ASPEK);
@@ -384,12 +378,12 @@ export const PlanetDekat: React.FC<CineProps> = ({ dur, params = {} }) => {
     },
     [dur, d0, b],
   );
-  if (!tex || (tempelNama && !tp)) return null;
+  if (!tex || !siap || (tempelNama && !tp)) return null;
   const kLabel = params.label === false ? 0 : ramp(t, 0.5, 1.1);
   return (
-    <PanggungLangit tex={tex} arahan={arahan} dur={dur}>
+    <PanggungLangit tex={tex} arahan={arahan} dur={dur} variasi={1}>
       <BendaBola b={b} r={r} tex={tex} sun={new THREE.Vector3(-0.62, 0.32, 0.72).normalize()} putar={b.id === "bumi" && tp ? 0 : t * (Number(params.putar ?? 4) * (Math.PI / 180))} fokusBumi={tp?.pusat} tempel={tp?.tex ?? null} tempelK={ramp(t, 0.4, 1.4)} />
-      {tp ? <LabelNegara at={[0, 0.1, r * 1.02]} nama={tp.nama} warna={tp.warna} a3={tp.a3} k={ramp(t, 1.0, 1.6)} tinggiPx={44} /> : null}
+      {tp && !punyaBendera(tp.a3) ? <LabelNegara at={[0, 0.1, r * 1.02]} nama={tp.nama} warna={tp.warna} a3={tp.a3} k={ramp(t, 1.0, 1.6)} tinggiPx={44} /> : null}
       {/* nama benda di ATAS bola (bawah layar milik subtitle) */}
       <LabelNegara at={[0, r * (b.cincin ? 0.75 : 1.08), 0]} nama={b.nama} warna={b.warna} k={kLabel} tinggiPx={48} jangkar={[0.5, 0]} />
     </PanggungLangit>
@@ -403,7 +397,8 @@ export const DeretPlanet: React.FC<CineProps> = ({ dur, params = {} }) => {
   const bs = daftarBenda(params.benda).slice(0, 5);
   const tm = mapTempel(params.tempel);
   const negara = useNegara(Object.keys(tm).length > 0);
-  const tps = useMemo(() => (negara ? bs.map((b) => pakaiTempel(negara, b, tm[b.id])) : null), [negara, bs.map((b) => b.id).join(","), JSON.stringify(tm)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const siap = useBendera(negara ? Object.values(tm).map((q) => cariNegara(negara, q)?.a3 ?? "") : [], !!negara);
+  const tps = useMemo(() => (negara && siap ? bs.map((b) => pakaiTempel(negara, b, tm[b.id])) : null), [negara, siap, bs.map((b) => b.id).join(","), JSON.stringify(tm)]); // eslint-disable-line react-hooks/exhaustive-deps
   // tata letak vertikal (layar 9:16): ukuran ASLI berbanding lurus jari-jari km
   const D = 10;
   const tinggiV = 2 * D * TAN;
@@ -433,7 +428,7 @@ export const DeretPlanet: React.FC<CineProps> = ({ dur, params = {} }) => {
   if (!tex || (Object.keys(tm).length && !tps)) return null;
   const sun = new THREE.Vector3(-0.55, 0.25, 0.8).normalize();
   return (
-    <PanggungLangit tex={tex} arahan={arahan} dur={dur} sun={sun}>
+    <PanggungLangit tex={tex} arahan={arahan} dur={dur} variasi={1} sun={sun}>
       {bs.map((b, i) => {
         const muncul = ramp(t, 0.15 + i * 0.35, 0.75 + i * 0.35);
         const tp = tps?.[i] ?? null;
@@ -448,7 +443,7 @@ export const DeretPlanet: React.FC<CineProps> = ({ dur, params = {} }) => {
             ) : (
               <LabelNegara at={[geserX + rs[i] + 0.12, ys[i], 0]} nama={b.nama} warna={b.warna} k={muncul} tinggiPx={40} jangkar={[0, 0.5]} />
             )}
-            {tp ? (
+            {tp && !punyaBendera(tp.a3) ? (
               <LabelNegara
                 at={rs[i] > lebarV * 0.2 ? [geserX, ys[i] + rs[i] * 0.15, rs[i] * 1.02] : [geserX + rs[i] + 0.12, ys[i] - 0.28, 0]}
                 nama={tp.nama}
@@ -509,7 +504,7 @@ export const OrbitTataSurya: React.FC<CineProps> = ({ dur, params = {} }) => {
   if (!tex) return null;
   const hari = hari0 + t * hpd;
   return (
-    <PanggungLangit tex={tex} arahan={arahan} dur={dur} terangLangit={0.8}>
+    <PanggungLangit tex={tex} arahan={arahan} dur={dur} variasi={1} terangLangit={0.8}>
       <pointLight position={[0, 0, 0]} intensity={4.5} decay={0} distance={0} color="#fff1dd" />
       <Matahari r={0.2} />
       <LabelNegara at={[0, -0.32, 0]} nama="Matahari" warna={BENDA_LANGIT.matahari.warna} k={sorot.has("matahari") ? ramp(t, 0.4, 1) : 0} tinggiPx={36} jangkar={[0.5, 1]} />
@@ -602,7 +597,7 @@ export const ZoomKosmik: React.FC<CineProps> = ({ dur, params = {} }) => {
   const sun = new THREE.Vector3(-0.7, 0.25, 0.65).normalize();
   for (const m of matOrbitZoom) m.opacity = 0.32 * a2;
   return (
-    <PanggungLangit tex={tex} arahan={arahan} dur={dur}>
+    <PanggungLangit tex={tex} arahan={arahan} dur={dur} variasi={1}>
       {a1 > 0.01 ? (
         <group scale={s1}>
           <BendaBola b={BENDA_LANGIT.bumi} r={RBUMI} tex={tex} sun={sun} putar={t * 0.05} fokusBumi={{ lon: 110, lat: 5 }} />

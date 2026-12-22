@@ -12,7 +12,7 @@ import { tailSec, type CaptionWord, type Manifest, type ProjectSpec } from "../s
 import { resolveProject } from "../src/scene/timing.ts";
 import { buildTexts, paketSchema, readCredits, readSources, writePaket } from "./lib/paket.ts";
 import { downloadAsset, downloadSketchfab, searchAssets, searchSketchfab } from "./lib/assets.ts";
-import { analyzeCoverage, coverageProblem, isTemplatAngkasa, MAX_BLANK_CELLS, MAX_BLANK_CELLS_ANGKASA } from "./lib/coverage.ts";
+import { analyzeCoverage, coverageProblem, batasKosong, isTemplatAngkasa, MAX_BLANK_CELLS } from "./lib/coverage.ts";
 import { alignToScript, dedupeOverlaps, narrationText, readJson, readNarration, transcribeVoice } from "./lib/captions.ts";
 import { generateMusic } from "./lib/music.ts";
 import { catatRiwayatHook, checkGaya, GAYA_LABEL, POLA_HOOK } from "./lib/gaya-bahasa.ts";
@@ -318,7 +318,7 @@ const reportCoverage = (files: string[], meta: { frame: number; id: string; set:
     const m = meta?.[i];
     const tag = m ? `adegan "${m.id}" (${m.style}, set ${m.set}) f${m.frame}` : basename(f);
     const prob = coverageProblem(cv);
-    const batas = isGeo && isTemplatAngkasa(m?.style) ? MAX_BLANK_CELLS_ANGKASA : MAX_BLANK_CELLS;
+    const batas = batasKosong(m?.style, isGeo);
     const frameNo = m?.frame ?? Number(/f(\d+)\.png$/.exec(f)?.[1] ?? NaN);
     entries.push({ file: basename(f), frame: Number.isFinite(frameNo) ? frameNo : null, id: m?.id ?? null, style: m?.style ?? null, set: m?.set ?? null, ok: cv.blankCells <= batas, blank: cv.blankCells, problem: prob });
     if (cv.blankCells > batas) {
@@ -368,7 +368,7 @@ const jalankanGaleri = async (o: { ids?: string[]; video?: boolean; klipBerubah?
     const tmp = join(tmpdir(), `ainemo-galeri-${a.id}`);
     rmSync(tmp, { recursive: true, force: true });
     const inputProps = { kategori: x.kategori, andalan: a.id, detik: DETIK_GALERI };
-    const r = await renderStills({ serveUrl, compId: "GaleriGeo", inputProps, frames: fr, outDir: tmp, prefix: a.id, scale: o.skala, geo: true, log: () => {} });
+    const r = await renderStills({ serveUrl, compId: "GaleriGeo", inputProps, frames: fr, outDir: tmp, prefix: a.id, scale: o.skala, geo: true, angkasa: () => isTemplatAngkasa(a.templat), log: () => {} });
     mkdirSync(join(fileKini(a.id, 0), ".."), { recursive: true });
     [...r.files].sort().forEach((f, i) => copyFileSync(f, fileKini(a.id, i)));
     let it = nilaiItem(g, a.id, x.kategori, a.nama, a.templat, r.qa, false);
@@ -378,7 +378,7 @@ const jalankanGaleri = async (o: { ids?: string[]; video?: boolean; klipBerubah?
     }
     simpanGaleri(g);
     const tanda = it.status === "sama" ? "✔" : it.status === "baru" ? "•" : "✖";
-    log(`${tanda} ${a.id} (${x.kategori} · ${a.templat}): ${it.status}${it.ssim.length ? ` · SSIM ${it.ssim.join(" / ")}` : ""}${it.qa.length ? ` · ${it.qa.join(" · ")}` : ""}${it.kosong.some((k) => k > 8) ? ` · sel kosong ${it.kosong.join("/")}` : ""}`);
+    log(`${tanda} ${a.id} (${x.kategori} · ${a.templat}): ${it.status}${it.ssim.length ? ` · SSIM ${it.ssim.join(" / ")}` : ""}${it.qa.length ? ` · ${it.qa.join(" · ")}` : ""}${it.status === "masalah" && it.kosong.some((k) => k > 8) ? ` · sel kosong ${it.kosong.join("/")}` : ""}`);
   }
 };
 
@@ -1132,6 +1132,12 @@ const runCommand = async () => {
       for (const [id, it] of Object.entries(g?.item ?? {})) log(`  ${id.padEnd(22)} ${it.status.padEnd(8)} ${it.ssim.join(" / ")} ${it.qa.join(" · ")}`);
       const gg = gerbangGaleri();
       log(gg ? `! ${gg}` : "✔ galeri uji lulus untuk mesin ini");
+      break;
+    }
+    case "panduan-geo": {
+      const { tulisPanduanGeo } = await import("./lib/panduan-geo.ts");
+      const u = tulisPanduanGeo();
+      log(u.length ? `✔ panduan Geografi diperbarui: ${u.join(", ")}` : "✔ panduan Geografi sudah sinkron dengan buku-visual.ts");
       break;
     }
     case "gerhana-data": {

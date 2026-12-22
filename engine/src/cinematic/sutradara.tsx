@@ -140,7 +140,9 @@ export const bingkai = (pts: THREE.Vector3[], o: Orientasi, aman: Aman, pusat0?:
   const right = new THREE.Vector3();
   const up = new THREE.Vector3();
   let kotak = { x0: 0, y0: 0, x1: 1, y1: 1 };
-  for (let it = 0; it < 14; it++) {
+  // 14 putaran cukup untuk hampir semua subjek; subjek sangat kecil (mis. Kathmandu–Everest) dilanjutkan sampai benar-benar muat
+  for (let it = 0; it < 48; it++) {
+    if (it >= 14 && kotak.x0 >= aman.x0 && kotak.x1 <= aman.x1 && kotak.y0 >= aman.y0 && kotak.y1 <= aman.y1) break;
     const pos = T.clone().addScaledVector(dir, d);
     if (pos.y < minTinggi) pos.y = minTinggi;
     pasang(kam, pos, T, o.fov, o.roll);
@@ -187,12 +189,14 @@ export const bingkai = (pts: THREE.Vector3[], o: Orientasi, aman: Aman, pusat0?:
  */
 export const ISI_GLOBE_MIN = 0.8;
 export const isiTinggiGlobe = (isi: number) => 0.84 + (isi - 0.72) * 0.2;
-export const bingkaiGlobe = (subjek: THREE.Vector3[], o: Orientasi, hud: boolean): HasilBingkai => {
+export const bingkaiGlobe = (subjek: THREE.Vector3[], o: Orientasi, hud: boolean, dMin = 0): HasilBingkai => {
   const R = subjek.reduce((m, p) => Math.max(m, p.length()), 0.01);
   const fill = Math.max(0.05, isiTinggiGlobe(o.isi));
   const tanV = Math.tan((o.fov * Math.PI) / 360);
   const alpha = Math.atan(Math.min(fill, 6) * tanV);
-  const d = R / Math.sin(Math.max(0.01, alpha));
+  // negara lebar: bola mengecil sampai negaranya utuh; gerak mendekat/menjauh tetap ada (±4 %)
+  const d0 = R / Math.sin(Math.max(0.01, alpha));
+  const d = d0 >= dMin ? d0 : dMin * (1 + 0.25 * (0.94 - Math.min(0.94, o.isi)));
   const dir = arahKamera(o.az * 0.12, o.el * 0.12);
   const C = new THREE.Vector3(0, 0, 0);
   const pos = C.clone().addScaledVector(dir, d);
@@ -201,6 +205,29 @@ export const bingkaiGlobe = (subjek: THREE.Vector3[], o: Orientasi, hud: boolean
   const look = C.clone().addScaledVector(up, hud ? 0.06 * d * tanV : 0);
   return { pos, look, muat: true, kotak: { x0: 0, y0: 0, x1: 1, y1: 1 } };
 };
+
+/**
+ * jarak kamera (dari pusat bola, menghadap −z) terdekat agar semua titik `pts` (koordinat dunia, setelah bola diputar) yang menghadap kamera
+ * UTUH di layar & di atas subtitle. Aturan pemilik 2026-12-22 "objek wajib penuh" mengalahkan globe ≥ 80 % (Rusia tidak muat di globe sebesar itu).
+ */
+export const jarakBolaMuat = (pts: THREE.Vector3[], fov: number, lega = 0.86, geserX = 0) => {
+  const tan = Math.tan((fov * Math.PI) / 360);
+  const R = pts.reduce((m, p) => Math.max(m, p.length()), 0.01);
+  for (let d = R * 1.5; d < R * 9; d += R * 0.03)
+    if (
+      pts.every((p) => {
+        const z = d - p.z;
+        if (p.z * d < R * R) return true; // di balik cakrawala
+        const x = (Math.abs(p.x) + geserX) / (z * tan * ASPEK);
+        const y = p.y / (z * tan);
+        return x < lega && y > -0.5 && y < 0.74;
+      })
+    )
+      return d;
+  return R * 9;
+};
+/** arahan dengan batas isi globe sendiri (dibaca PengawasGeo) */
+export type ArahanGlobe = ArahanFn & { isiMin?: number };
 
 /** pecahan TINGGI layar yang tertutup bola (pusat di titik asal, radius r) dari kamera saat ini */
 export const tinggiBolaDiLayar = (c: THREE.PerspectiveCamera, r: number) => {
@@ -441,6 +468,8 @@ export type OpsiArahan = {
   guncang?: number;
   /** batas isi peta (z dunia) — peta dunia ekuirektangular ±90°·K, Mercator ±88° */
   batas?: BatasPeta;
+  /** globe: titik negara (dunia, sudah diputar menghadap kamera) yang wajib utuh di layar */
+  bolaMuat?: THREE.Vector3[] | null;
   /** arahan baru mulai di detik ini (fase sebelumnya diatur templat, mis. menukik dari angkasa) — tanpa transisi masuk */
   mulai?: number;
 };
@@ -459,6 +488,7 @@ export const useArahan = (subjek: THREE.Vector3[] | null, opsi: OpsiArahan): Ara
     const pakaiHud = HUD_HEADER && !!opsi.hud;
     const aman = pakaiHud ? AMAN_HUD : AMAN;
     const total = dur + ekor;
+    const dMin = globe && opsi.bolaMuat?.length ? jarakBolaMuat(opsi.bolaMuat, 32, 0.84) : 0;
     const cache = new Map<number, Pose>();
     const evalSubjekPada = (tt: number) => {
       const m0 = opsi.mulai ?? 0;
@@ -521,6 +551,10 @@ export const useArahan = (subjek: THREE.Vector3[] | null, opsi: OpsiArahan): Ara
       const lookCurve = new THREE.CatmullRomCurve3(smoothCtrl(lookArr), false, "centripetal");
       return { posCurve, lookCurve };
     })();
+    // PENYEMBUH SENTAKAN (Gelombang 0B, 2026-12-22): penjaga tepi peta kadang berganti tahap di tengah adegan (mis. batang 3D & kelompok
+    // negara) sehingga kamera melompat 1 frame. Bila lintasan asli tersentak, titik kuncinya dihaluskan; yang sudah mulus tidak disentuh.
+    let jalurHalus: { pos: THREE.CatmullRomCurve3; look: THREE.CatmullRomCurve3 } | null = null;
+    let senyap = true; // selama lintasan disampel di bawah (data bisa belum termuat) QA tidak dicatat; hanya frame yang benar-benar digambar
     const fn: ArahanFn = (t) => {
       const key = Math.round(t * 1000);
       const hit = cache.get(key);
@@ -531,8 +565,11 @@ export const useArahan = (subjek: THREE.Vector3[] | null, opsi: OpsiArahan): Ara
       o = { ...o, isi: o.isi * (opsi.isiKali ?? 1) };
       if (t < MASUK_DTK && !m0) o = ubahTransisi(o, rencana?.masuk ?? null, t / MASUK_DTK, false, globe);
       if (t > dur && ekor > 0) o = ubahTransisi(o, rencana?.keluar ?? null, c01((t - dur) / ekor), true, globe);
-      let b = globe ? bingkaiGlobe(subjek, o, pakaiHud) : bingkaiPeta(subjek, o, aman, opsi.minTinggi ?? 0.04, opsi.batas);
-      if (splineSubjekPada) {
+      let b = globe ? bingkaiGlobe(subjek, o, pakaiHud, dMin) : bingkaiPeta(subjek, o, aman, opsi.minTinggi ?? 0.04, opsi.batas);
+      if (jalurHalus) {
+        const u = Math.max(0, Math.min(1, t / Math.max(0.001, total)));
+        b = { ...b, pos: jalurHalus.pos.getPoint(u), look: jalurHalus.look.getPoint(u) };
+      } else if (splineSubjekPada) {
         const u = Math.max(0, Math.min(1, t / Math.max(0.001, total)));
         b = { ...b, pos: splineSubjekPada.posCurve.getPoint(u), look: splineSubjekPada.lookCurve.getPoint(u), muat: true };
       } else if (opsi.subjekAkhir && opsi.subjekAkhir.length) {
@@ -567,7 +604,7 @@ export const useArahan = (subjek: THREE.Vector3[] | null, opsi: OpsiArahan): Ara
       pos.x += Math.sin(t * 1.3) * s + Math.sin(t * 2.9 + 1) * s * 0.4;
       pos.y += Math.sin(t * 1.7 + 2) * s * 0.6;
       const inti = t > (opsi.mulai ?? 0) + MASUK_DTK + 0.1 && t < dur - 0.05;
-      if (inti && !globe && !b.muat && !cache.has(-1)) {
+      if (inti && !globe && !b.muat && !senyap && !cache.has(-1)) {
         cache.set(-1, null as unknown as Pose);
         console.warn(`[QA] subjek terpotong di detik ${t.toFixed(2)} (gerak ${gerak}) — kotak ${b.kotak.x0.toFixed(2)}–${b.kotak.x1.toFixed(2)} × ${b.kotak.y0.toFixed(2)}–${b.kotak.y1.toFixed(2)}`);
       }
@@ -576,6 +613,25 @@ export const useArahan = (subjek: THREE.Vector3[] | null, opsi: OpsiArahan): Ara
       cache.set(key, pose);
       return pose;
     };
+    if (!globe && !splineSubjekPada && !opsi.mulai && periksaLonjakanKamera(fn, dur, 30)) {
+      const N = Math.max(18, Math.ceil(total / 0.2));
+      let pos: THREE.Vector3[] = [];
+      let look: THREE.Vector3[] = [];
+      for (let i = 0; i <= N; i++) {
+        const p = fn((i / N) * total);
+        pos.push(p.pos.clone());
+        look.push(p.look.clone());
+      }
+      const haluskan = (a: THREE.Vector3[]) => a.map((v, i) => (i === 0 || i === a.length - 1 ? v : a[i - 1].clone().multiplyScalar(0.25).addScaledVector(v, 0.5).addScaledVector(a[i + 1], 0.25)));
+      for (let k = 0; k < 5; k++) {
+        pos = haluskan(pos);
+        look = haluskan(look);
+      }
+      jalurHalus = { pos: new THREE.CatmullRomCurve3(pos, false, "centripetal"), look: new THREE.CatmullRomCurve3(look, false, "centripetal") };
+    }
+    senyap = false;
+    cache.clear();
+    if (dMin) (fn as ArahanGlobe).isiMin = 0.5;
     return fn;
-  }, [subjek, rencana, dur, ekor, globe, opsi.gerak, opsi.hud, opsi.isiKali, opsi.subjekAkhir, opsi.subjekPada, opsi.isiTerbang, opsi.pindahMulai, opsi.pindahSelesai, opsi.minTinggi, opsi.guncang, opsi.mulai, opsi.batas]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [subjek, rencana, dur, ekor, globe, opsi.gerak, opsi.hud, opsi.isiKali, opsi.subjekAkhir, opsi.subjekPada, opsi.isiTerbang, opsi.pindahMulai, opsi.pindahSelesai, opsi.minTinggi, opsi.guncang, opsi.mulai, opsi.batas, opsi.bolaMuat]); // eslint-disable-line react-hooks/exhaustive-deps
 };
